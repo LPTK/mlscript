@@ -72,15 +72,15 @@ class ClassParamFlattener(using State) extends BlockTransformer(SymbolSubst.Id):
       case defn => k(defn)
   
   override def applyResult(r: Result)(k: Result => Block): Block = r match
-    case c @ Call(r @ Value.RefLike(State.superSymbol), argss) =>
+    case c @ Call(N, r @ Value.RefLike(State.superSymbol), argss) =>
       applyArgss(argss): argss2 =>
         val flatArgss =
           if argss2.lengthCompare(1) > 0 then argss2.flatten ne_:: Nil
           else argss2
         k:
           if flatArgss is argss then c
-          else Call(r, flatArgss)(c.metadata, c.toLoc)
-    case call @ Call(fun, argss) =>
+          else Call(N, r, flatArgss)(c.metadata, c.toLoc)
+    case call @ Call(N, fun, argss) =>
       saturatedCurriedClassCall(fun, argss) match
       case S(cls) =>
         applyPath(cls): cls2 =>

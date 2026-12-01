@@ -350,40 +350,41 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
           val name = escapeStringCharacters(target.describe).replace("*/", "* /")
           doc"${valueDoc} /* as${if check then "!" else "!!"} $name */"
         case _ => valueDoc
-    case Call(Value.SimpleRef(l: BuiltinSymbol), (lhs :: rhs :: Nil) :: Nil) if !l.functionLike =>
+    case Call(N, Value.SimpleRef(l: BuiltinSymbol), (lhs :: rhs :: Nil) :: Nil) if !l.functionLike =>
       if l.binary then
         val res = doc"${operand(lhs)} ${l.nme} ${operand(rhs)}"
         if needsParens(l.nme) then doc"(${res})" else res
       else errExpr(msg"Cannot call non-binary builtin symbol '${l.nme}'")
-    case Call(Value.SimpleRef(l: BuiltinSymbol), (rhs :: Nil) :: Nil) if !l.functionLike =>
+    case Call(N, Value.SimpleRef(l: BuiltinSymbol), (rhs :: Nil) :: Nil) if !l.functionLike =>
       if l.unary then
         val res = doc"${l.nme} ${operand(rhs)}"
         if needsParens(l.nme) then doc"(${res})" else res
       else errExpr(msg"Cannot call non-unary builtin symbol '${l.nme}'")
-    case Call(Value.SimpleRef(l: BuiltinSymbol), args :: Nil) =>
+    case Call(N, Value.SimpleRef(l: BuiltinSymbol), args :: Nil) =>
       if l.functionLike then
         val argsDoc = args.map(argument).mkDocument(", ")
         doc"${l.nme}(${argsDoc})"
       else errExpr(msg"Illegal arity for builtin symbol '${l.nme}'")
     
-    case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
+    case Call(N, s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
       val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"
       if needsParens(jsOp) then doc"(${res})" else res
-    case c @ Call(fun: SuperSelect, argss) =>
-      val first = argss.head.map(argument)
-      val base = doc"${result(fun)}.call(${(result(fun.qual) :: first).mkDocument(", ")})"
-      val calls = argss.tail.foldLeft(base): (acc, args) =>
-        doc"${acc}(${args.map(argument).mkDocument(", ")})"
-      if c.metadata.isMlsFun then
-        if checkMLsCalls then doc"$runtimeVar.checkCall($calls)" else calls
-      else doc"$runtimeVar.safeCall($calls)"
-    case c @ Call(fun, _) if isWasmIntrinsic(fun) =>
+    case c @ Call(N, fun, _) if isWasmIntrinsic(fun) =>
       val message = msg"WebAssembly intrinsics are not available when targeting JavaScript"
       raise(ErrorReport(message -> c.toLoc :: Nil, source = Diagnostic.Source.Compilation))
       doc"(()=>{${mkErr(message)}})()"
-    case c @ Call(fun, argss) =>
+    case c @ Call(receiver, fun, argss) =>
       val base = subexpression(fun)
-      val calls = argss.foldLeft(base): (acc, args) =>
+      // A super lookup uses Reflect.get on the base prototype and needs the original instance as `this`.
+      val thisArg = receiver.orElse(fun match
+        case sel: SuperSelect => S(sel.qual)
+        case _ => N)
+      val (first, remaining) = thisArg match
+        case S(obj) =>
+          // A host function can override its own `call` or `apply` property.
+          doc"globalThis.Reflect.apply($base, ${result(obj)}, [${argss.head.map(argument).mkDocument(", ")}])" -> argss.tail
+        case N => base -> argss
+      val calls = remaining.foldLeft(first): (acc, args) =>
         val argsDoc = args.map(argument).mkDocument(", ")
         doc"${acc}(${argsDoc})"
       if c.metadata.isMlsFun

@@ -994,10 +994,9 @@ declare fun addFn: ((Int, Int) -> Int)
 fun useAddFn() = useInt(addFn(1, 2))
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define useAddFn⁰ as fun useAddFn¹(): Int⁰ {
-//│   let tmp: Function⁰, tmp1: ?;
-//│   set tmp = globalThis⁰.addFn⁰;
-//│   set tmp1 = tmp(1, 2);
-//│   return useInt¹((tmp1 as! Int⁰))
+//│   let tmp: ?;
+//│   set tmp = globalThis⁰.addFn⁰(1, 2);
+//│   return useInt¹((tmp as! Int⁰))
 //│ };
 //│ end
 
@@ -1009,8 +1008,9 @@ declare fun curried(x: Int)(y: Int): Int
 fun useCurried() = useInt(curried(1)(2))
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define useCurried⁰ as fun useCurried¹(): Int⁰ {
-//│   let tmp: Int⁰;
-//│   set tmp = globalThis⁰.curried²(1)(2);
+//│   let callPrefix: Function⁰, tmp: Int⁰;
+//│   set callPrefix = globalThis⁰.curried²(1);
+//│   set tmp = callPrefix(2);
 //│   return useInt¹(tmp)
 //│ };
 //│ end
@@ -1138,10 +1138,9 @@ fun usePlain() = useFn(Plain.f)
 fun applyExt() = useInt(Ext.member(1))
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define applyExt⁰ as fun applyExt¹(): Int⁰ {
-//│   let tmp: Function⁰, tmp1: ?;
-//│   set tmp = globalThis⁰.Ext⁰.member⁰;
-//│   set tmp1 = tmp(1);
-//│   return useInt¹((tmp1 as! Int⁰))
+//│   let tmp: ?;
+//│   set tmp = globalThis⁰.Ext⁰.member⁰(1);
+//│   return useInt¹((tmp as! Int⁰))
 //│ };
 //│ end
 

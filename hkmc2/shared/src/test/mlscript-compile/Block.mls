@@ -57,6 +57,7 @@ class Case with
 class Result with 
   constructor
     Call(val _fun: Path, val args: Array[Arg])
+    CallWithReceiver(val _fun: Path, val args: Array[Arg], val receiver: Path)
     Instantiate(val cls: Path, val args: Array[Arg]) // assume immutable
     Tuple(val elems: Array[Arg]) // assume immutable
 
@@ -126,6 +127,7 @@ fun showArgs(args: Array[Arg]) =
 fun showResult(r: Result): Str =
   if r is
     Path then showPath(r)
+    CallWithReceiver(fun_, args, receiver) then showPath(fun_) + "[this = " + showPath(receiver) + "](" + showArgs(args) + ")"
     Call(fun_, args) and
       // use infix to avoid parsing + and - as taking a unary argument
       args is [lhs, rhs] and fun_ is

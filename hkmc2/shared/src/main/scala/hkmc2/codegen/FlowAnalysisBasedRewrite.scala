@@ -119,7 +119,7 @@ class FlowAnalysisBasedRewrite(
       finally activeEtaArgss = saved
     
     private def etaCall(base: Path): Result =
-      Call(base, activeEtaArgss.ne_!)(CallMetadata.mlsFunWithEffect, N)
+      Call(N, base, activeEtaArgss.ne_!)(CallMetadata.mlsFunWithEffect, N)
     
     
     override def rewriteFunDefn(fun: FunDefn): RewrittenFunDefn =
@@ -161,9 +161,9 @@ class FlowAnalysisBasedRewrite(
           else res2 match
           case p: Path =>
             Return(etaCall(p).withLocOf(res2))
-          case c @ Call(fun, argss) =>
+          case c @ Call(N, fun, argss) =>
             Return(
-              Call(fun, (argss ++ activeEtaArgss).ne_!)(c.metadata.copy(
+              Call(N, fun, (argss ++ activeEtaArgss).ne_!)(c.metadata.copy(
                 mayRaiseEffects = true,
                 annotations = c.metadata.annotations.filterNot(_.isInstanceOf[Annot.Pure])), c.toLoc))
           case _ =>
@@ -203,7 +203,7 @@ class FlowAnalysisBasedRewrite(
           .filterNot(_.isPure)
           .foldLeft(k(Value.Lit(Tree.UnitLit(false))(ctorSite.toLoc))): (rest, p) =>
             applyPath(p)(Assign.discard(_, rest))
-      case c@Call(fun, argss) =>
+      case c@Call(N, fun, argss) =>
         def rewriteArgss(argLists: Iterator[(Ls[Arg], Int)])(k: Ls[Ls[Arg]] => Block): Block = argLists.nextOption() match
           case N => k(Nil)
           case S((args, whichArgList)) =>
@@ -215,7 +215,7 @@ class FlowAnalysisBasedRewrite(
           rewriteArgss(argss.iterator.zipWithIndex): argss2 =>
             k(
               if (fun2 is fun) && argss2.corresponds(argss)(_ is _) then c
-              else Call(fun2, argss2.ne_!)(c.metadata, c.toLoc)
+              else Call(N, fun2, argss2.ne_!)(c.metadata, c.toLoc)
             )
       case i@Instantiate(mut, cls, args :: restArgss) if args.forall(_.spread.isEmpty) =>
         val eliminable = deadParamElimSolver.eliminableCallSiteArgs(ConcreteId((i.uid, 0), instId))

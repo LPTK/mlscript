@@ -1,0 +1,115 @@
+:staging
+:.
+
+:staging
+staged module ReceiverCode with
+  fun dispatch(obj: dyn) = obj.run(obj.swap())
+//│ > fun ctor_() = ()
+//│ > fun dispatch(obj) =
+//│ >   let {tmp, method}
+//│ >   method = obj.run
+//│ >   tmp = obj.swap()
+//│ >   method[this = obj](tmp)
+
+// The argument replaces the selected method. The original method reads its receiver; its own 'call'
+// property cannot be used to invoke it. The outer argument runs after the original method returns.
+fun makeHost() = globalThis.eval("""({
+  tag: "original",
+  log: "",
+  get run() {
+    this.log += "g"
+    const f = function(x) {
+      this.log += "r"
+      const tag = this.tag
+      return y => tag + ":" + y
+    }
+    f.call = null
+    return f
+  },
+  swap() {
+    this.log += "s"
+    Object.defineProperty(this, "run", {value: x => y => "replacement"})
+    return 0
+  },
+  later() {
+    this.log += "l"
+    return this.log
+  }
+})""")
+
+:expect "original:gsrl"
+fun dynamicCall(obj: dyn) = obj.run(obj.swap())(obj.later())
+dynamicCall(makeHost())
+//│ = "original:gsrl"
+
+:expect "original:okgsrl"
+fun computedCall(obj: dyn, key: Str) =
+  fun receiver() =
+    set obj.log = obj.log + "o"
+    obj
+  fun lookupKey() =
+    set obj.log = obj.log + "k"
+    key
+  receiver().(lookupKey())(obj.swap())(obj.later())
+computedCall(makeHost(), "run")
+//│ = "original:okgsrl"
+
+:expect "original:gsrl"
+fun structuralCall(obj: {run: Int -> Str -> Str, swap: () -> Int, later: () -> Str}) =
+  obj.run(obj.swap())(obj.later())
+structuralCall(makeHost())
+//│ = "original:gsrl"
+
+declare class DeclaredHost with
+  fun run(x: Int)(y: Str): Str
+  fun swap(): Int
+  fun later(): Str
+
+:expect "original:gsrl"
+fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
+declaredCall(makeHost())
+//│ = "original:gsrl"
+
+// Replacing a function in an MLscript record follows the same evaluation order.
+:expect "old"
+fun replaceRecordCallee() =
+  let obj = {mut run: x => "old"}
+  fun swap() =
+    set obj.run = x => "new"
+    0
+  obj.run(swap())
+replaceRecordCallee()
+//│ = "old"
+
+// A declared host method is itself an object. It can be the receiver of a second call even when
+// evaluating the arguments replaces the first property.
+:expect "old"
+declare class MutableMethods with
+  fun method(x): Str
+  fun swap(): Int
+fun nestedReceiver(obj: MutableMethods) = obj.method.("call")(null, obj.swap())
+nestedReceiver(globalThis.eval("({method(x) { return 'old' }, swap() { this.method = x => 'new'; return 0 }})"))
+//│ = "old"
+
+// Saving the method preserves its declared result representation, including unboxed results.
+:expect 42
+declare class IntHost with
+  fun number(x: Int): Int32
+  fun prepare(): Int
+fun unboxed(host: IntHost): Int32 = host.number(host.prepare())
+unboxed(globalThis.eval("({number(x) { return x }, prepare() { return 42 }})"))
+//│ = 42
+
+// An argument can return before the selected function runs. Its property getter has already run.
+fun skipCall(obj: DeclaredHost) = obj.run(return "")("unused")
+
+:ftc
+fun skipConvertedCall(obj: DeclaredHost) = obj.run(return "")("unused")
+
+:expect "gg"
+let skipped = makeHost()
+skipCall(skipped)
+skipConvertedCall(skipped)
+skipped.log
+//│ = "gg"
+//│ skipped = {tag: "original", log: "gg", run: [Getter], swap: fun swap, later: fun later}

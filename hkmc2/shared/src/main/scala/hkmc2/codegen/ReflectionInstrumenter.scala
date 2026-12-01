@@ -62,7 +62,7 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
 
   // isMlsFun is probably always true?
   def call(fun: Path, args: Ls[ArgWrappable], isMlsFun: Bool = true, symName: Str = "tmp")(k: Path => Block): Block =
-    assign(Call(fun, args.map(asArg) ne_:: Nil)(CallMetadata(isMlsFun, false, Nil), N), symName)(k)
+    assign(Call(N, fun, args.map(asArg) ne_:: Nil)(CallMetadata(isMlsFun, false, Nil, N), N), symName)(k)
 
   // helpers for instrumenting Block
 
@@ -224,9 +224,9 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
           raise(ErrorReport(msg"Instantiate with multiple argument lists not supported in staged module." -> r.toLoc :: Nil))
           End()
     // desugar Runtime.Tuple.get into Select
-    case Call(fun, Ls(Arg(_, scrut), Arg(_, Value.Lit(Tree.IntLit(idx)))) :: _) if fun == Value.SimpleRef(State.runtimeSymbol)(N).selSN("Tuple").selSN("get") =>
+    case Call(N, fun, Ls(Arg(_, scrut), Arg(_, Value.Lit(Tree.IntLit(idx)))) :: _) if fun == Value.SimpleRef(State.runtimeSymbol)(N).selSN("Tuple").selSN("get") =>
       transformPath(Select(scrut, Tree.Ident(idx.toString()))(N, r.toLoc)(false))(k)
-    case Call(fun, argss) =>
+    case Call(receiver, fun, argss) =>
       val stagedFunPath = fun match
         case s @ Select(qual, Tree.Ident(name)) => s.symbol.flatMap({
             case t: TermSymbol => t.owner.flatMap({ case sym: DefinitionSymbol[?] =>
@@ -244,7 +244,9 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
           transformPath(newFun): fun =>
             transformArgs(args): args =>
               tuple(args.map(_._1)): tup =>
-                blockCtor("Call", Ls(fun, tup), "app")(k)
+                receiver match
+                  case S(obj) => transformPath(obj)(recv => blockCtor("CallWithReceiver", Ls(fun, tup, recv), "app")(k))
+                  case N => blockCtor("Call", Ls(fun, tup), "app")(k)
         case args :: restArgss =>
           raise(ErrorReport(msg"Call with multiple argument lists not supported in staged module." -> r.toLoc :: Nil))
           End()

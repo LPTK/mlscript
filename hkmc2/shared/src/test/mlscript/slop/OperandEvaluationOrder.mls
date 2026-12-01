@@ -191,11 +191,12 @@ fun replaceText() =
 :expect "a"
 holder.text.charAt(replaceText())
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp, tmp1, tmp2;
+//│ let tmp, tmp1, tmp2, method;
 //│ set tmp = holder⁰;
 //│ set tmp1 = tmp.text⁰;
+//│ set method = tmp1.charAt⁰;
 //│ set tmp2 = replaceText⁰();
-//│ return tmp1.charAt⁰(tmp2)
+//│ return method[this = tmp1](tmp2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = "a"
 
@@ -248,7 +249,7 @@ dispatcher.handle(swapHandler())
 //│ = "old"
 
 // A member that resolution did not identify can be a method of a foreign object, which needs its receiver.
-// Its selection stays on the call, which reads the member after the arguments.
+// A call with a literal argument can select and invoke the method directly.
 :sjs
 :expect "b"
 fun foreign(target: dyn) = target.charAt(1)

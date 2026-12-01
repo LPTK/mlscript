@@ -50,7 +50,7 @@ class AsyncLowering(using TL, Raise, Elaborator.State, Elaborator.Ctx, Config):
       // its current IR signature. The source erasure retains the async body result.
       val wrapperSignature = FunDefn.Signature.fromParams(fun.params,
         ErasedResult.fromAnnotations(fun.signature.erasure.ret, noAsync))
-      val wrapped = Call(Value.SimpleRef(State.runtimeSymbol)(N).selSN("toJsAsync"),
+      val wrapped = Call(N, Value.SimpleRef(State.runtimeSymbol)(N).selSN("toJsAsync"),
         (body.asPath.asArg :: Nil) ne_:: Nil)(CallMetadata.defaultMlsFun, N)
       // The dynamic runtime helper has no result annotation. Reestablish the wrapper's
       // return representation here so it survives both ordinary returns and inlining.

@@ -21,12 +21,16 @@ assert true
 //│ if (true === true) {
 //│   return runtime.Unit
 //│ }
-//│ throw runtime.safeCall(globalThis.Error("Assertion failed (Assert.mls:11)"));
+//│ {
+//│   let method;
+//│   method = globalThis.Error;
+//│   throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, ["Assertion failed (Assert.mls:11)"]));
+//│ }
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :re
 assert false
-//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:29)
+//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:33)
 
 assert xs is Array
 
@@ -39,9 +43,13 @@ assert(true); 123
 //│ if (123 === true) {
 //│   return runtime.Unit
 //│ }
-//│ throw runtime.safeCall(globalThis.Error("Assertion failed (Assert.mls:38)"));
+//│ {
+//│   let method;
+//│   method = globalThis.Error;
+//│   throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, ["Assertion failed (Assert.mls:42)"]));
+//│ }
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
-//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:38)
+//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:42)
 
 // * FIXME: the `else` is parsed as part of the `assert`!
 :sjs

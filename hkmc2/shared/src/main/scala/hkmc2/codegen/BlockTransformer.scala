@@ -135,6 +135,10 @@ class BlockTransformer(subst: SymbolSubst):
     case _ => applySubBlock(b)
   
   
+  def applyReceiver(receiver: Opt[Path])(k: Opt[Path] => Block): Block = receiver match
+    case S(path) => applyPath(path)(value => k(if value is path then receiver else S(value)))
+    case N => k(N)
+
   def applyRcdArg(rcdArg: RcdArg)(k: RcdArg => Block): Block =
     val RcdArg(idx, p) = rcdArg
     val toBeIdxed = (idx2: Opt[Path]) =>
@@ -161,11 +165,12 @@ class BlockTransformer(subst: SymbolSubst):
   
   def applyResult(r: Result)(k: Result => Block): Block =
     r match
-    case r @ Call(fun, argss) =>
-      applyPath(fun): fun2 =>
-        applyListOf(argss, (args, k2) => applyArgs(args)(k2)): argss2 =>
-          k(if (fun2 is fun) && (argss2 is argss) then r
-            else Call(fun2, argss2.ne_!)(r.metadata, r.toLoc))
+    case r @ Call(receiver, fun, argss) =>
+      applyReceiver(receiver): receiver2 =>
+        applyPath(fun): fun2 =>
+          applyArgss(argss): argss2 =>
+            k(if (receiver2 is receiver) && (fun2 is fun) && (argss2 is argss) then r
+              else Call(receiver2, fun2, argss2)(r.metadata, r.toLoc))
     case r @ Instantiate(mut, cls, argss) =>
       applyPath(cls): cls2 =>
         applyListOf(argss, (args, k2) => applyArgs(args)(k2)): argss2 =>

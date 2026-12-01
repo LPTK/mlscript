@@ -778,6 +778,8 @@ sealed trait DefinitionSymbol[Defn <: Definition] extends MemberSymbol:
     case _ =>
       defn.exists:
         case d: ClassDef => true
+        // Reading a declared host property can run an accessor, even when its value is a method.
+        case d: TermDefinition if d.owner.nonEmpty && Inheritance.isExternal(d) => false
         case TermDefinition(k = syntax.MutVal) => false
         case TermDefinition(k = _: syntax.ValLike) => true
         // References to functions are only guaranteed to be pure when the functions have parameter lists

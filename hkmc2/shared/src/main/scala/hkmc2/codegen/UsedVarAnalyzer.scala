@@ -444,11 +444,11 @@ class UsedVarAnalyzer(b: Block, scopeData: ScopeData)(using State):
 
         override def applyResult(r: Result): Unit = 
           r match
-          case Call(Value.RefLike(sym), argss) if sym === State.superSymbol =>
+          case Call(N, Value.RefLike(sym), argss) if sym === State.superSymbol =>
             argss.foreach(_.foreach(super.applyArg(_)))
             superClass.foreach: d =>
               handleCalledScope(d)
-          case Call(RefOfDefn(SDSym(d), _), argss) =>
+          case Call(N, RefOfDefn(SDSym(d), _), argss) =>
             argss.foreach(_.foreach(super.applyArg(_)))
             val numArgLists = scopeData.getNode(d).obj match
               case ScopedObject.Func(fun, _) => fun.params.size.min(1)

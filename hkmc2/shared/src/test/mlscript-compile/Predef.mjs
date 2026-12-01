@@ -193,7 +193,7 @@ lambda = (undefined, function (Predef2, a, b, field) {
     }
   }
   static equals(a, b) {
-    let scrut, a1, b1, scrut1, scrut2, ac, scrut3, md, scrut4, scrut5, scrut6, scrut7, scrut8, scrut9, tmp, tmp1, tmp2, tmp3, lambda$here, lambda$here1;
+    let scrut, a1, b1, scrut1, scrut2, ac, scrut3, md, scrut4, scrut5, scrut6, scrut7, scrut8, scrut9, tmp, tmp1, method, tmp2, tmp3, method1, lambda$here, lambda$here1;
     scrut = a === b;
     if (scrut === true) {
       return true
@@ -206,8 +206,9 @@ lambda = (undefined, function (Predef2, a, b, field) {
         tmp3 = b1.length;
         scrut1 = tmp2 === tmp3;
         if (scrut1 === true) {
+          method1 = a1.every;
           lambda$here = lambda$1(Predef, b1);
-          return runtime.safeCall(a1.every(lambda$here))
+          return runtime.safeCall(globalThis.Reflect.apply(method1, a1, [lambda$here]))
         }
       }
     }
@@ -229,8 +230,9 @@ lambda = (undefined, function (Predef2, a, b, field) {
                 scrut4 = md !== undefined;
                 if (scrut4 === true) {
                   tmp1 = md[2];
+                  method = tmp1.every;
                   lambda$here1 = lambda$(Predef, a, b);
-                  scrut5 = runtime.safeCall(tmp1.every(lambda$here1));
+                  scrut5 = runtime.safeCall(globalThis.Reflect.apply(method, tmp1, [lambda$here1]));
                   if (scrut5 === true) {
                     return true
                   }
@@ -280,11 +282,13 @@ lambda = (undefined, function (Predef2, a, b, field) {
     return Rendering.render;
   }
   static print(...xs) {
-    let tmp, callPrefix, tmp1;
+    let tmp, callPrefix, tmp1, receiver, method;
+    receiver = globalThis.console;
+    method = receiver.log;
     tmp = Predef.map;
     callPrefix = runtime.safeCall(tmp(Predef.renderAsStr));
     tmp1 = runtime.safeCall(callPrefix(...xs));
-    return runtime.safeCall(globalThis.console.log(...tmp1))
+    return runtime.safeCall(globalThis.Reflect.apply(method, receiver, [...tmp1]))
   }
   static renderAsStr(arg) {
     if (typeof arg === 'string') {
@@ -318,9 +322,10 @@ lambda = (undefined, function (Predef2, a, b, field) {
     return x;
   }
   static notImplemented(msg) {
-    let tmp;
+    let tmp, method;
+    method = globalThis.Error;
     tmp = "Not implemented: " + msg;
-    throw runtime.safeCall(globalThis.Error(tmp))
+    throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, [tmp]))
   }
   static get notImplementedError() {
     throw runtime.safeCall(globalThis.Error("Not implemented"));
@@ -333,21 +338,23 @@ lambda = (undefined, function (Predef2, a, b, field) {
   }
   static foldr(f) {
     return (first, ...rest) => {
-      let len, scrut, i, init;
+      let len, scrut, i, init, method;
       len = rest.length;
       scrut = len === 0;
       if (scrut === true) {
         return first
       }
       i = len - 1;
-      init = runtime.safeCall(rest.at(i));
+      method = rest.at;
+      init = runtime.safeCall(globalThis.Reflect.apply(method, rest, [i]));
       lbl: while (true) {
-        let scrut1, tmp, tmp1, tmp2;
+        let scrut1, tmp, method1, tmp1, tmp2;
         scrut1 = i > 0;
         if (scrut1 === true) {
           tmp = i - 1;
           i = tmp;
-          tmp1 = runtime.safeCall(rest.at(tmp));
+          method1 = rest.at;
+          tmp1 = runtime.safeCall(globalThis.Reflect.apply(method1, rest, [tmp]));
           tmp2 = runtime.safeCall(f(tmp1, init));
           init = tmp2;
           continue lbl
@@ -371,9 +378,10 @@ lambda = (undefined, function (Predef2, a, b, field) {
     return runtime.safeCall(runtime.enterHandleBlock(handler, body))
   }
   static raiseUnhandledEffect() {
-    let tmp;
+    let tmp, method;
+    method = runtime.mkEffect;
     tmp = runtime.FatalEffect;
-    return runtime.safeCall(runtime.mkEffect(tmp, null))
+    return runtime.safeCall(globalThis.Reflect.apply(method, runtime, [tmp, null]))
   }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Predef"];

@@ -265,16 +265,18 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         Tuple.split = tmp8;
       }
       static slice(xs, i, j) {
-        let tmp8, tmp9;
+        let tmp8, tmp9, method;
+        method = xs.slice;
         tmp8 = xs.length;
         tmp9 = tmp8 - j;
-        return runtime.safeCall(xs.slice(i, tmp9))
+        return runtime.safeCall(globalThis.Reflect.apply(method, xs, [i, tmp9]))
       }
       static sliceArray(xs, i, j) {
-        let tmp8, tmp9;
+        let tmp8, tmp9, method;
+        method = xs.slice;
         tmp8 = xs.length;
         tmp9 = tmp8 - j;
-        return runtime.safeCall(xs.slice(i, tmp9))
+        return runtime.safeCall(globalThis.Reflect.apply(method, xs, [i, tmp9]))
       }
       static lazySlice(xs, i, j) {
         let callPrefix;
@@ -367,17 +369,22 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return runtime.Unit;
       }
       static log(msg) {
-        let scrut, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14;
+        let scrut, tmp8, method, tmp9, tmp10, method1, tmp11, tmp12, method2, tmp13, tmp14, receiver, method3;
         scrut = TraceLogger.enabled;
         if (scrut === true) {
+          receiver = globalThis.console;
+          method3 = receiver.log;
+          method = ("| ").repeat;
           tmp8 = TraceLogger.indentLvl;
-          tmp9 = runtime.safeCall(("| ").repeat(tmp8));
+          tmp9 = runtime.safeCall(globalThis.Reflect.apply(method, "| ", [tmp8]));
+          method2 = msg.replaceAll;
+          method1 = ("  ").repeat;
           tmp10 = TraceLogger.indentLvl;
-          tmp11 = runtime.safeCall(("  ").repeat(tmp10));
+          tmp11 = runtime.safeCall(globalThis.Reflect.apply(method1, "  ", [tmp10]));
           tmp12 = "\n" + tmp11;
-          tmp13 = runtime.safeCall(msg.replaceAll("\n", tmp12));
+          tmp13 = runtime.safeCall(globalThis.Reflect.apply(method2, msg, ["\n", tmp12]));
           tmp14 = tmp9 + tmp13;
-          return runtime.safeCall(globalThis.console.log(tmp14))
+          return runtime.safeCall(globalThis.Reflect.apply(method3, receiver, [tmp14]))
         }
         return runtime.Unit;
       }
@@ -429,7 +436,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         this.saved = saved;
       }
       resume(value) {
-        let i, f, argListsLength, currentArgList, scrut, argListLength, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
+        let i, f, argListsLength, currentArgList, scrut, argListLength, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, receiver, method, tmp15, method1;
         i = 0;
         f = this.saved.at(0);
         argListsLength = this.saved.at(5);
@@ -443,17 +450,20 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           runtime.safeCall(globalThis.console.log("cannot resume getters"));
         }
         lbl: while (true) {
-          let scrut1, argListLength1, tmp16, tmp17, tmp18, tmp19, tmp20, tmp21, tmp22, tmp23, tmp24, tmp25;
+          let scrut1, argListLength1, tmp16, tmp17, tmp18, tmp19, tmp20, receiver1, method2, tmp21, method3, tmp22, tmp23, tmp24, tmp25;
           tmp16 = argListsLength - 1;
           scrut1 = i < tmp16;
           if (scrut1 === true) {
             argListLength1 = this.saved.at(currentArgList);
+            method3 = f.apply;
             tmp17 = this.saved.at(4);
+            receiver1 = this.saved;
+            method2 = receiver1.slice;
             tmp18 = currentArgList + 1;
             tmp19 = currentArgList + 1;
             tmp20 = tmp19 + argListLength1;
-            tmp21 = runtime.safeCall(this.saved.slice(tmp18, tmp20));
-            tmp22 = runtime.safeCall(f.apply(tmp17, tmp21));
+            tmp21 = runtime.safeCall(globalThis.Reflect.apply(method2, receiver1, [tmp18, tmp20]));
+            tmp22 = runtime.safeCall(globalThis.Reflect.apply(method3, f, [tmp17, tmp21]));
             f = tmp22;
             tmp23 = argListLength1 + 1;
             tmp24 = currentArgList + tmp23;
@@ -468,12 +478,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         tmp9 = currentArgList + argListLength;
         tmp10 = tmp9 + 2;
         Runtime.resumeIdx = tmp10;
+        method1 = f.apply;
         tmp11 = this.saved.at(4);
+        receiver = this.saved;
+        method = receiver.slice;
         tmp12 = currentArgList + 1;
         tmp13 = currentArgList + 1;
         tmp14 = tmp13 + argListLength;
-        tmp15 = runtime.safeCall(this.saved.slice(tmp12, tmp14));
-        return runtime.safeCall(f.apply(tmp11, tmp15))
+        tmp15 = runtime.safeCall(globalThis.Reflect.apply(method, receiver, [tmp12, tmp14]));
+        return runtime.safeCall(globalThis.Reflect.apply(method1, f, [tmp11, tmp15]))
       }
       get getLocals() {
         let debugInfo, i, cur, res, i1;
@@ -498,10 +511,11 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         res = [];
         i1 = 1;
         lbl1: while (true) {
-          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
+          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, method, tmp16;
           tmp8 = debugInfo.length;
           scrut = i1 < tmp8;
           if (scrut === true) {
+            method = res.push;
             tmp9 = i1 + 1;
             tmp10 = debugInfo.at(tmp9);
             arg = tmp10;
@@ -510,7 +524,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
             tmp13 = tmp11 + tmp12;
             tmp14 = this.saved.at(tmp13);
             tmp15 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp14));
-            runtime.safeCall(res.push(tmp15));
+            runtime.safeCall(globalThis.Reflect.apply(method, res, [tmp15]));
             tmp16 = i1 + 2;
             i1 = tmp16;
             continue lbl1
@@ -701,15 +715,16 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     throw runtime.safeCall(globalThis.Error("unreachable"));
   }
   static assertFail(file, line) {
-    let tmp, tmp1, tmp2, tmp3;
+    let tmp, tmp1, tmp2, tmp3, method;
+    method = globalThis.Error;
     tmp = "Assertion failed (" + file;
     tmp1 = tmp + ":";
     tmp2 = tmp1 + line;
     tmp3 = tmp2 + ")";
-    throw runtime.safeCall(globalThis.Error(tmp3))
+    throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, [tmp3]))
   }
   static checkArgs(functionName, expected, got) {
-    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10;
+    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, method;
     scrut = got < expected;
     if (scrut === true) {
       tmp = functionName.length;
@@ -720,6 +735,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       } else {
         tmp2 = "";
       }
+      method = globalThis.Error;
       tmp3 = "Function" + tmp2;
       tmp4 = tmp3 + " expected at least ";
       tmp5 = tmp4 + expected;
@@ -733,7 +749,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       tmp8 = tmp6 + tmp7;
       tmp9 = tmp8 + " but got ";
       tmp10 = tmp9 + got;
-      throw runtime.safeCall(globalThis.Error(tmp10))
+      throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, [tmp10]))
     }
     return runtime.Unit;
   }
@@ -744,12 +760,13 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return Runtime.checkArgs(functionName, expected, tmp1)
   }
   static checkSelect(sel, nme, qual) {
-    let scrut, tmp, tmp1, tmp2;
+    let scrut, tmp, tmp1, method, tmp2;
     scrut = sel === undefined;
     if (scrut === true) {
+      method = globalThis.Error;
       tmp = "Access to required field '" + nme;
       tmp1 = tmp + "' yielded 'undefined'";
-      throw runtime.safeCall(globalThis.Error(tmp1))
+      throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, [tmp1]))
     }
     tmp2 = nme + "$__checkNotMethod";
     qual[tmp2];
@@ -768,12 +785,13 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return x;
   }
   static deboundMethod(mtdName, clsName) {
-    let tmp, tmp1, tmp2, tmp3;
+    let tmp, tmp1, tmp2, tmp3, method;
+    method = globalThis.Error;
     tmp = "[debinding error] Method '" + mtdName;
     tmp1 = tmp + "' of class '";
     tmp2 = tmp1 + clsName;
     tmp3 = tmp2 + "' was accessed without being called.";
-    throw runtime.safeCall(globalThis.Error(tmp3))
+    throw runtime.safeCall(globalThis.Reflect.apply(method, globalThis, [tmp3]))
   }
   static _try(f) {
     let res, scrut, tmp, tmp1;
@@ -788,13 +806,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return res;
   }
   static printRaw(x) {
-    let rcd, tmp;
+    let rcd, tmp, receiver, method;
+    receiver = globalThis.console;
+    method = receiver.log;
     rcd = globalThis.Object.freeze({
       indent: 2,
       breakLength: 76
     });
     tmp = runtime.safeCall(Runtime.render(x, rcd));
-    return runtime.safeCall(globalThis.console.log(tmp))
+    return runtime.safeCall(globalThis.Reflect.apply(method, receiver, [tmp]))
   }
   static resetEffects() {
     Runtime.curEffect = null;
@@ -809,12 +829,14 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     tr = Runtime.curEffect;
     v = null;
     lbl: while (true) {
-      let scrut, tmp4, tmp5, tmp6;
+      let scrut, tmp4, receiver, method, tmp5, tmp6;
       if (tr instanceof Runtime.EffectSig.class) {
         scrut = tr.handler === Runtime.PrintStackEffect;
         if (scrut === true) {
+          receiver = globalThis.console;
+          method = receiver.log;
           tmp4 = Runtime.showStackTrace("Stack Trace:", tr, debug, tr.handlerFun);
-          runtime.safeCall(globalThis.console.log(tmp4));
+          runtime.safeCall(globalThis.Reflect.apply(method, receiver, [tmp4]));
           Runtime.curEffect = null;
           tmp5 = Runtime.resume(tr.contTrace)(runtime.Unit);
           v = tmp5;
@@ -859,7 +881,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         if (scrut === true) {
           cur = curHandler.next;
           lbl1: while (true) {
-            let scrut2, curLocals, loc, scrut3, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
+            let scrut2, curLocals, loc, scrut3, tmp5, method, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
             scrut2 = cur !== null;
             if (scrut2 === true) {
               curLocals = cur.getLocals;
@@ -868,7 +890,8 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
                 tmp5 = curLocals.length;
                 scrut3 = tmp5 > 0;
                 if (scrut3 === true) {
-                  tmp6 = runtime.safeCall(curLocals.map(lambda));
+                  method = curLocals.map;
+                  tmp6 = runtime.safeCall(globalThis.Reflect.apply(method, curLocals, [lambda]));
                   tmp7 = runtime.safeCall(tmp6.join(", "));
                   tmp8 = " with locals: " + tmp7;
                 } else {
@@ -916,7 +939,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return header;
   }
   static showFunctionContChain(cont, hl, vis, reps) {
-    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, scope35$cap, lambda$here;
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, method, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, scope35$cap, lambda$here;
     scope35$cap = new Capture$scope351(undefined);
     reps1 = reps;
     if (cont instanceof Runtime.FunctionContFrame.class) {
@@ -926,8 +949,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       tmp2 = tmp1 + "(pc=";
       tmp3 = frame.saved.at(1);
       scope35$cap.result$0 = tmp2 + tmp3;
+      method = hl.forEach;
       lambda$here = lambda$2(scope35$cap, cont);
-      runtime.safeCall(hl.forEach(lambda$here));
+      runtime.safeCall(globalThis.Reflect.apply(method, hl, [lambda$here]));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp4 = reps + 1;
@@ -955,15 +979,16 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return "(NOT CONT)";
   }
   static showHandlerContChain(cont, hl, vis, reps) {
-    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, scope37$cap, lambda$here;
+    let reps1, frame, scrut, scrut1, scrut2, tmp, method, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, scope37$cap, lambda$here;
     scope37$cap = new Capture$scope371(undefined);
     reps1 = reps;
     if (cont instanceof Runtime.HandlerContFrame.class) {
       frame = cont;
       tmp = frame.handler["constructor"];
       scope37$cap.result$0 = tmp["name"];
+      method = hl.forEach;
       lambda$here = lambda$3(scope37$cap, cont);
-      runtime.safeCall(hl.forEach(lambda$here));
+      runtime.safeCall(globalThis.Reflect.apply(method, hl, [lambda$here]));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp1 = reps + 1;
@@ -991,25 +1016,31 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return "(NOT HANDLER CONT)";
   }
   static debugCont(cont) {
-    let tmp, tmp1, tmp2;
+    let tmp, tmp1, tmp2, receiver, method;
+    receiver = globalThis.console;
+    method = receiver.log;
     tmp = globalThis.Object.freeze(new globalThis.Map(undefined));
     tmp1 = globalThis.Object.freeze(new globalThis.Set(undefined));
     tmp2 = Runtime.showFunctionContChain(cont, tmp, tmp1, 0);
-    return runtime.safeCall(globalThis.console.log(tmp2))
+    return runtime.safeCall(globalThis.Reflect.apply(method, receiver, [tmp2]))
   }
   static debugHandler(cont) {
-    let tmp, tmp1, tmp2;
+    let tmp, tmp1, tmp2, receiver, method;
+    receiver = globalThis.console;
+    method = receiver.log;
     tmp = globalThis.Object.freeze(new globalThis.Map(undefined));
     tmp1 = globalThis.Object.freeze(new globalThis.Set(undefined));
     tmp2 = Runtime.showHandlerContChain(cont, tmp, tmp1, 0);
-    return runtime.safeCall(globalThis.console.log(tmp2))
+    return runtime.safeCall(globalThis.Reflect.apply(method, receiver, [tmp2]))
   }
   static debugContTrace(contTrace) {
-    let contTrace1, scrut, scrut1, vis, hl, cur, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10;
+    let contTrace1, scrut, scrut1, vis, hl, cur, tmp, receiver, method, tmp1, tmp2, tmp3, tmp4, tmp5, method1, tmp6, tmp7, tmp8, method2, tmp9, tmp10, receiver1, method3;
     if (contTrace instanceof Runtime.ContTrace.class) {
       contTrace1 = contTrace;
+      receiver = globalThis.console;
+      method = receiver.log;
       tmp = contTrace1.resumed;
-      runtime.safeCall(globalThis.console.log("resumed: ", tmp));
+      runtime.safeCall(globalThis.Reflect.apply(method, receiver, ["resumed: ", tmp]));
       tmp1 = contTrace1.last;
       scrut = tmp1 === contTrace1;
       if (scrut === true) {
@@ -1022,28 +1053,34 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       }
       vis = globalThis.Object.freeze(new globalThis.Set(undefined));
       hl = globalThis.Object.freeze(new globalThis.Map(undefined));
+      method1 = hl.set;
       tmp3 = contTrace1.last;
       tmp4 = globalThis.Object.freeze([
         tmp3
       ]);
       tmp5 = globalThis.Object.freeze(new globalThis.Set(tmp4));
-      runtime.safeCall(hl.set("last", tmp5));
+      runtime.safeCall(globalThis.Reflect.apply(method1, hl, ["last", tmp5]));
+      method2 = hl.set;
       tmp6 = contTrace1.lastHandler;
       tmp7 = globalThis.Object.freeze([
         tmp6
       ]);
       tmp8 = globalThis.Object.freeze(new globalThis.Set(tmp7));
-      runtime.safeCall(hl.set("last-handler", tmp8));
+      runtime.safeCall(globalThis.Reflect.apply(method2, hl, ["last-handler", tmp8]));
+      receiver1 = globalThis.console;
+      method3 = receiver1.log;
       tmp9 = contTrace1.next;
       tmp10 = Runtime.showFunctionContChain(tmp9, hl, vis, 0);
-      runtime.safeCall(globalThis.console.log(tmp10));
+      runtime.safeCall(globalThis.Reflect.apply(method3, receiver1, [tmp10]));
       cur = contTrace1.nextHandler;
       lbl: while (true) {
-        let scrut2, tmp11, tmp12;
+        let scrut2, tmp11, receiver2, method4, tmp12;
         scrut2 = cur !== null;
         if (scrut2 === true) {
+          receiver2 = globalThis.console;
+          method4 = receiver2.log;
           tmp11 = Runtime.showHandlerContChain(cur, hl, vis, 0);
-          runtime.safeCall(globalThis.console.log(tmp11));
+          runtime.safeCall(globalThis.Reflect.apply(method4, receiver2, [tmp11]));
           tmp12 = cur.nextHandler;
           cur = tmp12;
           continue lbl
@@ -1056,13 +1093,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return runtime.safeCall(globalThis.console.log(contTrace));
   }
   static debugEff(eff) {
-    let eff1, tmp, tmp1;
+    let eff1, tmp, tmp1, receiver, method;
     if (eff instanceof Runtime.EffectSig.class) {
       eff1 = eff;
       runtime.safeCall(globalThis.console.log("Debug EffectSig:"));
+      receiver = globalThis.console;
+      method = receiver.log;
       tmp = eff1.handler["constructor"];
       tmp1 = tmp["name"];
-      runtime.safeCall(globalThis.console.log("handler: ", tmp1));
+      runtime.safeCall(globalThis.Reflect.apply(method, receiver, ["handler: ", tmp1]));
       runtime.safeCall(globalThis.console.log("handlerFun: ", eff1.handlerFun));
       return Runtime.debugContTrace(eff1.contTrace)
     }

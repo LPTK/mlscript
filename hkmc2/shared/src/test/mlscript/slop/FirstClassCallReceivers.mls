@@ -1,0 +1,25 @@
+:.
+
+set globalThis.ReplaceableMethod = globalThis.eval("(class { constructor() { this.value = 40 } run(x) { return (y) => this.value + x + y } swap() { this.run = () => () => -1; return 1 } })")
+
+// A native method can read its receiver even after an argument has replaced that method.
+:ftc
+:expect 42
+declare class ReplaceableMethod with
+  fun run(x: Int)(y: Int): Int
+  fun swap(): Int
+fun invoke(target: ReplaceableMethod) = target.run(target.swap())(1)
+invoke(new mut ReplaceableMethod)
+//│ = 42
+
+// A field containing a converted function object calls that object's implementation.
+:ftc
+:expect 42
+fun throughRecord() =
+  let obj = {mut run: (x: Int) => x + 40}
+  fun swap() =
+    set obj.run = (x: Int) => 0 - x
+    2
+  obj.run(swap())
+throughRecord()
+//│ = 42
