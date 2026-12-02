@@ -1,0 +1,61 @@
+:.
+
+// Both helpers need their lexical parent, including the outer helper that contains the nested one.
+// Each function is small and directly called once.
+:soir
+:expect 42
+class SuperParent(val value: Int) with
+  open fun add(x: Int): Int = value + x
+class SuperChild extends SuperParent(40) with
+  fun run(x: Int): Int =
+    (() => (() => super.add(x))())()
+(new SuperChild).run(2)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ let tmp;
+//│ define SuperParent⁰ as class SuperParent² {
+//│   val value⁰;
+//│   constructor SuperParent¹(value) {
+//│     define value⁰ as val value¹ = value;
+//│     end
+//│   }
+//│   method add⁰ = fun add¹(x) {
+//│     return +⁰(SuperParent².this.value¹, x)
+//│   }
+//│ };
+//│ define SuperChild⁰ as class SuperChild¹ extends SuperParent² {
+//│   method run⁰ = fun run¹(x) {
+//│     let lambda;
+//│     define lambda as fun lambda¹() {
+//│       let lambda1;
+//│       define lambda1 as fun lambda⁰() {
+//│         return super[SuperParent²](SuperChild¹.this).["add"](x)
+//│       };
+//│       return lambda⁰()
+//│     };
+//│     return lambda¹()
+//│   }
+//│ };
+//│ set tmp = new SuperChild¹();
+//│ return tmp.run¹(2)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 42
+
+// Moving the enclosing function would also copy the local class's super constructor call.
+:soir
+:expect 42
+@annotations.inline
+fun construct(x: Int) =
+  class Local extends SuperParent(x)
+  (new Local).add(2)
+construct(40)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ @inline
+//│ define construct⁰ as fun construct¹(x) {
+//│   let Local, tmp;
+//│   define Local as class Local⁰ extends SuperParent² {};
+//│   set tmp = new Local⁰();
+//│   return tmp.add¹(2)
+//│ };
+//│ return construct¹(40)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 42
