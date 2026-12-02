@@ -1,0 +1,26 @@
+:.
+
+set globalThis.SuperHost = globalThis.eval("""(class {
+  get run() {
+    const old = this.tag
+    const f = function(x) { return old + this.tag + x }
+    f.call = null
+    return f
+  }
+})""")
+
+declare class SuperHost with
+  fun run(x: Str): Str
+class SuperClient extends SuperHost with
+  mut val tag: Str = "A"
+  fun direct() = super.run("!")
+  fun change() =
+    set tag = "B"
+    "!"
+  fun ordered() = super.run(this.change())
+
+:expect ["AA!", "AB!"]
+let obj = new mut SuperClient
+[obj.direct(), obj.ordered()]
+//│ = ["AA!", "AB!"]
+//│ obj = SuperClient

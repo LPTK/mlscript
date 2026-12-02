@@ -371,8 +371,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       if needsParens(jsOp) then doc"(${res})" else res
     case c @ Call(fun: SuperSelect, argss) =>
       val first = argss.head.map(argument)
-      // The selected function can override its own call or apply property.
-      val base = doc"globalThis.Reflect.apply(${result(fun)}, ${result(fun.qual)}, [${first.mkDocument(", ")}])"
+      val base = doc"${result(fun)}.call(${(result(fun.qual) :: first).mkDocument(", ")})"
       val calls = argss.tail.foldLeft(base): (acc, args) =>
         doc"${acc}(${args.map(argument).mkDocument(", ")})"
       if c.metadata.isMlsFun then
