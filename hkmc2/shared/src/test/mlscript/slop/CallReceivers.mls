@@ -71,6 +71,48 @@ fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
 declaredCall(makeHost())
 //│ = "original:gsrl"
 
+// An immutable comparison can precede the method lookup.
+:sir
+:expect true
+fun compare(obj: dyn, a, b) = obj.run(a === b)
+compare({run: x => x}, 7, 7)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let run, tmp, run1;
+//│ define compare⁰ as fun compare¹(obj, a, b) {
+//│   let tmp1;
+//│   set tmp1 = ===⁰(a, b);
+//│   return obj.run﹖(tmp1)
+//│ };
+//│ @private
+//│ define run1 as fun run⁰(x) {
+//│   return x
+//│ };
+//│ set run = run⁰;
+//│ set tmp = { "run": run };
+//│ return compare¹(tmp, 7, 7)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = true
+
+// Reading a mutable local is pure, but the method getter can change the value supplied as the argument.
+:expect 1
+fun readAfterGetter() =
+  let n = 0
+  let host = mut {}
+  fun getRun() =
+    set n = 1
+    x => x
+  do Object.defineProperty(host, "run", {get: getRun})
+  fun invoke(target: dyn) = target.run(n)
+  invoke(host)
+readAfterGetter()
+//│ = 1
+
+// Arithmetic on a host object can execute its conversion method.
+:expect 42
+fun coerceAfterLookup(host: dyn) = host.run(host + 1)
+coerceAfterLookup(globalThis.eval("({n: 0, get run() { this.n = 41; return x => x }, valueOf() { return this.n }})"))
+//│ = 42
+
 // Replacing a function in an MLscript record follows the same evaluation order.
 :expect "old"
 fun replaceRecordCallee() =

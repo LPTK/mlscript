@@ -705,15 +705,15 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
             case _ => lastWords("Expected a selected method")
           Assign(saved, receiver, read(obj, property))
     val first = args.head
-    val types = expected(params, first)
-    first match
-      case Tup(fields) =>
-        prepareCallTuple(first, fields, types): (before, as) =>
-          // With no argument statements the direct call already reads the property before its arguments.
-          if before.isEmpty then applyFirst(selection, N, as)
-          else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
-      case _ =>
-        capture((saved, obj) => lowerArgs(first, types)(applyFirst(saved, obj, _)))
+    val fields = first match
+      case Tup(fields) => fields
+      case spread => Spd(SpreadKind.Eager, spread, droppable = false) :: Nil
+    prepareCallTuple(first, fields, expected(params, first)): (before, as) =>
+      // A direct call reads the method after any preceding argument statements. Local closure
+      // definitions and computations independent of the getter can safely precede that read.
+      if onlyPreparesOperands(before)(_.isReferentiallyTransparent) then
+        Begin(before, applyFirst(selection, N, as))
+      else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
 
   def lowerRemainingCalls(base: Path, args: Term, remainingArgss: Ls[Term], annotations: Ls[Annot], loc: Opt[Loc])
         (k: Result => Block)(using LoweringCtx): Block =
@@ -2043,24 +2043,24 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       val index = operands.length
       operands += mk(tmp.asSimpleRef)
       val restBlock = rest
-      if runsCode(restBlock) then
+      if !onlyPreparesOperands(restBlock)(_.isPure) then
         loweringCtx.collectScopedSym(tmp)
         Assign(tmp, read, restBlock)
       else
         operands(index) = mk(read)
         restBlock
   
-  /** Whether running `b`, the statements lowered for some operands, can run code, whose effects the failure of
-    * an earlier operand must precede. Defining functions does not, nor does assigning a pure result to a
-    * fresh immutable temporary.
+  /** Whether the operand prefix falls through after defining only local functions and initializing
+    * fresh immutable temporaries with results accepted by `canMove`. Creating a local function
+    * captures its bindings without evaluating its body or reading the current values of its captures.
     */
-  private def runsCode(b: Block): Bool = b match
-    case End(_) => false
-    case Define(_: FunDefn, rest) => runsCode(rest)
-    case Assign(tmp: TempSymbol, rhs, rest) if !tmp.mut && rhs.isPure => runsCode(rest)
-    case Scoped(_, body) => runsCode(body)
-    case Begin(sub, rest) => runsCode(sub) || runsCode(rest)
-    case _ => true
+  private def onlyPreparesOperands(b: Block)(canMove: Result => Bool): Bool = b match
+    case End(_) => true
+    case Define(fd: FunDefn, rest) if fd.owner.isEmpty => onlyPreparesOperands(rest)(canMove)
+    case Assign(tmp: TempSymbol, rhs, rest) if !tmp.mut && canMove(rhs) => onlyPreparesOperands(rest)(canMove)
+    case Scoped(_, body) => onlyPreparesOperands(body)(canMove)
+    case Begin(sub, rest) => onlyPreparesOperands(sub)(canMove) && onlyPreparesOperands(rest)(canMove)
+    case _ => false
   
   inline def plainArgs(ts: Ls[st])(k: Ls[Arg] => Block)(using LoweringCtx): Block =
     subTerms(ts)(asr => k(asr.map(Arg(N, _))))

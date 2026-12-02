@@ -193,7 +193,7 @@ lambda = (undefined, function (Predef2, a, b, field) {
     }
   }
   static equals(a, b) {
-    let scrut, a1, b1, scrut1, scrut2, ac, scrut3, md, scrut4, scrut5, scrut6, scrut7, scrut8, scrut9, tmp, tmp1, method, args, tmp2, tmp3, method1, args1, callResult, lambda$here, lambda$here1;
+    let scrut, a1, b1, scrut1, scrut2, ac, scrut3, md, scrut4, scrut5, scrut6, scrut7, scrut8, scrut9, tmp, tmp1, tmp2, tmp3, lambda$here, lambda$here1;
     scrut = a === b;
     if (scrut === true) {
       return true
@@ -206,13 +206,8 @@ lambda = (undefined, function (Predef2, a, b, field) {
         tmp3 = b1.length;
         scrut1 = tmp2 === tmp3;
         if (scrut1 === true) {
-          method1 = a1.every;
           lambda$here = lambda$1(Predef, b1);
-          args1 = [
-            lambda$here
-          ];
-          callResult = runtime.safeCall(globalThis.Reflect.apply(method1, a1, args1));
-          return callResult
+          return runtime.safeCall(a1.every(lambda$here))
         }
       }
     }
@@ -234,12 +229,8 @@ lambda = (undefined, function (Predef2, a, b, field) {
                 scrut4 = md !== undefined;
                 if (scrut4 === true) {
                   tmp1 = md[2];
-                  method = tmp1.every;
                   lambda$here1 = lambda$(Predef, a, b);
-                  args = [
-                    lambda$here1
-                  ];
-                  scrut5 = runtime.safeCall(globalThis.Reflect.apply(method, tmp1, args));
+                  scrut5 = runtime.safeCall(tmp1.every(lambda$here1));
                   if (scrut5 === true) {
                     return true
                   }

@@ -945,7 +945,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         if (scrut === true) {
           cur = curHandler.next;
           lbl1: while (true) {
-            let scrut2, curLocals, loc, scrut3, tmp5, method, args, callResult, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
+            let scrut2, curLocals, loc, scrut3, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
             scrut2 = cur !== null;
             if (scrut2 === true) {
               curLocals = cur.getLocals;
@@ -954,29 +954,25 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
                 tmp5 = curLocals.length;
                 scrut3 = tmp5 > 0;
                 if (scrut3 === true) {
-                  method = curLocals.map;
-                  args = [
-                    lambda
-                  ];
-                  callResult = runtime.safeCall(globalThis.Reflect.apply(method, curLocals, args));
-                  tmp6 = runtime.safeCall(callResult.join(", "));
-                  tmp7 = " with locals: " + tmp6;
+                  tmp6 = runtime.safeCall(curLocals.map(lambda));
+                  tmp7 = runtime.safeCall(tmp6.join(", "));
+                  tmp8 = " with locals: " + tmp7;
                 } else {
-                  tmp7 = "";
+                  tmp8 = "";
                 }
               } else {
-                tmp7 = "";
+                tmp8 = "";
               }
-              tmp8 = cur.getNme;
-              tmp9 = "\n\tat " + tmp8;
-              tmp10 = tmp9 + " (";
-              tmp11 = tmp10 + loc;
-              tmp12 = tmp11 + ")";
-              tmp13 = msg + tmp12;
-              tmp14 = tmp13 + tmp7;
-              msg = tmp14;
-              tmp15 = cur.next;
-              cur = tmp15;
+              tmp9 = cur.getNme;
+              tmp10 = "\n\tat " + tmp9;
+              tmp11 = tmp10 + " (";
+              tmp12 = tmp11 + loc;
+              tmp13 = tmp12 + ")";
+              tmp14 = msg + tmp13;
+              tmp15 = tmp14 + tmp8;
+              msg = tmp15;
+              tmp16 = cur.next;
+              cur = tmp16;
               atTail = false;
               continue lbl1
             }
@@ -1006,7 +1002,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return header;
   }
   static showFunctionContChain(cont, hl, vis, reps) {
-    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, method, args, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, scope35$cap, lambda$here;
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, scope35$cap, lambda$here;
     scope35$cap = new Capture$scope351(undefined);
     reps1 = reps;
     if (cont instanceof Runtime.FunctionContFrame.class) {
@@ -1016,12 +1012,8 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       tmp2 = tmp1 + "(pc=";
       tmp3 = frame.saved.at(1);
       scope35$cap.result$0 = tmp2 + tmp3;
-      method = hl.forEach;
       lambda$here = lambda$2(scope35$cap, cont);
-      args = [
-        lambda$here
-      ];
-      runtime.safeCall(globalThis.Reflect.apply(method, hl, args));
+      runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp4 = reps + 1;
@@ -1049,19 +1041,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return "(NOT CONT)";
   }
   static showHandlerContChain(cont, hl, vis, reps) {
-    let reps1, frame, scrut, scrut1, scrut2, tmp, method, args, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, scope37$cap, lambda$here;
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, scope37$cap, lambda$here;
     scope37$cap = new Capture$scope371(undefined);
     reps1 = reps;
     if (cont instanceof Runtime.HandlerContFrame.class) {
       frame = cont;
       tmp = frame.handler["constructor"];
       scope37$cap.result$0 = tmp["name"];
-      method = hl.forEach;
       lambda$here = lambda$3(scope37$cap, cont);
-      args = [
-        lambda$here
-      ];
-      runtime.safeCall(globalThis.Reflect.apply(method, hl, args));
+      runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp1 = reps + 1;

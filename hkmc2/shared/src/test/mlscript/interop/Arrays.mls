@@ -14,34 +14,22 @@ arr.map(=> _ === false)
 :sjs
 arr.map((e, ...) => e === false)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp1, lambda1, method1, args1, callResult1;
+//│ let tmp1, lambda1;
 //│ tmp1 = arr;
-//│ method1 = tmp1.map;
 //│ lambda1 = (undefined, function (e, ..._) {
 //│   return e === false
 //│ });
-//│ args1 = [
-//│   lambda1
-//│ ];
-//│ callResult1 = runtime.safeCall(globalThis.Reflect.apply(method1, tmp1, args1));
-//│ return callResult1 /* as!! Array */
+//│ return runtime.safeCall(tmp1.map(lambda1))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [false, true]
 
 :sjs
 arr.map((_, ...) => 1)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp2, lambda2, method2, args2, callResult2;
+//│ let tmp2, lambda2;
 //│ tmp2 = arr;
-//│ method2 = tmp2.map;
-//│ lambda2 = (undefined, function (_, ..._1) {
-//│   return 1
-//│ });
-//│ args2 = [
-//│   lambda2
-//│ ];
-//│ callResult2 = runtime.safeCall(globalThis.Reflect.apply(method2, tmp2, args2));
-//│ return callResult2 /* as!! Array */
+//│ lambda2 = (undefined, function (_, ..._1) { return 1 });
+//│ return runtime.safeCall(tmp2.map(lambda2))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [1, 1]
 
