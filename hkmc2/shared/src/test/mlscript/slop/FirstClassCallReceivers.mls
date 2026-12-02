@@ -23,3 +23,11 @@ fun throughRecord() =
   obj.run(swap())
 throughRecord()
 //│ = 42
+
+// An explicit Reflect.apply uses the receiver and arguments supplied by the caller.
+:ftc
+fun explicitApply(f, receiver, args) = Reflect.apply(f, receiver, args)
+
+:expect 42
+explicitApply(globalThis.eval("(function(x) { return this.base + x })"), {base: 40}, [2])
+//│ = 42

@@ -191,12 +191,14 @@ fun replaceText() =
 :expect "a"
 holder.text.charAt(replaceText())
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp, tmp1, tmp2, method;
+//│ let tmp, tmp1, tmp2, method, args, callResult;
 //│ set tmp = holder⁰;
 //│ set tmp1 = tmp.text⁰;
 //│ set method = tmp1.charAt⁰;
 //│ set tmp2 = replaceText⁰();
-//│ return method[this = tmp1](tmp2)
+//│ set args = mut [tmp2];
+//│ set callResult = globalThis⁰.Reflect﹖.apply⁰(method, tmp1, args);
+//│ return (callResult as!! Str⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = "a"
 

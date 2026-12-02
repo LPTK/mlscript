@@ -196,16 +196,17 @@ fun f() = case [...x, y, z] then x
 //│ define lambda as fun lambda⁰(caseScrut) {
 //│   match caseScrut
 //│     Array(2+) =>
-//│       let inlinedVal, tmp, tmp1, method;
+//│       let inlinedVal, tmp, tmp1, method, args;
 //│       set method = caseScrut.slice⁰;
 //│       set tmp = caseScrut.length⁰;
 //│       set tmp1 = -⁰(tmp, 2);
-//│       set inlinedVal = method[this = caseScrut](0, tmp1);
+//│       set args = mut [0, tmp1];
+//│       set inlinedVal = globalThis⁰.Reflect﹖.apply⁰(method, caseScrut, args);
 //│       do runtime⁰.Tuple⁰.get⁰(caseScrut, -2);
 //│       do runtime⁰.Tuple⁰.get⁰(caseScrut, -1);
 //│       return inlinedVal
 //│     else
-//│       throw new globalThis⁰.Error⁰("match error")
+//│       throw new globalThis¹.Error⁰("match error")
 //│   end
 //│ };
 //│ define f⁰ as fun f¹() { return lambda⁰ };

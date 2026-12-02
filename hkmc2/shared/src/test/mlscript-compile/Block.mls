@@ -57,9 +57,9 @@ class Case with
 class Result with 
   constructor
     Call(val _fun: Path, val args: Array[Arg])
-    CallWithReceiver(val _fun: Path, val args: Array[Arg], val receiver: Path)
     Instantiate(val cls: Path, val args: Array[Arg]) // assume immutable
-    Tuple(val elems: Array[Arg]) // assume immutable
+    Tuple(val elems: Array[Arg])
+    MutTuple(val elems: Array[Arg])
 
 class Path extends Result with
   constructor
@@ -68,6 +68,7 @@ class Path extends Result with
     ValueSimpleRef(val l: Symbol)
     ValueMemberRef(val l: Symbol)
     ValueLit(val lit: Literal)
+    GlobalThis()
     Cast(val value: Result, val target: Symbol, val check: Bool)
 
 class Defn with 
@@ -115,6 +116,7 @@ fun showPath(p: Path): Str =
     ValueSimpleRef(l) then showSymbol(l)
     ValueMemberRef(l) then showSymbol(l)
     ValueLit(lit) then showLiteral(lit)
+    GlobalThis() then "globalThis"
     Cast(value, target, true) then "(" + showResult(value) + " as! " + showSymbol(target) + ")"
     Cast(value, target, false) then "(" + showResult(value) + " as!! " + showSymbol(target) + ")"
 
@@ -127,7 +129,6 @@ fun showArgs(args: Array[Arg]) =
 fun showResult(r: Result): Str =
   if r is
     Path then showPath(r)
-    CallWithReceiver(fun_, args, receiver) then showPath(fun_) + "[this = " + showPath(receiver) + "](" + showArgs(args) + ")"
     Call(fun_, args) and
       // use infix to avoid parsing + and - as taking a unary argument
       args is [lhs, rhs] and fun_ is
@@ -136,6 +137,7 @@ fun showResult(r: Result): Str =
       else showPath(fun_) + "(" + showArgs(args) + ")"
     Instantiate(cls, args) then "new " + showPath(cls) + (if args.length != 0 then "(" + showArgs(args) + ")" else "")
     Tuple(elems) then "[" + showArgs(elems) + "]"
+    MutTuple(elems) then "mut [" + showArgs(elems) + "]"
     _ then "<unknown result>"
 
 // Case (match arm patterns)

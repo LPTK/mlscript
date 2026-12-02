@@ -62,7 +62,7 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
 
   // isMlsFun is probably always true?
   def call(fun: Path, args: Ls[ArgWrappable], isMlsFun: Bool = true, symName: Str = "tmp")(k: Path => Block): Block =
-    assign(Call(N, fun, args.map(asArg) ne_:: Nil)(CallMetadata(isMlsFun, false, Nil, N), N), symName)(k)
+    assign(Call(fun, args.map(asArg) ne_:: Nil)(CallMetadata(isMlsFun, false, Nil), N), symName)(k)
 
   // helpers for instrumenting Block
 
@@ -190,6 +190,8 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
         case _: SuperSelect =>
           raise(ErrorReport(msg"Super selection is not supported in staged modules." -> p.toLoc :: Nil))
           End()
+        case Value.This(sym) if sym is State.globalThisSymbol =>
+          blockCtor("GlobalThis", Nil, "global")(k)
         case _: Value.This =>
           raise(ErrorReport(msg"Value.This not supported in staged module." -> p.toLoc :: Nil))
           End()
@@ -205,10 +207,9 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
     case p: Path => transformPath(p)(k)
     case cast: CastResult => transformCast(cast)(k)
     case Tuple(mut, elems) =>
-      assert(!mut, "mutable tuple not supported")
       transformArgs(elems): xs =>
         tuple(xs.map(_._1)): codes =>
-          blockCtor("Tuple", Ls(codes), "tup")(k)
+          blockCtor(if mut then "MutTuple" else "Tuple", Ls(codes), "tup")(k)
     case Instantiate(mut, cls, argss) =>
       assert(!mut, "mutable instantiation not supported")
       argss match
@@ -224,9 +225,9 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
           raise(ErrorReport(msg"Instantiate with multiple argument lists not supported in staged module." -> r.toLoc :: Nil))
           End()
     // desugar Runtime.Tuple.get into Select
-    case Call(N, fun, Ls(Arg(_, scrut), Arg(_, Value.Lit(Tree.IntLit(idx)))) :: _) if fun == Value.SimpleRef(State.runtimeSymbol)(N).selSN("Tuple").selSN("get") =>
+    case Call(fun, Ls(Arg(_, scrut), Arg(_, Value.Lit(Tree.IntLit(idx)))) :: _) if fun == Value.SimpleRef(State.runtimeSymbol)(N).selSN("Tuple").selSN("get") =>
       transformPath(Select(scrut, Tree.Ident(idx.toString()))(N, r.toLoc)(false))(k)
-    case Call(receiver, fun, argss) =>
+    case Call(fun, argss) =>
       val stagedFunPath = fun match
         case s @ Select(qual, Tree.Ident(name)) => s.symbol.flatMap({
             case t: TermSymbol => t.owner.flatMap({ case sym: DefinitionSymbol[?] =>
@@ -244,9 +245,7 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
           transformPath(newFun): fun =>
             transformArgs(args): args =>
               tuple(args.map(_._1)): tup =>
-                receiver match
-                  case S(obj) => transformPath(obj)(recv => blockCtor("CallWithReceiver", Ls(fun, tup, recv), "app")(k))
-                  case N => blockCtor("Call", Ls(fun, tup), "app")(k)
+                blockCtor("Call", Ls(fun, tup), "app")(k)
         case args :: restArgss =>
           raise(ErrorReport(msg"Call with multiple argument lists not supported in staged module." -> r.toLoc :: Nil))
           End()

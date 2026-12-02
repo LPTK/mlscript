@@ -392,7 +392,7 @@ class DeforestRewriter(val solver: DeforestFusionSolver, additionalTopLevelSymbo
     // calls `fun` with possibly remapped `args`
     def mkCall(fun: Path, args: Ls[LocalVarSymbol])(k: Result => Block): Block =
       applyArgs(args.map(s => Arg(N, s.asPath))): args2 =>
-        k(Call(N, fun, args2 ne_:: Nil)(CallMetadata.defaultMlsFun, N))
+        k(Call(fun, args2 ne_:: Nil)(CallMetadata.defaultMlsFun, N))
     
     def callRest(id: RestFunId)(k: Result => Block): Block =
       mkCall(newRestFuns(id).force_!.asPath, restFnFvs(id))(k)
@@ -437,8 +437,8 @@ class DeforestRewriter(val solver: DeforestFusionSolver, additionalTopLevelSymbo
           val fieldSyms = mkCtorFieldSyms(ctor.uid.concreteId)
           val (branchFunBms, branchFunTSym) = branchFunSyms(ctorWhichBranch(ctor.uid.concreteId))
           fillFieldSyms(fieldSyms, mkCall(branchFunBms.asMemberRef(branchFunTSym), fieldSyms)(k))
-      case c @ Call(N, FunRef(f, _), _) => super.applyResult(c):
-        case call2 @ Call(N, fun2 @ FunRef(f2, _), argss2) =>
+      case c @ Call(FunRef(f, _), _) => super.applyResult(c):
+        case call2 @ Call(fun2 @ FunRef(f2, _), argss2) =>
           // In-place rewrites keep the definition symbol. Its current IR signature can
           // already have changed, so compare the saved definition with the planned signature.
           val original = pre.res.funSymToFunDefn.get(f).map(_.signature.erasure)
@@ -471,7 +471,7 @@ class DeforestRewriter(val solver: DeforestFusionSolver, additionalTopLevelSymbo
                     Scoped(Set.single(tmp), Assign(tmp, value, k2(Arg(N, tmp.asPath) -> N)))
                 case _ => k2(arg)
               )(_)): argss4 =>
-                val call = Call(N, fun2, argss4.map(_.map(_._1)).ne_!)(c.metadata, c.toLoc)
+                val call = Call(fun2, argss4.map(_.map(_._1)).ne_!)(c.metadata, c.toLoc)
                 // Bodies are rewritten before their definitions publish the new signatures.
                 // Record the planned result on a fresh call so slot coercions cannot cache
                 // the old result type through the retained definition symbol.

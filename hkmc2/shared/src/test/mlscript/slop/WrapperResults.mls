@@ -14,7 +14,7 @@ open annotations.{ * }
 fun asPromise(value: Promise[Int]): Promise[Int] = value
 Promise.all([asPromise(answer(true, 42)), asPromise(answer(false, 43))])
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp: Promise⁰, tmp1: Promise⁰, tmp2: Promise⁰, tmp3: Promise⁰, tmp4: Array⁰, receiver: module Promise¹, method: Function⁰;
+//│ let tmp: Promise⁰, tmp1: Promise⁰, tmp2: Promise⁰, tmp3: Promise⁰, tmp4: Array⁰, receiver: module Promise¹, method: Function⁰, args: Array⁰, callResult: ?;
 //│ define answer⁰ as fun answer²(early: Bool⁰, value: Unknown): Promise⁰ {
 //│   let answer$async;
 //│   define answer$async as fun answer¹(): Int⁰ {
@@ -37,7 +37,9 @@ Promise.all([asPromise(answer(true, 42)), asPromise(answer(false, 43))])
 //│ set tmp2 = answer²(false, 43);
 //│ set tmp3 = asPromise¹(tmp2);
 //│ set tmp4 = [tmp1, tmp3];
-//│ return method[this = receiver](tmp4)
+//│ set args = mut [tmp4];
+//│ set callResult = globalThis⁰.Reflect﹖.apply⁰(method, receiver, args);
+//│ return (callResult as!! Promise⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [42, 43]
 
@@ -148,7 +150,7 @@ class ResultGetters(value: Any) with
 let results = new ResultGetters(42)
 Promise.all([results.wrapped, results.direct, results.ordinary()])
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp: ResultGetters⁰, tmp1: Promise⁰, tmp2: ResultGetters⁰, tmp3: Promise⁰, tmp4: ResultGetters⁰, tmp5: Promise⁰, tmp6: Array⁰, receiver: module Promise¹, method: Function⁰;
+//│ let tmp: ResultGetters⁰, tmp1: Promise⁰, tmp2: ResultGetters⁰, tmp3: Promise⁰, tmp4: ResultGetters⁰, tmp5: Promise⁰, tmp6: Array⁰, receiver: module Promise¹, method: Function⁰, args: Array⁰, callResult: ?;
 //│ define ResultGetters¹ as class ResultGetters⁰ {
 //│   private val value⁰: Unknown;
 //│   constructor ResultGetters²(value: Unknown) {
@@ -180,7 +182,9 @@ Promise.all([results.wrapped, results.direct, results.ordinary()])
 //│ set tmp4 = results⁰;
 //│ set tmp5 = tmp4.ordinary¹();
 //│ set tmp6 = [tmp1, tmp3, tmp5];
-//│ return method[this = receiver](tmp6)
+//│ set args = mut [tmp6];
+//│ set callResult = globalThis⁰.Reflect﹖.apply⁰(method, receiver, args);
+//│ return (callResult as!! Promise⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [42, 43, 44]
 //│ results = ResultGetters(_)

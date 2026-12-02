@@ -83,7 +83,7 @@ class WorkerWrapper
     val workerArgs = fun.params.flatMap(_.params).map: param =>
       Arg(N, param.sym.asSimpleRef)
     val wrapperBody = Return(
-      Call(N, worker.asPath, workerArgs ne_:: Nil)(CallMetadata.mlsFunWithEffect, N),
+      Call(worker.asPath, workerArgs ne_:: Nil)(CallMetadata.mlsFunWithEffect, N),
     )
     // The generator body now belongs to the worker. The wrapper returns its Iterator directly
     // under the same symbol, whose source erasure keeps the payload for later source cloning.

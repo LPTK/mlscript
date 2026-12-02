@@ -60,7 +60,7 @@ class BlockTraverser:
     case Scoped(_, body) => applySubBlock(body)
   
   def applyResult(r: Result): Unit = r match
-    case r @ Call(receiver, fun, argss) => receiver.foreach(applyPath); applyPath(fun); argss.foreach(_.foreach(applyArg))
+    case r @ Call(fun, argss) => applyPath(fun); argss.foreach(_.foreach(applyArg))
     case Instantiate(mut, cls, argss) => applyPath(cls); argss.foreach(_.foreach(applyArg))
     case Cast(value, target, _) => applyResult(value)
     case l @ Lambda(params, body) => applyLam(l)

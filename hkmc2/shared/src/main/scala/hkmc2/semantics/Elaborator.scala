@@ -762,6 +762,9 @@ object Elaborator:
     def compilationUnitConfig: Opt[Config] =
       _compilationUnit.map(_.config)
     val globalThisSymbol = TopLevelSymbol("globalThis")
+    // Function-to-class conversion uses this identity to recognize generated method invocations.
+    // A source call to Reflect.apply always requests JavaScript's native calling convention.
+    lazy val reflectApplySymbol = TermSymbol(syntax.Fun, N, Ident("apply"), erasure = N)
     private var cachedRuntimeSymbols: Opt[RuntimeSymbols] = N
     def initRuntimeSymbolsFromBlock(blk: Term.Blk): Unit =
       cachedRuntimeSymbols = S(RuntimeSymbols.fromBlock(blk))

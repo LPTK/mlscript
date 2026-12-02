@@ -38,11 +38,10 @@ the prefixes and keys of selections, the elements of tuples and records, and the
 A stable path yields the same value wherever the code that follows evaluates it (see `Lowering.isStable`).
 Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
 into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
-A foreign or structural member in callee position can be a method. If lowering the arguments emits
-statements, lowering saves the member first and supplies its receiver separately on the call. Otherwise
-the call itself can perform the member lookup before evaluating its arguments. A transformation that moves
-argument evaluation across this lookup must preserve its effects.
-A record field written with an identifier, as in
+A JavaScript member call can read a foreign getter. When argument evaluation needs preceding statements,
+lowering saves the receiver and the selected function before those statements, then calls Reflect.apply.
+Otherwise the direct member call evaluates the lookup before its arguments. A pass that moves argument
+evaluation across a member lookup must preserve its effects. A record field written with an identifier, as in
 `x: e`, declares a variable of the record's block, which the record reads once the block has run
 (see `RcdField`). A pass that moves or duplicates a nested path must preserve the value that it yields.
 Intrinsic selections name instructions and must stay on their calls so the backend can recognize them.
@@ -605,11 +604,11 @@ object HandleBlock:
 
   def suspend(tag: Path, handlerFun: Path)(using Elaborator.Ctx): Result =
     val bms = Elaborator.ctx.builtins.runtime.suspend
-    Call(N, bms.asMemberRef(bms.asPrincipal.get), (tag.asArg :: handlerFun.asArg :: Nil) ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
+    Call(bms.asMemberRef(bms.asPrincipal.get), (tag.asArg :: handlerFun.asArg :: Nil) ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
 
   def handleSuspension(tag: Path, bodyFun: Path)(using Elaborator.Ctx): Result =
     val bms = Elaborator.ctx.builtins.runtime.handle_suspension
-    Call(N, bms.asMemberRef(bms.asPrincipal.get), (tag.asArg :: bodyFun.asArg :: Nil) ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
+    Call(bms.asMemberRef(bms.asPrincipal.get), (tag.asArg :: bodyFun.asArg :: Nil) ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
   
   def optTailResumptive(resumeSym: VarSymbol, body: Block)(using Config): Opt[Block] =
     if !config.effectHandlers.exists(_.optTailResumptiveHandlers) then N
@@ -619,7 +618,7 @@ object HandleBlock:
       // The recursive free-variable check still covers their captures and the rewritten calls' arguments.
       val res = body.mapReturn:
         // A spread argument holds a container whose elements supply the resumption's arguments.
-        case Return(Call(N, Value.SimpleRef(`resumeSym`), (Arg(N, value) :: Nil) :: Nil)) => Return(value)
+        case Return(Call(Value.SimpleRef(`resumeSym`), (Arg(N, value) :: Nil) :: Nil)) => Return(value)
         case ret =>
           hasOtherReturn = true
           ret
@@ -886,7 +885,7 @@ private[codegen] object InlinerBodySummary:
         case _ => super.applyDefn(defn)
       
       override def applyResult(result: Result): Unit = result match
-        case call @ Call(N, TermSymbolPath(callee), argss) =>
+        case call @ Call(TermSymbolPath(callee), argss) =>
           entries += Entry.DirectCall(callee, call, hasCallGraphSource)
           if hasCallGraphSource then transitiveCallTargets += callee
           argss.foreach(_.foreach(applyArg))
@@ -1165,7 +1164,7 @@ sealed abstract class Result extends Located:
     case Select(q, n) => s"Select(${q.showDbg}, ${n.showDbg})"
     case SuperSelect(q, base, n) => s"SuperSelect(${q.showDbg}, ${base.showDbg}, ${n.showDbg})"
     case DynSelect(q, fld, kind) => s"DynSelect(${q.showDbg}, ${fld.showDbg}, ${kind.showDbg})"
-    case Call(receiver, fun, argss) => s"Call(${receiver.fold("")(p => s"this = ${p.showDbg}, ")}${fun.showDbg}, [${
+    case Call(fun, argss) => s"Call(${fun.showDbg}, [${
       argss.map(_.map(a => a.value.showDbg).mkString("[", ", ", "]")).mkString(", ")}])"
     case Lambda(params, body) => s"Lambda(${params.showDbg}, ${body.showDbg})"
     case Record(mut, args) => s"Record($mut, [${args.map(a => s"${a.showDbg} = ${a.value.showDbg}").mkString(", ")}])"
@@ -1194,9 +1193,9 @@ sealed abstract class Result extends Located:
       q.isPure && sel.symbol.exists(_.isAccessPure)
     case DynSelect(q, fld, DynSelectKind.Member(sym)) => q.isPure && fld.isPure && sym.isAccessPure
     case sel @ SuperSelect(q, base, key) => q.isPure && base.isPure && key.isPure && sel.symbol.isAccessPure
-    case c @ Call(N, fun, ass) if c.isKnownUnsaturatedCall =>
+    case c @ Call(fun, ass) if c.isKnownUnsaturatedCall =>
       fun.isPure && ass.forall(_.forall(a => a.spread.isEmpty && a.value.isPure))
-    case Call(N, Value.SimpleRef(bs: BuiltinSymbol), ass) if bs.isPure =>
+    case Call(Value.SimpleRef(bs: BuiltinSymbol), ass) if bs.isPure =>
       ass.forall(_.forall(_.value.isPure))
     case Record(mut, args) => args.forall(_.value.isPure)
     case Tuple(mut, elems) => elems.forall(_.value.isPure)
@@ -1207,7 +1206,7 @@ sealed abstract class Result extends Located:
   
   // TODO rm Lam from values and thus the need for this method
   def subBlocks: Ls[Block] = this match
-    case Call(receiver, fun, argss) => receiver.toList.flatMap(_.subBlocks) ::: fun.subBlocks ::: argss.flatten.flatMap(_.value.subBlocks)
+    case Call(fun, argss) => fun.subBlocks ::: argss.flatten.flatMap(_.value.subBlocks)
     case Instantiate(mut, cls, argss) => argss.flatten.flatMap(_.value.subBlocks)
     case Select(qual, name) => qual.subBlocks
     case DynSelect(qual, fld, _) => qual.subBlocks ::: fld.subBlocks
@@ -1218,7 +1217,7 @@ sealed abstract class Result extends Located:
     case _ => Nil
   
   lazy val freeVars: Set[FreeSymbol] = this match
-    case Call(receiver, fun, argss) => receiver.iterator.flatMap(_.freeVars).toSet ++ fun.freeVars ++ argss.iterator.flatten.flatMap(_.value.freeVars).toSet
+    case Call(fun, argss) => fun.freeVars ++ argss.iterator.flatten.flatMap(_.value.freeVars).toSet
     case Instantiate(mut, cls, argss) => cls.freeVars ++ argss.iterator.flatten.flatMap(_.value.freeVars).toSet
     case Cast(value, _, _) => value.freeVars
     case Select(qual, name) => qual.freeVars
@@ -1234,7 +1233,7 @@ sealed abstract class Result extends Located:
     case DynSelect(qual, fld, _) => qual.freeVars ++ fld.freeVars
   
   lazy val size: Int = this match
-    case Call(receiver, fun, argss) => receiver.fold(0)(_.size) + fun.size + argss.iterator.flatten.map(_.value.size).sum
+    case Call(fun, argss) => fun.size + argss.iterator.flatten.map(_.value.size).sum
     case Instantiate(mut, cls, argss) => cls.size + argss.iterator.flatten.map(_.value.size).sum
     case Cast(value, _, _) => value.size
     case Select(qual, name) => qual.size
@@ -1271,14 +1270,14 @@ sealed abstract class Result extends Located:
     // * `null` stays untyped; it does not denote a `Unit` value.
     // * WORKAROUND (see `semantics.BuiltinOperatorResults`): dynamic arithmetic signatures do not
     // * express operand-dependent results, which resolution approximates from their representations.
-    case Call(N, Value.SimpleRef(op: BuiltinSymbol), args :: Nil) if args.forall(_.spread.isEmpty) =>
+    case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) if args.forall(_.spread.isEmpty) =>
       ErasedType.builtinOperatorResult(op.nme, args.map(_.value)).orElse(op.erasedSignature.flatMap(_.ret))
-    case c @ Call(_, fun, argss) =>
-      val signature = c.metadata.indirectSignature.orElse(fun match
+    case Call(fun, argss) =>
+      val signature = fun match
         case Value.SimpleRef(bs: BuiltinSymbol) => bs.erasedSignature
         case _ => fun.targetSymbol.flatMap:
           case ts: TermSymbol => ts.erasedSignature
-          case _ => N)
+          case _ => N
       signature match
         case S(sig) => argss.sizeCompare(sig.paramLists) match
           // * An exactly-applied call yields the function's result type.
@@ -1437,49 +1436,43 @@ case class CallMetadata(
   isMlsFun: Bool,
   mayRaiseEffects: Bool,
   annotations: Ls[Annot],
-  // A saved method and the function returned by its partial application have no static target on their path.
-  indirectSignature: Opt[ErasedFuncSignature],
 ):
   lazy val explicitTailCall: Bool = annotations.exists(_.isInstanceOf[Annot.TailCall])
 
 object CallMetadata:
-  val defaultMlsFun = CallMetadata(true, false, Nil, N)
-  val defaultFun = CallMetadata(false, false, Nil, N)
-  val mlsFunWithEffect = CallMetadata(true, true, Nil, N)
+  val defaultMlsFun = CallMetadata(true, false, Nil)
+  val defaultFun = CallMetadata(false, false, Nil)
+  val mlsFunWithEffect = CallMetadata(true, true, Nil)
 
 
-/** Applies `fun` to successive argument lists. An explicit `receiver` supplies `this` for the first
-  * application, including when an earlier statement read the method into a local. A direct member
-  * call takes its receiver from the selection. Each subsequent list applies the preceding result.
-  */
-case class Call(receiver: Opt[Path], fun: Path, argss: NELs[Ls[Arg]])(val metadata: CallMetadata, val toLoc: Opt[Loc]) extends Result:
+case class Call(fun: Path, argss: NELs[Ls[Arg]])(val metadata: CallMetadata, val toLoc: Opt[Loc]) extends Result:
   def withLoc(loc: Opt[Loc]): Call = if loc == toLoc then this else copy()(metadata, loc)
-  lazy val isKnownUnsaturatedCall: Bool = receiver.isEmpty && (fun.targetSymbol match
+  lazy val isKnownUnsaturatedCall: Bool =
+    fun.targetSymbol match
     case S(ts: TermSymbol) =>
       ts.irDefn.exists:
         case fd: FunDefn => argss.lengthCompare(fd.params.length) < 0
         case _ => false
-    case _ => false)
+    case _ => false
   // `metadata` lives in a secondary constructor list, so case-class equality
   // would otherwise ignore annotations such as @tailcall.
   override def equals(obj: Any): Bool = obj match
     case that: Call =>
-      receiver == that.receiver &&
-        fun == that.fun &&
+      fun == that.fun &&
         argss == that.argss &&
         metadata == that.metadata
     case _ => false
   override def hashCode: Int =
-    (receiver, fun, argss, metadata).hashCode
+    (fun, argss, metadata).hashCode
 
 object Call:
   
-  def raw(receiver: Opt[Path], fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Call =
-    new Call(receiver, fun, argss)(metadata, toLoc)
+  def raw(fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Call =
+    new Call(fun, argss)(metadata, toLoc)
   
-  def apply(receiver: Opt[Path], fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Result =
+  def apply(fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Result =
     fun match
-    case Value.SimpleRef(sym: BuiltinSymbol) if receiver.isEmpty =>
+    case Value.SimpleRef(sym: BuiltinSymbol) =>
       argss match
       case (Arg(N, arg1: Value) :: Arg(N, arg2: Value) :: Nil) :: Nil if sym.binary =>
         evalBuiltin(sym, arg1, arg2)(toLoc)(return _)
@@ -1487,7 +1480,7 @@ object Call:
         evalBuiltin(sym, arg1)(toLoc)(return _)
       case _ =>
     case _ =>
-    raw(receiver, fun, argss)(metadata, toLoc)
+    raw(fun, argss)(metadata, toLoc)
   
   private def literalArgValues(args: Ls[Arg]): Opt[Ls[Value]] =
     args.foldRight[Opt[Ls[Value]]](S(Nil)):

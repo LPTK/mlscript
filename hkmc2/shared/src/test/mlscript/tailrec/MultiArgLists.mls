@@ -179,11 +179,12 @@ fun resume(x)(y) = handleEffects(x)
 //│         set id = 1;
 //│         continue loopLabel
 //│       1 =>
-//│         let tmp, tmp1, method;
+//│         let tmp, tmp1, method, args;
 //│         set tmp = sink⁰;
 //│         set method = tmp.push⁰;
 //│         set tmp1 = resume⁰(undefined);
-//│         do method[this = tmp](tmp1);
+//│         set args = mut [tmp1];
+//│         do globalThis⁰.Reflect﹖.apply⁰(method, tmp, args);
 //│         set id = 0;
 //│         continue loopLabel
 //│       else
@@ -237,7 +238,7 @@ fun g(n)(m) =
 //│             return [param5, param6]
 //│         end
 //│       1 =>
-//│         let tmp, tmp1, tmp2, tmp3, param1_tmp, param0_tmp, argList, inlinedVal, tmp4, tmp5, method;
+//│         let tmp, tmp1, tmp2, tmp3, param1_tmp, param0_tmp, argList, inlinedVal, tmp4, tmp5, method, args, callResult;
 //│         set tmp = -⁰(param0, 1);
 //│         set tmp1 = [1, 2];
 //│         set tmp2 = [3, 4];
@@ -249,7 +250,9 @@ fun g(n)(m) =
 //│         set method = argList.slice⁰;
 //│         set tmp4 = argList.length⁰;
 //│         set tmp5 = -¹(tmp4, 0);
-//│         set inlinedVal = method[this = argList](4, tmp5);
+//│         set args = mut [4, tmp5];
+//│         set callResult = globalThis¹.Reflect﹖.apply¹(method, argList, args);
+//│         set inlinedVal = (callResult as!! Array⁰);
 //│         set param1 = argList.0;
 //│         do argList.1;
 //│         do argList.2;
@@ -290,12 +293,13 @@ fun f(a)(...z) = if z is
 //│       Array(0) =>
 //│         return a
 //│       Array(1+) =>
-//│         let inlinedVal, tmp1, tmp2, method;
+//│         let inlinedVal, tmp1, tmp2, method, args;
 //│         do runtime⁰.Tuple⁰.get⁰(z, 0);
 //│         set method = z.slice¹;
 //│         set tmp1 = z.length¹;
 //│         set tmp2 = -¹(tmp1, 0);
-//│         set inlinedVal = method[this = z](1, tmp2);
+//│         set args = mut [1, tmp2];
+//│         set inlinedVal = globalThis¹.Reflect﹖.apply¹(method, z, args);
 //│         set xs = (inlinedVal as! Array⁰);
 //│         set tmp = +⁰(a, 1);
 //│         set a = tmp;
@@ -514,12 +518,13 @@ fun f(n)(a)(...z) =
 //│           Array(0) =>
 //│             return a
 //│           Array(1+) =>
-//│             let tmp2, inlinedVal, tmp3, tmp4, method;
+//│             let tmp2, inlinedVal, tmp3, tmp4, method, args;
 //│             do runtime⁰.Tuple⁰.get⁰(z, 0);
 //│             set method = z.slice¹;
 //│             set tmp3 = z.length¹;
 //│             set tmp4 = -¹(tmp3, 0);
-//│             set inlinedVal = method[this = z](1, tmp4);
+//│             set args = mut [1, tmp4];
+//│             set inlinedVal = globalThis¹.Reflect﹖.apply¹(method, z, args);
 //│             set xs = (inlinedVal as! Array⁰);
 //│             set tmp1 = +⁰(a, 1);
 //│             set tmp2 = mut [...xs];

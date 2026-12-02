@@ -583,7 +583,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   def lowerSuperCtorCall(ctorParamLists: ConstructorParams, args: Ls[Term], loc: Opt[Loc])(k: Call => Block)(using LoweringCtx): Block =
     def call(argss: Ls[Ls[Arg]]): Block =
       val nonEmpty = if argss.isEmpty then Nil ne_:: Nil else argss.ne_!
-      k(Call.raw(N, State.builtinOpsMap("super").asSimpleRef, nonEmpty)(CallMetadata.mlsFunWithEffect, loc))
+      k(Call.raw(State.builtinOpsMap("super").asSimpleRef, nonEmpty)(CallMetadata.mlsFunWithEffect, loc))
     def zipArgs(remainingParamss: Ls[ParamList], args: Ls[Term], acc: Ls[Ls[Arg]]): Block = (remainingParamss, args) match
       case (ps :: remainingParamss2, arg :: remainingArgs) => lowerConstructorArgs(arg, ps, ctorParamLists.isMls): as =>
         zipArgs(remainingParamss2, remainingArgs, as :: acc)
@@ -608,9 +608,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     * trying to group as many as possible into a single one
     * when they correspond to parameter lists of the same callee. */
   def lowerMultiCall(fr: Path, isMlsFun: Bool, annotations: Ls[Annot], args: Ls[Term], loc: Opt[Loc])(k: Result => Block)(using LoweringCtx): Block =
-    foreignReceiver(fr) match
-      case S(receiver) => return lowerReceiverCall(fr, receiver, args.ne_!, annotations, loc)(k)
-      case N => ()
+    val receiver = foreignReceiver(fr)
+    receiver match
+      case S(obj) if config.target.isInstanceOf[CompilationTarget.JS] =>
+        return lowerReceiverCall(fr, obj, args.ne_!, annotations, loc)(k)
+      case _ => ()
     val isConstructor = fr.targetSymbol.exists:
       case _: ClassCtorSymbol => true
       case _ => false
@@ -621,19 +623,20 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
         if isConstructor then lowerConstructorArgs(args, ps, isMlsFun)(next)
         else lowerArgs(args, expectedParamTypes(ps, args))(next)
       case (Nil, Nil) =>
-        k(Call(N, fr, acc.reverse.ne_!)(CallMetadata(isMlsFun, mayRaiseEffects, annotations, N), loc))
+        k(Call(fr, acc.reverse.ne_!)(CallMetadata(isMlsFun, mayRaiseEffects, annotations), loc))
       case (Nil, args :: remainingArgss) =>
         acc.reverse match
         case Nil =>
           // A mutable field or a getter can supply the function. Read it before evaluating the arguments.
           def applied(callee: Path): Block = lowerRemainingCalls(callee, args, remainingArgss, annotations, loc)(k)
-          if isIntrinsicCallee(fr) then applied(fr) else stablePath(fr)(applied)
+          // Keep Wasm member lookups on the call for nominal dispatch and unsupported-member diagnostics.
+          if isIntrinsicCallee(fr) || receiver.isDefined then applied(fr) else stablePath(fr)(applied)
         case acc: NELs[Ls[Arg]] =>
-          val call = Call(N, fr, acc)(CallMetadata(isMlsFun, mayRaiseEffects, Nil, N), loc)
+          val call = Call(fr, acc)(CallMetadata(isMlsFun, mayRaiseEffects, Nil), loc)
           val tmp = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "baseCall")
           Assign(tmp, call, lowerRemainingCalls(tmp.asSimpleRef, args, remainingArgss, annotations, loc)(k))
       case (_ :: _, Nil) =>
-        k(Call(N, fr, acc.reverse.ne_!)(CallMetadata(isMlsFun, mayRaiseEffects, annotations, N), loc))
+        k(Call(fr, acc.reverse.ne_!)(CallMetadata(isMlsFun, mayRaiseEffects, annotations), loc))
     fr.targetSymbol match
     case S(fs: TermSymbol) =>
       fs.defn match
@@ -649,24 +652,41 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       (k: Result => Block)(using LoweringCtx): Block =
     val member = selection.targetSymbol.flatMap(_.asTrm)
     val params = member.flatMap(_.defn).toList.flatMap(_.publicParams)
-    val signature = member.flatMap(_.erasedSignature)
+    val declaredResult = member.flatMap(_.erasedSignature).flatMap(_.ret)
     def expected(ps: Ls[ParamList], arg: Term) = ps.headOption.fold(Ls.empty[Opt[ErasedValueType]])(expectedParamTypes(_, arg))
-    def applyList(fun: Path, obj: Opt[Path], as: Ls[Arg], ps: Ls[ParamList], sig: Opt[ErasedFuncSignature],
-        rest: Ls[Term]): Block =
+    def applyList(fun: Path, receiver: Opt[Path], as: Ls[Arg], ps: Ls[ParamList], rest: Ls[Term]): Block =
       val meta = CallMetadata(isMlsFun = false, mayRaiseEffects = ps.isEmpty || member.forall(_.mayRaiseEffects),
-        if rest.isEmpty then annotations else Nil, if fun is selection then N else sig)
-      val call = Call(obj, fun, as ne_:: Nil)(meta, loc)
-      rest match
-        case Nil => k(call)
-        case next :: tail =>
-          val prefix = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callPrefix")
-          val remaining = ps.drop(1)
-          val nextSig = sig.collect:
-            case s if s.paramLists.tail.nonEmpty => ErasedFuncSignature.Signature(s.paramLists.tail, s.result)
-          Assign(prefix, call, lowerArgs(next, expected(remaining, next)): as =>
-            applyList(prefix.asSimpleRef, N, as, remaining, nextSig, tail))
+        if rest.isEmpty then annotations else Nil)
+      val remaining = ps.drop(1)
+      val resultType = if remaining.nonEmpty then S(ErasedType.Function(rsc = S(false)))
+        else if ps.nonEmpty then declaredResult else N
+      def finish(call: Result): Block =
+        def continue(value: Result): Block = rest match
+          case Nil => k(value)
+          case next :: tail => stablePath(value): prefix =>
+            // Each declared list after the first applies a native function returned by the preceding call.
+            // Function-to-class conversion must keep that native convention for these detached calls.
+            val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
+            lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
+        resultType match
+          case S(known) if fun isnt selection =>
+            // The saved function has lost its signature, but its declaration gives the result type.
+            // JavaScript uses one value representation, so the ascription requires no conversion.
+            // Ascribe the saved value to keep the call visible to handler lowering.
+            val raw = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callResult")
+            Assign(raw, call, continue(Cast.path(raw.asSimpleRef, known, check = false)(loc)))
+          case _ => continue(call)
+      receiver match
+        case N => finish(Call(fun, as ne_:: Nil)(meta, loc))
+        case S(obj) =>
+          // Argument lowering checked the source parameter types. This private JS array carries
+          // those values to Reflect.apply, including the elements of spread arguments.
+          val packed = Tuple(mut = true, as)(loc)
+          val argv = loweringCtx.registerTempSymbol(N, erasedType = packed.erasedType, "args")
+          val apply = State.globalThisSymbol.asThis.selSN("Reflect").sel(State.reflectApplySymbol)
+          Assign(argv, packed, finish(Call(apply, (fun.asArg :: obj.asArg :: argv.asSimpleRef.asArg :: Nil) ne_:: Nil)(meta, loc)))
     def applyFirst(fun: Path, obj: Opt[Path], as: Ls[Arg]): Block =
-      applyList(fun, obj, as, params, signature, args.tail)
+      applyList(fun, obj, as, params, args.tail)
     def capture(use: (Path, Opt[Path]) => Block): Block =
       def read(obj: Path, property: Path): Block =
         val method = loweringCtx.registerTempSymbol(N, erasedType = property.erasedType, "method")
@@ -698,7 +718,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   def lowerRemainingCalls(base: Path, args: Term, remainingArgss: Ls[Term], annotations: Ls[Annot], loc: Opt[Loc])
         (k: Result => Block)(using LoweringCtx): Block =
     lowerArgs(args, Nil): as =>
-      val call = Call(N, base, as ne_:: Nil)(CallMetadata(false, true, annotations, N), loc)
+      val call = Call(base, as ne_:: Nil)(CallMetadata(false, true, annotations), loc)
       remainingArgss match
       case Nil => k(call)
       case args :: remainingArgss =>
@@ -1135,9 +1155,9 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
         // * and are lowered to functions with an empty parameter list
         // * (non-local functions are compiled into getter methods selected on some prefix)
         if isImplicitNullaryCall(td.tsym) then
-          return k(Call(N,
+          return k(Call(
               bs.asMemberRef(disamb.get).withLocOf(ref), Nil ne_:: Nil
-            )(CallMetadata(isMlsFun = true, mayRaiseEffects = true, annots, N), ref.toLoc))
+            )(CallMetadata(isMlsFun = true, mayRaiseEffects = true, annots), ref.toLoc))
       case S(td: TermDefinition) =>
         td.tsym.owner match
         case S(owner) =>
@@ -1258,7 +1278,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
               r,
               Assign(
                 isContinue,
-                Call(N,
+                Call(
                   State.builtinOpsMap("===").asSimpleRef,
                   (bodyResult.asSimpleRef.asArg :: State.runtimeSymbol.asSimpleRef.selSN("Continue").asArg :: Nil) ne_:: Nil,
                 )(CallMetadata.defaultMlsFun, trm.toLoc),
@@ -1335,7 +1355,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
             msg"Builtin '${sym.nme}' is not a unary operator" -> t.toLoc :: Nil, S(arg),
             source = Diagnostic.Source.Compilation)
         subTerm(arg): ar =>
-          k(Call(N, sym.asSimpleRef.withLocOf(ref), (Arg(N, ar) :: Nil) ne_:: Nil)(CallMetadata.defaultMlsFun, trm.toLoc))
+          k(Call(sym.asSimpleRef.withLocOf(ref), (Arg(N, ar) :: Nil) ne_:: Nil)(CallMetadata.defaultMlsFun, trm.toLoc))
       case st.Tup(Fld(FldFlags.benign(), arg1, N) :: Fld(FldFlags.benign(), arg2, N) :: Nil) =>
         if !sym.binary then raise:
           ErrorReport(
@@ -1375,7 +1395,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
             // * A right operand that aborts has no path, and the operation is never reached.
             if operands.sizeIs < 2 then evaluation
             else Begin(evaluation,
-              k(Call(N, sym.asSimpleRef.withLocOf(ref), operands.toList ne_:: Nil)(CallMetadata.defaultMlsFun, trm.toLoc)))
+              k(Call(sym.asSimpleRef.withLocOf(ref), operands.toList ne_:: Nil)(CallMetadata.defaultMlsFun, trm.toLoc)))
       case _ => fail:
         ErrorReport(
           msg"Unexpected arguments for builtin symbol '${sym.nme}'" -> arg.toLoc :: Nil, S(arg),
@@ -1965,7 +1985,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     // * and makes Lowering stack overflow when lowering functions with lots of arguments.
     /*
     def rec(as: Ls[Bool -> st], asr: Ls[Arg]): Block = as match
-      case Nil => k(Call(N, fr, asr.reverse)(isMlsFun, true))
+      case Nil => k(Call(fr, asr.reverse)(isMlsFun, true))
       case (spd, a) :: as =>
         subTerm_nonTail(a): ar =>
           rec(as, Arg(spd, ar) :: asr)
@@ -2083,7 +2103,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     def hostMember = callee.targetSymbol match
       case N | S(_: (RecordFieldSymbol | RecordFieldAlternativesSymbol)) => true
       case S(_: ClassCtorSymbol) => false
-      case S(sym: TermSymbol) => config.target != CompilationTarget.Wasm && sym.defn.exists(Inheritance.isExternal)
+      case S(sym: TermSymbol) => sym.defn.exists(Inheritance.isExternal)
       case _ => false
     callee match
       case sel: Select if !isIntrinsicCallee(sel) && hostMember => S(sel.qual)
@@ -2266,11 +2286,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       val tupleSlice = State.runtimeSymbol.asSimpleRef.sel(State.tupleSymbol).sel(State.tupleSliceArraySymbol)
       // * `Tuple.sliceArray(xs, i, j)` drops the first `i` and the last `j` elements of `xs`.
       def slice(xs: Path, i: Int, j: Int): Result =
-        Call(N, tupleSlice, (xs :: int(i) :: int(j) :: Nil).map(_.asArg) ne_:: Nil)(CallMetadata.defaultMlsFun, N)
+        Call(tupleSlice, (xs :: int(i) :: int(j) :: Nil).map(_.asArg) ne_:: Nil)(CallMetadata.defaultMlsFun, N)
       // * The sanity check emitted by the code generator only knows about the lowered parameter list,
       // * so we check that the arguments of the trailing parameters are present here.
       val check = Option.when(config.sanityChecks.isDefined):
-        Call(N, State.runtimeSymbol.asSimpleRef.sel(State.checkVariadicArgsSymbol),
+        Call(State.runtimeSymbol.asSimpleRef.sel(State.checkVariadicArgsSymbol),
           (Value.Lit(Tree.StrLit(name.getOrElse("")))(N) :: int(layout.minimumCount) :: int(layout.required.length) :: args :: Nil)
             .map(_.asArg) ne_:: Nil)(CallMetadata.defaultMlsFun, N)
       val prologue: LoweringCtx ?=> Block => Block = body =>
@@ -2376,7 +2396,7 @@ trait LoweringTraceLog(instrument: Bool)(using TL, Raise, State)
       case ((sym, res), acc) => Assign(sym, res, acc)
   
   private def pureCall(fn: Path, args: Ls[Arg]): Result =
-    Call(N, fn, args ne_:: Nil)(CallMetadata.defaultMlsFun, N)
+    Call(fn, args ne_:: Nil)(CallMetadata.defaultMlsFun, N)
   
   extension (k: Block => Block)
     def |>: (b: Block): Block = k(b)

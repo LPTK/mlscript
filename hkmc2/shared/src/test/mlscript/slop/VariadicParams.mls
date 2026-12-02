@@ -9,14 +9,19 @@ fun f(x, ...xs, y) = [x, xs, y]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let f;
 //│ f = function f(x, ...args) {
-//│   let y, inlinedVal, tmp, tmp1, method, tmp2, tmp3;
+//│   let y, inlinedVal, tmp, tmp1, method, args1, callResult, tmp2, tmp3;
 //│   tmp2 = args.length;
 //│   tmp3 = 1 + tmp2;
 //│   runtime.checkArgs("f", 2, tmp3);
 //│   method = args.slice;
 //│   tmp = args.length;
 //│   tmp1 = tmp - 1;
-//│   inlinedVal = runtime.safeCall(globalThis.Reflect.apply(method, args, [0, tmp1]));
+//│   args1 = [
+//│     0,
+//│     tmp1
+//│   ];
+//│   callResult = runtime.safeCall(globalThis.Reflect.apply(method, args, args1));
+//│   inlinedVal = callResult /* as!! Array */;
 //│   y = args.at(-1);
 //│   return globalThis.Object.freeze([ x, inlinedVal, y ])
 //│ };
@@ -55,27 +60,32 @@ fun g(...xs, y, z) = [xs, y, z]
 fun h(x, y?, z?, ...xs, w) = [x, y, z, xs, w]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let h;
-//│ h = function h(x, ...args7) {
-//│   let y7, z2, w, inlinedVal12, tmp28, tmp29, method7, tmp30, tmp31;
-//│   tmp30 = args7.length;
-//│   tmp31 = 1 + tmp30;
-//│   runtime.checkArgs("h", 2, tmp31);
-//│   if (runtime.Tuple.isArrayLike(args7) && args7.length >= 2) {
-//│     y7 = args7.at(0);
+//│ h = function h(x, ...args2) {
+//│   let y1, z, w, inlinedVal1, tmp9, tmp10, method1, args3, callResult1, tmp11, tmp12;
+//│   tmp11 = args2.length;
+//│   tmp12 = 1 + tmp11;
+//│   runtime.checkArgs("h", 2, tmp12);
+//│   if (runtime.Tuple.isArrayLike(args2) && args2.length >= 2) {
+//│     y1 = args2.at(0);
 //│   } else {
-//│     y7 = null;
+//│     y1 = null;
 //│   }
-//│   if (runtime.Tuple.isArrayLike(args7) && args7.length >= 3) {
-//│     z2 = args7.at(1);
+//│   if (runtime.Tuple.isArrayLike(args2) && args2.length >= 3) {
+//│     z = args2.at(1);
 //│   } else {
-//│     z2 = null;
+//│     z = null;
 //│   }
-//│   method7 = args7.slice;
-//│   tmp28 = args7.length;
-//│   tmp29 = tmp28 - 1;
-//│   inlinedVal12 = runtime.safeCall(globalThis.Reflect.apply(method7, args7, [2, tmp29]));
-//│   w = args7.at(-1);
-//│   return globalThis.Object.freeze([ x, y7, z2, inlinedVal12, w ])
+//│   method1 = args2.slice;
+//│   tmp9 = args2.length;
+//│   tmp10 = tmp9 - 1;
+//│   args3 = [
+//│     2,
+//│     tmp10
+//│   ];
+//│   callResult1 = runtime.safeCall(globalThis.Reflect.apply(method1, args2, args3));
+//│   inlinedVal1 = callResult1 /* as!! Array */;
+//│   w = args2.at(-1);
+//│   return globalThis.Object.freeze([ x, y1, z, inlinedVal1, w ])
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 

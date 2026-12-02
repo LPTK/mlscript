@@ -872,13 +872,13 @@ class BlockSimplifier
       
       // * Collapse immediately-invoked path aliases.
       // * This can often arise due to inlining and forwarding functions like `fun i = id`.
-      case ass @ Assign(lhs: LocalVar, path: Path, Assign(nextLhs, call @ Call(N, Value.SimpleRef(fun: LocalVar), argss), rst))
+      case ass @ Assign(lhs: LocalVar, path: Path, Assign(nextLhs, call @ Call(Value.SimpleRef(fun: LocalVar), argss), rst))
         if canCollapseImmediateCallPrefix(lhs, path, fun, argss) && path.isPure
       =>
           registerChange(s"immediate assigned call prefix ${lhs.showDbg} ~> ${path.showDbg}")
           applyPath(path): path2 =>
             val lhs2 = recordAssignmentFact(lhs, path2, ass)
-            val combined = Call(N, path2, argss)(call.metadata, call.toLoc)
+            val combined = Call(path2, argss)(call.metadata, call.toLoc)
             val res = applyBlock(Assign(nextLhs, combined, rst))
             // * Note that it is incorrect to eliminate the `lhs` assignment even if `!rst.freeVars(lhs)`,
             // * because the assignment may be visible from an outer block
@@ -887,13 +887,13 @@ class BlockSimplifier
       // * Note the following case does not necessarily assume evaluating the path is pure.
       // * Since there is no intervening statement and the local has no other use,
       // * this preserves both the number and order of evaluations.
-      case ass @ Assign(lhs: LocalVar, path: Path, Return(call @ Call(N, Value.SimpleRef(fun: LocalVar), argss)))
+      case ass @ Assign(lhs: LocalVar, path: Path, Return(call @ Call(Value.SimpleRef(fun: LocalVar), argss)))
         if canCollapseImmediateCallPrefix(lhs, path, fun, argss) && (path.isPure || !symbolsToPreserve(lhs))
       =>
           registerChange(s"immediate returned call prefix ${lhs.showDbg} ~> ${path.showDbg}")
           applyPath(path): path2 =>
             val lhs2 = recordAssignmentFact(lhs, path2, ass)
-            val combined = Call(N, path2, argss)(call.metadata, call.toLoc)
+            val combined = Call(path2, argss)(call.metadata, call.toLoc)
             val res = applyBlock(Return(combined))
             if symbolsToPreserve(lhs) then Assign(lhs2, path2, res) else res
 
@@ -1015,7 +1015,7 @@ class BlockSimplifier
                 case N =>
                   rhs match
                   case p: Path => getShapes(p)
-                  case Call(N, path, argss) =>
+                  case Call(path, argss) =>
                     getCallCtorShape(path, argss) match
                     case S(sym: ClassSymbol) =>
                       Set.single(sym)
@@ -1208,16 +1208,15 @@ class BlockSimplifier
           super.applyResult(r)(k)
       
       // * Try to combine pure calls (typically unsaturated calls) assigned to a variable into the current call
-      case c @ Call(N, Value.SimpleRef(loc: LocalVar), argss) if !inDryRun && !capturedVars(loc) =>
+      case c @ Call(Value.SimpleRef(loc: LocalVar), argss) if !inDryRun && !capturedVars(loc) =>
         assignedPureCallPrefix(loc) match
         case S(prefix) =>
           registerChange(s"${loc.showDbg} call prefix ~> ${prefix.showDbg}")
-          val combined = Call(N, prefix.fun, (prefix.argss ::: argss).ne_!)(
+          val combined = Call(prefix.fun, (prefix.argss ::: argss).ne_!)(
             CallMetadata(
               prefix.metadata.isMlsFun,
               prefix.metadata.mayRaiseEffects || c.metadata.mayRaiseEffects,
               prefix.metadata.annotations ++ c.metadata.annotations,
-              prefix.metadata.indirectSignature,
             ),
             c.toLoc)
           super.applyResult(combined)(k)
@@ -1226,7 +1225,7 @@ class BlockSimplifier
       // * Remove uses of the strange builtin comma operator
       // * This is not implemented as a smart constructor (unlike usual constant folding)
       // * because it needs to insert an Assign statement.
-      case Call(N, Value.SimpleRef(sym: BuiltinSymbol), (arg1 :: arg2 :: Nil) :: Nil)
+      case Call(Value.SimpleRef(sym: BuiltinSymbol), (arg1 :: arg2 :: Nil) :: Nil)
         if sym.nme === "," && arg1.spread.isEmpty && arg2.spread.isEmpty
         =>
           registerChange(s"rm comma ${arg1.value.showDbg}, ${arg2.value.showDbg}")
@@ -1271,7 +1270,7 @@ class BlockSimplifier
       case Value.MemberRef(_, sym: ModuleOrObjectSymbol) => S(sym)
       case Value.Lit(lit) => S(lit)
       case path: Path => path.targetSymbol.flatMap(_.asModOrObj)
-      case Call(N, path, argss) => getCallCtorShape(path, argss)
+      case Call(path, argss) => getCallCtorShape(path, argss)
       case Instantiate(_, cls, _) => getInstCtorShape(cls)
       case _ => N
     
@@ -1735,7 +1734,7 @@ class BlockSimplifier
           registerNonLocalFunction(ts)
 
         override def applyResult(r: Result): Unit = r match
-          case c @ Call(N, fun @ TermSymbolPath(ts), argss) =>
+          case c @ Call(fun @ TermSymbolPath(ts), argss) =>
             observeCall(ts, c, currentCallGraphSource)
             // A resolved method call still uses its receiver (and a super call its parent)
             // as ordinary values. In particular, a function whose only use is as such a
@@ -1967,7 +1966,7 @@ class BlockSimplifier
                       acc(Scoped(Set.single(resSym), newBlk(k(resSym.asSimpleRef))))
                     else
                       acc(Scoped(Set(resSym), newBlk(
-                        k(Call(N, resSym.asSimpleRef, extraArgss.ne_!)(
+                        k(Call(resSym.asSimpleRef, extraArgss.ne_!)(
                           call.metadata.copy(
                             annotations = call.metadata.annotations.filterNot(_.isInstanceOf[Annot.TailCall]),
                           ), call.toLoc)))))
@@ -1977,7 +1976,7 @@ class BlockSimplifier
                 go(receiverPrefix, matchedArgs, Map.empty)
         
         override def applyResult(r: Result)(k: Result => Block): Block = r match
-          case c @ Call(N, MethodCallQualifier(qual, ts), argss) if m.contains(ts) && argss.nonEmpty =>
+          case c @ Call(MethodCallQualifier(qual, ts), argss) if m.contains(ts) && argss.nonEmpty =>
             // `this.method()` calls inside constructors/methods are deliberately left alone:
             // inlining them can bypass runtime checks and resolve forward references too early.
             if qual.isInstanceOf[Value.This] then return super.applyResult(r)(k)
@@ -1987,7 +1986,7 @@ class BlockSimplifier
               case _ => Nil,
             )(k)
 
-          case c @ Call(N, TermSymbolPath(ts), argss) if m.contains(ts) && argss.nonEmpty =>
+          case c @ Call(TermSymbolPath(ts), argss) if m.contains(ts) && argss.nonEmpty =>
             inlineCall(c, ts, argss, Nil)(k)
           case _ => super.applyResult(r)(k)
       

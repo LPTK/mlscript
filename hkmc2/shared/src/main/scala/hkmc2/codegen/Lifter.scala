@@ -229,7 +229,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
         case Instantiate(mut, RefOfDefn(S(d), _), argss) =>
           argss.flatten.foreach(applyArg)
         // for class constructors
-        case Call(N, RefOfDefn(S(d), _), argss) =>
+        case Call(RefOfDefn(S(d), _), argss) =>
           argss.flatten.foreach(applyArg)
         case _ => super.applyResult(r)
       
@@ -363,12 +363,12 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
 
         override def applyResult(r: Result)(k: Result => Block): Block =
           r match
-          case c @ Call(N, Value.RefLike(State.superSymbol), argss) => superClass match
+          case c @ Call(Value.RefLike(State.superSymbol), argss) => superClass match
             case S(sc) => applyArgss(argss): newArgs =>
               sc.rewriteSuperCall(c, newArgs)(k)
             case N => super.applyResult(c)(k)
           
-          case c @ Call(N, RefOfDefn(S(d), _), argss) =>
+          case c @ Call(RefOfDefn(S(d), _), argss) =>
             ctx.rewrittenScopes.get(d) match
               case N => super.applyResult(r)(k) // External call, or have not yet traversed that function
               case S(r) =>
@@ -1121,7 +1121,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
           syms.map(sym => Arg(N, sym.asSimpleRef)) ::: Arg(S(SpreadKind.Eager), value.asSimpleRef) :: Nil
         case None => syms.map(s => Arg(N, s.asSimpleRef))
       
-      val call = Call(N, mainSym.asMemberRef(mainDsym), args ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
+      val call = Call(mainSym.asMemberRef(mainDsym), args ne_:: Nil)(CallMetadata.mlsFunWithEffect, N)
       val bod = Return(call)
       // The wrapper forwards a Promise, Iterator, or remaining function directly. Its Direct signature
       // must not be lowered as another async or generator body. The added capture list still shifts
@@ -1145,7 +1145,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
         if argss is c.argss then c
         else c.copy(argss = argss)(c.metadata, c.toLoc)
       else
-        Call.raw(N,
+        Call.raw(
           mainSym.asMemberRef(mainDsym),
           (formatArgs ::: argss.head) ne_:: argss.tail
         )(c.metadata.copy(isMlsFun = true), c.toLoc)
@@ -1153,7 +1153,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
     def rewriteRef(using ctx: LifterCtxNew): Call =
       if isTrivial then lastWords("tried to rewrite a ref to a trivial function")
       aux.force // forces computation
-      Call.raw(N,
+      Call.raw(
         auxSym.asMemberRef(auxDsym),
         formatArgs ne_:: Nil
       )(CallMetadata.defaultMlsFun, N)
@@ -1271,7 +1271,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
     def rewriteCtorRef: Call =
       if isTrivial then lastWords("tried to rewrite a ref to a trivial class ctor")
       flat.force
-      Call.raw(N,
+      Call.raw(
         flattenedSym.asMemberRef(flattenedDSym),
         formatArgs ne_:: Nil
       )(CallMetadata.defaultMlsFun, N)
@@ -1294,10 +1294,10 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
       if isTrivial then k(superCall)
       else if cls.paramsOpt.isEmpty && cls.auxParams.isEmpty then
         // Paramless class: lifter args go directly into the Instantiate constructor
-        k(Call(N, superCall.fun, (formatArgs ::: argss.head) ne_:: argss.tail)(CallMetadata.defaultMlsFun, superCall.toLoc))
+        k(Call(superCall.fun, (formatArgs ::: argss.head) ne_:: argss.tail)(CallMetadata.defaultMlsFun, superCall.toLoc))
       else
         // Parameterized class: use Instantiate with original args + lifter args inserted after the first list
-        k(Call(N, superCall.fun, argss.head ne_:: formatArgs ne_:: argss.tail)(CallMetadata.mlsFunWithEffect, superCall.toLoc))
+        k(Call(superCall.fun, argss.head ne_:: formatArgs ne_:: argss.tail)(CallMetadata.mlsFunWithEffect, superCall.toLoc))
     
     def rewriteCall(c: Call, argss: NELs[List[Arg]])(k: Result => Block)(using ctx: LifterCtxNew): Block =
       if obj.isObj then lastWords("tried to rewrite instantiate for an object")
@@ -1305,7 +1305,7 @@ class Lifter(topLevelBlk: Block)(using State, Raise, Config):
       val clsParamLists = cls.paramsOpt.toList ::: cls.auxParams
       def callFlattenedCtor: Call =
         flat.force
-        Call.raw(N,
+        Call.raw(
           flattenedSym.asMemberRef(flattenedDSym),
           (formatArgs :: argss).ne_!
         )(c.metadata.copy(isMlsFun = true, mayRaiseEffects = false), c.toLoc)

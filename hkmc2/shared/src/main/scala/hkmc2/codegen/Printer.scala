@@ -248,10 +248,9 @@ class Printer(using Config, Ctx, Raise, ShowCfg, State, SymbolPrinter):
   def print(result: Result)(using Scope): Document =
     (if !showPurity || result.isPure then "" else "!") ::
     result.match
-    case call @ Call(receiver, fun, argss) =>
-      val bound = receiver.fold(doc"")(r => doc"[this = ${print(r)}]")
+    case call @ Call(fun, argss) =>
       val chainedArgs = argss.map(args => doc"(${args.map(print).mkDocument(", ")})").mkDocument("")
-      doc"${printAnnotations(call.metadata.annotations, doc" ")}${print(fun)}${bound}${chainedArgs}"
+      doc"${printAnnotations(call.metadata.annotations, doc" ")}${print(fun)}${chainedArgs}"
     case inst @ Instantiate(mut, cls, argss) =>
       val chainedArgs = argss.map(args => doc"(${args.map(print).mkDocument(", ")})").mkDocument("")
       doc"${printAnnotations(inst.metadata.annotations, doc" ")}new ${if mut then "mut " else ""}${print(cls)}${chainedArgs}"

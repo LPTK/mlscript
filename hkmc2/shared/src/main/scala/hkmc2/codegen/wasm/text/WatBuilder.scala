@@ -1489,7 +1489,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
 
     def splitSuperTail(block: Block): Opt[Block -> Ls[Arg]] = block match
       case End(_) => N
-      case Assign(NoSymbol, Call(N, Value.SimpleRef(State.superSymbol), argss), _: End) =>
+      case Assign(NoSymbol, Call(Value.SimpleRef(State.superSymbol), argss), _: End) =>
         S(End("") -> argss.flatten)
       case b: NonBlockTail =>
         splitSuperTail(b.rest).map: (prefix, args) =>
@@ -1893,7 +1893,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
             r.toLoc,
           )
 
-    case Call(N, sel @ Select(qual, _), argss) if sel.symbol.flatMap(predeclaredClassMethodSym).nonEmpty =>
+    case Call(sel @ Select(qual, _), argss) if sel.symbol.flatMap(predeclaredClassMethodSym).nonEmpty =>
       if argss.length > 1 then
         return errExpr(
           Ls(msg"WatBuilder::result for Call(...) with multiple argument lists is not supported yet" -> r.toLoc),
@@ -1903,7 +1903,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       val methodSym = sel.symbol.flatMap(predeclaredClassMethodSym).get
       lowerClassMethodCall(qual, methodSym, args, virtual = true).mergeAsBlock_!
 
-    case c @ Call(N, sel: SuperSelect, argss) =>
+    case c @ Call(sel: SuperSelect, argss) =>
       if argss.length != 1 then
         errExpr(Ls(msg"Super calls with multiple parameter lists are not supported by WASM" -> c.toLoc))
       else lowerClassMethodCall(sel.qual, sel.symbol, argss.head, virtual = false).mergeAsBlock_!
@@ -1913,9 +1913,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         lowerClassMethodCall(sel.qual, sel.symbol, Nil, virtual = false).mergeAsBlock_!
       else errExpr(Ls(msg"Super method values are not supported by WASM" -> sel.toLoc))
 
-    case c @ Call(S(_), _, _) =>
-      errExpr(Ls(msg"Calling a foreign method with an explicit receiver is not supported by the WebAssembly backend." -> c.toLoc))
-    case c @ Call(N, fun, argss) =>
+    case c @ Call(fun, argss) =>
       if argss.length > 1 then
         return errExpr(
           Ls(msg"WatBuilder::result for Call(...) with multiple argument lists is not supported yet" -> c.toLoc),

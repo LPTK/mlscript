@@ -81,7 +81,7 @@ continueFromNestedFunctionWithEffects()
 //│   return value
 //│ };
 //│ define loop as fun loop⁰(scope0$cap, nonLocalHandler$root) {
-//│   let scrut, tmp1, tmp2, method, tmp3, tmp4, pc;
+//│   let scrut, tmp1, tmp2, method, args, tmp3, tmp4, pc;
 //│   match runtime⁰.resumePc﹖
 //│     -1 =>
 //│       set pc = 0;
@@ -110,7 +110,8 @@ continueFromNestedFunctionWithEffects()
 //│           true =>
 //│             set method = nonLocalHandler$root.break﹖;
 //│             set tmp2 = scope0$cap.i$0⁰;
-//│             set runtime⁰.resumeValue﹖ = method[this = nonLocalHandler$root](tmp2);
+//│             set args = mut [tmp2];
+//│             set runtime⁰.resumeValue﹖ = globalThis⁰.Reflect﹖.apply⁰(method, nonLocalHandler$root, args);
 //│             match runtime⁰.curEffect﹖
 //│               null =>
 //│                 set pc = 2;

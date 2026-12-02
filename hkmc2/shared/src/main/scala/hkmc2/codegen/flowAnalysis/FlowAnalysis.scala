@@ -178,7 +178,7 @@ object TrackableFieldSelect:
 object PossibleTrackableTupleSelect:
   def unapply(s: Result)(using eState: Elaborator.State): Opt[Value.SimpleRef -> Int] =
     s match
-    case Call(N,
+    case Call(
       p,
       (Arg(N, ref@Value.SimpleRef(scrut)) :: Arg(N, Value.Lit(Tree.IntLit(n))) :: Nil) :: Nil
     ) if p.targetSymbol.contains(eState.tupleGetSymbol) => S(ref -> n.toInt)
@@ -210,7 +210,7 @@ object CtorProducer:
   def unapply(r: Result)(using Elaborator.State): Opt[(ctorCls: CtorCls, args: Ls[Arg], selectedFrom: Opt[Path])] =
     r match
     case Instantiate(_, MemberRefTo(cls: ClassSymbol, qual), argss) => S(cls, argss.flatten, qual)
-    case Call(N, MemberRefTo(cls: ClassCtorSymbol, qual), argss) => S(cls.associatedCls, argss.flatten, qual)
+    case Call(MemberRefTo(cls: ClassCtorSymbol, qual), argss) => S(cls.associatedCls, argss.flatten, qual)
     case MemberRefTo(ctor: ModuleOrObjectSymbol, qual) => S(ctor, Nil, qual)
     case Tuple(_, args) => S(args.size, args, N)
     case _ => N
@@ -679,8 +679,7 @@ class FlowPreAnalyzer(val pgrm: Program)(using
   override def applyResult(r: Result): Unit = r match
     case tupSel@PossibleTrackableTupleSelect(_, _) =>
       res.selToCtxOfSel.addOne(tupSel.uid -> ctxTracker.getAllCtx)
-    case Call(receiver, fun, argss) =>
-      receiver.foreach(applyPath)
+    case Call(fun, argss) =>
       applyPath(fun)
       argss.foreach(_.foreach(applyArg))
     case Instantiate(mut, cls, argss) =>
@@ -1495,15 +1494,7 @@ class FlowConstraintsCollector(
           cc.constrain(processResult(qual), UnknownCons)
         args.foreach(arg => cc.constrain(processResult(arg.value), UnknownCons))
         UnknownProd
-      case Call(S(receiver), fun, argss) =>
-        // The host calling convention can expose the receiver and every argument to foreign code.
-        // The solver's function consumers only model MLscript parameters.
-        constrainEffect(UnsafeEta)
-        constrainOpaqueResult(receiver)
-        constrainOpaqueResult(fun)
-        argss.foreach(_.foreach(arg => constrainOpaqueResult(arg.value)))
-        UnknownProd
-      case c@Call(N, fun, argss) =>
+      case c@Call(fun, argss) =>
         // each later arg list applies the result of the previous one
         argss.iterator.zipWithIndex.foldLeft(processResult(fun)):
           case (fStrat, (args, whichArgList)) => handleCallLike((c.uid, whichArgList), fStrat, args)
