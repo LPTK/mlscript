@@ -711,9 +711,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     prepareCallTuple(first, fields, expected(params, first)): (before, as) =>
       // A direct call reads the method after any preceding argument statements. Local closure
       // definitions and computations independent of the getter can safely precede that read.
-      // A foreign super getter can return a function that shadows Function.prototype.call.
-      // Invoking that function with the original receiver requires Reflect.apply even for literals.
-      if !selection.isInstanceOf[SuperSelect] && onlyPreparesOperands(before)(_.isReferentiallyTransparent) then
+      if onlyPreparesOperands(before)(_.isReferentiallyTransparent) then
         Begin(before, applyFirst(selection, N, as))
       else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
 
