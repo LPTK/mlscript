@@ -144,3 +144,15 @@ class CheckedCallback extends SuperParent(40) with
   fun callback() = (x: Int) => super.add(x)
 globalThis.eval("f => f()")((new CheckedCallback).callback())
 //│ ═══[RUNTIME ERROR] Error: Function expected at least 1 argument but got 0
+
+// Enter both named function scopes on the way from the inherited method to the call.
+:expect [42, 102]
+class NamedSuperCallback(value: Int) extends SuperParent(value) with
+  override fun add(x: Int) = 0
+  fun callback() =
+    fun make() =
+      fun addTo(x) = super.add(x)
+      addTo
+    make()
+[(new NamedSuperCallback(40)).callback()(2), (new NamedSuperCallback(100)).callback()(2)]
+//│ = [42, 102]
