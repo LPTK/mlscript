@@ -64,13 +64,12 @@ class SuperChild extends SuperParent(40) with
 //│     super(40);
 //│   }
 //│   run(x) {
-//│     const getSuper = key => super[key];
 //│     let lambda;
 //│     const this$SuperChild = this;
 //│     lambda = (undefined, function () {
 //│       let lambda1;
 //│       lambda1 = (undefined, function () {
-//│         return globalThis.Reflect.apply(getSuper("add"), this$SuperChild, [x])
+//│         return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperChild), this$SuperChild, [x])
 //│       });
 //│       return runtime.safeCall(lambda1())
 //│     });
@@ -125,11 +124,10 @@ class SuperCallback extends SuperParent(40) with
 //│     super(40);
 //│   }
 //│   callback() {
-//│     const getSuper = key => super[key];
 //│     let addTo1;
 //│     const this$SuperCallback = this;
 //│     addTo1 = function addTo(x) {
-//│       return globalThis.Reflect.apply(getSuper("add"), this$SuperCallback, [x])
+//│       return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback), this$SuperCallback, [x])
 //│     };
 //│     return addTo1
 //│   }

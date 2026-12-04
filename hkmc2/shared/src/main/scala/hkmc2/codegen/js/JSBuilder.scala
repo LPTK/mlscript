@@ -334,13 +334,6 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case (Value.This(receiver), S((owner, base))) => (receiver is owner) && sel.base == base
     case _ => false
 
-  /** Emit the lexical lookup requested by closures while rendering this method's body. Reading
-    * `super[key]` inside the arrow uses the method's current prototype chain and its original this.
-    */
-  private def withSuperGetter(body: Document)(using Raise, Scope): Document = scope.requiredSuperGetter match
-    case S(getter) => doc" # const $getter = key => super[key];" :: body
-    case N => body
-
   def result(r: Result)(using Raise, Scope): Document = r match
     case Value.This(ts: semantics.ModuleOrObjectSymbol) if ts.asMod.isDefined =>
       // * Module self-references use the module name itself instead of `this`
@@ -390,7 +383,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case c @ Call(fun, argss) =>
       val (base, rest) = fun match
         case sel: SuperSelect if !hasLexicalSuper(sel) =>
-          // A separate property read returns a detached function. A host getter may shadow its .call property.
+          // Reflect.get returns a detached function. A host getter may even shadow its .call property.
           val args = argss.head.map(argument).mkDocument(", ")
           (doc"globalThis.Reflect.apply(${result(sel)}, ${result(sel.qual)}, [$args])", argss.tail)
         case _ => (subexpression(fun), argss)
@@ -416,12 +409,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       case Value.Lit(Tree.StrLit(name)) if isValidFieldName(name) => doc"super.$name"
       case key => doc"super[${result(key)}]"
     case SuperSelect(qual, base, key) =>
-      val getter = qual match
-        case Value.This(owner) => scope.captureSuper(owner, base)
-        case _ => N
-      getter match
-        case S(read) => doc"$read(${result(key)})"
-        case N => doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
+      doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
     case s @ Select(qual, id) => 
       val checkCurrentSelection = checkSelections && s.sanitize
       val dotClass = s.symbol match
@@ -618,8 +606,8 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
               scope.reverseLookup(sym.nme) match
               // * Maybe the function's internal name was already bound in scope;
               // * in that case, we can't really use it as an inner name, as this would result in unintended capture.
-              // The emitter can also reference a generated temporary implicitly (e.g. a captured receiver
-              // or super getter). Those bindings do not appear among the source body's free variables.
+              // The emitter can also reference a temporary implicitly, for example a captured receiver.
+              // Such bindings do not appear among the body's free variables.
               case S(otherSym: FreeSymbol) if (otherSym isnt sym) &&
                   (otherSym.isInstanceOf[TempSymbol] || bod.freeVars.contains(otherSym)) =>
                 doc"${varName} = $functionKeyword ($params) ${ braced(bodyDoc) };"
@@ -662,16 +650,15 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                 key => outerScope.givenIn { doc"[${result(key)}]" })
 
             def mkMethods(mtds: Ls[FunDefn], mtdPrefix: Str, keys: Map[TermSymbol, Path])(using Scope): Document =
-              mtds.map: td =>
-                scope.nestMethod.givenIn:
-                  td.params match
-                  case ps :: pss =>
-                    val result = curriedFunctionBody(pss, td.body, td.generator)
-                    val (params, bodyDoc) = setupFunction(S(td.sym.nme), ps, result, isLambda = false)
-                    val generatorPrefix = if td.generator && pss.isEmpty then "*" else ""
-                    doc" # $mtdPrefix$generatorPrefix${mkMethodName(td, keys)}($params) ${ braced(withSuperGetter(bodyDoc)) }"
-                  case Nil =>
-                    doc" # ${mtdPrefix}get ${mkMethodName(td, keys)}() ${ braced(withSuperGetter(body(td.body, endSemi = true))) }"
+              mtds.map:
+                case td @ FunDefn(params = ps :: pss, body = bod) =>
+                  val result = curriedFunctionBody(pss, bod, td.generator)
+                  val (params, bodyDoc) = scope.nest.givenIn:
+                    setupFunction(S(td.sym.nme), ps, result, isLambda = false)
+                  val generatorPrefix = if td.generator && pss.isEmpty then "*" else ""
+                  doc" # $mtdPrefix$generatorPrefix${mkMethodName(td, keys)}($params) ${ braced(bodyDoc) }"
+                case td @ FunDefn(params = Nil, body = bod) =>
+                  doc" # ${mtdPrefix}get ${mkMethodName(td, keys)}() ${ braced(body(bod, endSemi = true)) }"
               .mkDocument(doc"")
             
             def mkPrivs(pubFlds: Ls[BlockMemberSymbol -> TermSymbol], privFlds: Ls[TermSymbol],
@@ -755,15 +742,15 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                 (doc" # $binding = this;", fz)
               else (doc"", doc"")
             
-            val ctorCode = scope.nestMethod.givenIn:
+            val ctorCode = scope.nest.givenIn:
               val preCtorCode = nonNestedScoped(preCtor)(bd => block(bd, true))
               val defaultSuperCall = if par.isDefined && preCtor.isEmpty then doc" # super();" else doc""
-              withSuperGetter(doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode$singletonInit${nonNestedScoped(ctor)(bd => block(bd, endSemi = true))}${
+              doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode$singletonInit${nonNestedScoped(ctor)(bd => block(bd, endSemi = true))}${
                   kind match
                   case syntax.Obj =>
                     doc" # ${defineProperty(doc"this", "class", doc"${scope.lookup_!(isym, isym.toLoc)}")};"
                   case _ => ""
-                }$singletonFreeze")
+                }$singletonFreeze"
             
             val ctorBod = {{
                 doc" # static " :: braced:

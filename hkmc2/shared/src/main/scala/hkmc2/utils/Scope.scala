@@ -12,7 +12,6 @@ import Scope.*
 import hkmc2.semantics.InnerSymbol
 import hkmc2.semantics.ThisSymbol
 import hkmc2.semantics.Symbol
-import hkmc2.semantics.TempSymbol
 import hkmc2.semantics.VarSymbol
 import hkmc2.semantics.Elaborator
 import hkmc2.semantics.TopLevelSymbol
@@ -29,8 +28,7 @@ import hkmc2.codegen.js.JSBuilder
   * Note: I made `Scope` a case class just so that it can benefit from `printAsTree`. */
 case class Scope
     (val parentOrCfg: Cfg \/ Scope, val curThis: Opt[Opt[ThisSymbol]], private val bindings: MutMap[Symbol, Str],
-      private val defaultImportBindings: MutMap[Str, Str], val jsSuper: Opt[(InnerSymbol, Path)],
-      private val isMethodBody: Bool)
+      private val defaultImportBindings: MutMap[Str, Str], val jsSuper: Opt[(InnerSymbol, Path)])
     (using State):
   
   lazy val parent: Opt[Scope] = parentOrCfg.toOption
@@ -101,38 +99,14 @@ case class Scope
     * keeps the enclosing receiver via `.bind(this)`, but has no lexical super binding of its own.
     */
   def nestWithSuper(binding: Opt[(InnerSymbol, Path)]): Scope =
-    Scope(R(this), N, MutMap.empty, MutMap.empty, binding, isMethodBody = false)
+    Scope(R(this), N, MutMap.empty, MutMap.empty, binding)
   
-  /** Start a method, getter, or constructor body that can provide lexical super to its closures. */
-  def nestMethod: Scope = Scope(R(this), N, MutMap.empty, MutMap.empty, jsSuper, isMethodBody = true)
-
-  // Set by the first nested read and consumed when the owning method emits its preamble.
-  private var superGetter: Opt[Str] = N
-  def requiredSuperGetter: Opt[Str] = superGetter
-
-  /** Request a lexical property lookup in the method that binds this receiver and parent.
-    * Choose its name at the use so it avoids the bindings between that method and the closure.
-    * Registering it in the method's scope also reserves the name for subsequent closures.
-    */
-  def captureSuper(owner: ThisSymbol, base: Path)(using Raise): Opt[Str] =
-    @scala.annotation.tailrec def find(s: Scope): Opt[Scope] =
-      if s.isMethodBody && s.jsSuper.exists((receiver, parent) => (receiver is owner) && parent == base) then S(s)
-      else s.parent match
-        case S(p) => find(p)
-        case N => N
-    find(this).map: method =>
-      method.superGetter.getOrElse:
-        val sym = TempSymbol(N, initErasedType = N, mut = false, "getSuper")
-        val name = method.addToBindings(sym, freshName(sym, ""), shadow = false)
-        method.superGetter = S(name)
-        name
-
   def getThisScope: Opt[Scope] = curThis.fold(parent.flatMap(_.getThisScope))(_ => S(this))
   
   def getOuterThisScope: Opt[Scope] = parent.flatMap(_.getThisScope)
   
   def nestRebindThis[R](thisSym: Opt[InnerSymbol], superBase: Opt[Path])(k: Scope ?=> R): (Opt[Str], R) =
-    val nested = Scope(R(this), S(thisSym), MutMap.empty, MutMap.empty, thisSym.zip(superBase), isMethodBody = false)
+    val nested = Scope(R(this), S(thisSym), MutMap.empty, MutMap.empty, thisSym.zip(superBase))
     val res = k(using nested)
     // A proxy emitted here captures this scope's JavaScript `this`. Returning a
     // more distant receiver would rebind its proxy to an intervening class or function.
@@ -193,9 +167,6 @@ case class Scope
   
   def allocateName(l: Symbol, prefix: Str = "", shadow: Bool = false)(using Raise, Line, Name, FileName): Str =
     
-    addToBindings(l, freshName(l, prefix), shadow)
-
-  private def freshName(l: Symbol, prefix: Str): Str =
     val c = cfg
     
     // * May be useful later?
@@ -237,7 +208,9 @@ case class Scope
             s"$realBase$idx"
           .filterNot(inScope).next()
     
-    name
+    val fullName = addToBindings(l, name, shadow = shadow)
+    
+    fullName
 
 
 object Scope:
@@ -250,7 +223,7 @@ object Scope:
   def scope(using scp: Scope): Scope = scp
   
   def empty(cfg: Cfg)(using State): Scope =
-    Scope(L(cfg), S(S(State.globalThisSymbol)), MutMap.empty, MutMap.empty, N, isMethodBody = false)
+    Scope(L(cfg), S(S(State.globalThisSymbol)), MutMap.empty, MutMap.empty, N)
   
   def replaceInvalidCharacters(str: Str): Str =
     val escaped = str.iterator.map:
