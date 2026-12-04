@@ -18,7 +18,6 @@ import hkmc2.syntax.Tree.UnitLit
 import hkmc2.semantics.Elaborator.ctx
 import hkmc2.syntax.Tree.{IntLit, StrLit}
 import scala.annotation.tailrec
-import scala.util.boundary
 import scala.collection.mutable.LinkedHashMap
 
 
@@ -33,7 +32,6 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   private given PostCondAnalysis = new PostCondAnalysis
   
   def checkMLsCalls: Bool = false
-  protected def checkArgumentCounts: Bool = false
   def checkSelections: Bool = false
   def freezeDefinitions: Bool = false
   
@@ -336,50 +334,12 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case (Value.This(receiver), S((owner, base))) => (receiver is owner) && sel.base == base
     case _ => false
 
-  /** Whether a local function or a nested closure uses the enclosing method's super binding.
-    * Nested class methods establish their own binding. A generator function cannot inherit it.
+  /** Emit the lexical lookup requested by closures while rendering this method's body. Reading
+    * `super[key]` inside the arrow uses the method's current prototype chain and its original this.
     */
-  private def usesEnclosingSuper(body: Block)(using Scope): Bool = boundary:
-    new BlockTraverser:
-      override def applyPath(p: Path): Unit = p match
-        case s: SuperSelect if hasLexicalSuper(s) => boundary.break(true)
-        case _ => super.applyPath(p)
-      override def applyLam(lam: Lambda): Unit =
-        if !lam.annot.exists(_.isInstanceOf[Annot.Generator]) then super.applyLam(lam)
-      override def applyFunDefn(fun: FunDefn): Unit =
-        if !fun.generator then super.applyFunDefn(fun)
-      override def applyClsLikeDefn(cls: ClsLikeDefn): Unit =
-        cls.parentPath.foreach(applyPath)
-        cls.methodKeys.valuesIterator.foreach(applyPath)
-        cls.companion.foreach(_.methodKeys.valuesIterator.foreach(applyPath))
-      applyBlock(body)
-    false
-
-  /** An inner function name would shadow an outer binding with the same JS identifier. */
-  private def shadowsFreeBinding(sym: BlockMemberSymbol, body: Block)(using Scope): Bool =
-    scope.reverseLookup(sym.nme) match
-      case S(other: FreeSymbol) => (other isnt sym) && body.freeVars.contains(other)
-      case _ => false
-
-  private def arrowFunction(params: LoweredParamList, body: Block)(using Raise, Scope): Document = scope.nest.givenIn:
-    val (ps, code) = setupFunction(N, params, body, isLambda = true)
-    doc"($ps) => ${ braced(code) }"
-
-  private def needsSuperArrow(fd: FunDefn)(using Scope): Bool =
-    // Checked functions with required parameters need their own arguments.length. An arrow would
-    // read the enclosing method's count. A zero-parameter lower bound always passes the check.
-    scope.jsSuper.nonEmpty && fd.owner.isEmpty && !fd.generator && fd.sym.asClsOrMod.isEmpty &&
-      fd.params.headOption.exists(ps => !checkArgumentCounts || ps.paramCountLB == 0) && usesEnclosingSuper(fd.body)
-
-  private def localSuperArrow(fd: FunDefn)(using Raise, Scope): Document =
-    val arrow = arrowFunction(fd.params.head, curriedFunctionBody(fd.params.tail, fd.body, fd.generator))
-    val binding = scope.lookup_!(fd.sym, fd.sym.toLoc)
-    val value =
-      if !fd.sym.nameIsMeaningful || !isValidIdentifier(fd.sym.nme) then doc"(undefined, $arrow)"
-      else if fd.sym.nme == binding || shadowsFreeBinding(fd.sym, fd.body) then arrow
-      // A named object property gives the arrow its source name even when the JS binding was renamed.
-      else doc"({ [${makeStringLiteral(fd.sym.nme)}]: $arrow }).${fd.sym.nme}"
-    doc"$binding = $value;"
+  private def withSuperGetter(body: Document)(using Raise, Scope): Document = scope.requiredSuperGetter match
+    case S(getter) => doc" # const $getter = key => super[key];" :: body
+    case N => body
 
   def result(r: Result)(using Raise, Scope): Document = r match
     case Value.This(ts: semantics.ModuleOrObjectSymbol) if ts.asMod.isDefined =>
@@ -430,7 +390,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case c @ Call(fun, argss) =>
       val (base, rest) = fun match
         case sel: SuperSelect if !hasLexicalSuper(sel) =>
-          // Reflect.get returns a detached function. A host getter may even shadow its .call property.
+          // A separate property read returns a detached function. A host getter may shadow its .call property.
           val args = argss.head.map(argument).mkDocument(", ")
           (doc"globalThis.Reflect.apply(${result(sel)}, ${result(sel.qual)}, [$args])", argss.tail)
         case _ => (subexpression(fun), argss)
@@ -443,17 +403,25 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         else doc"${calls}"
       else doc"$runtimeVar.safeCall(${calls})"
     case lam @ Lambda(ps, bod) =>
-      if lam.annot.exists(_.isInstanceOf[Annot.Generator]) then scope.nestWithSuper(N).givenIn:
+      val generator = lam.annot.exists(_.isInstanceOf[Annot.Generator])
+      val inner = if generator then scope.nestWithSuper(N) else scope.nest
+      inner.givenIn:
         val (params, bodyDoc) = setupFunction(none, ps, bod, isLambda = true)
-        // JavaScript has no generator arrows, so bind `this` to preserve the
-        // lexical-`this` behavior of the Lambda IR.
-        doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
-      else arrowFunction(ps, bod)
+        if generator then
+          // JavaScript has no generator arrows, so bind `this` to preserve the
+          // lexical-`this` behavior of the Lambda IR.
+          doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
+        else doc"($params) => ${ braced(bodyDoc) }"
     case sel: SuperSelect if hasLexicalSuper(sel) => sel.key match
       case Value.Lit(Tree.StrLit(name)) if isValidFieldName(name) => doc"super.$name"
       case key => doc"super[${result(key)}]"
     case SuperSelect(qual, base, key) =>
-      doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
+      val getter = qual match
+        case Value.This(owner) => scope.captureSuper(owner, base)
+        case _ => N
+      getter match
+        case S(read) => doc"$read(${result(key)})"
+        case N => doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
     case s @ Select(qual, id) => 
       val checkCurrentSelection = checkSelections && s.sanitize
       val dotClass = s.symbol match
@@ -620,8 +588,6 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
           case _ =>
             val field = selectPrivateField(tsym, tsym.toLoc).getOrElse(fieldSelect(nme))
             doc"${thisDoc}${field} = ${result(p)};${returningTerm(rst, endSemi)}"
-      case fd: FunDefn if needsSuperArrow(fd) =>
-        doc"${localSuperArrow(fd)}${returningTerm(rst, endSemi)}"
       case defn: (FunDefn | ClsLikeDefn) =>
         
         val outerScope = scope
@@ -649,9 +615,16 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
             if sym.nameIsMeaningful && isValidIdentifier(symName)
             then
               val varName = scope.lookup_!(sym, dSym.toLoc)
-              // A source-level name may already denote an outer binding used by the body.
-              if shadowsFreeBinding(sym, bod) then doc"$varName = $functionKeyword ($params) ${ braced(bodyDoc) };"
-              else doc"$varName = $functionKeyword ${sym.nme}($params) ${ braced(bodyDoc) };"
+              scope.reverseLookup(sym.nme) match
+              // * Maybe the function's internal name was already bound in scope;
+              // * in that case, we can't really use it as an inner name, as this would result in unintended capture.
+              // The emitter can also reference a generated temporary implicitly (e.g. a captured receiver
+              // or super getter). Those bindings do not appear among the source body's free variables.
+              case S(otherSym: FreeSymbol) if (otherSym isnt sym) &&
+                  (otherSym.isInstanceOf[TempSymbol] || bod.freeVars.contains(otherSym)) =>
+                doc"${varName} = $functionKeyword ($params) ${ braced(bodyDoc) };"
+              case _ =>
+                doc"${varName} = $functionKeyword ${sym.nme}($params) ${ braced(bodyDoc) };"
             else
               // * In JS, `let x = (0, function (args) {...})` makes the function anonymous;
               // * otherwise, using `let x = function (args) {...}` would name the function `x`,
@@ -689,15 +662,16 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                 key => outerScope.givenIn { doc"[${result(key)}]" })
 
             def mkMethods(mtds: Ls[FunDefn], mtdPrefix: Str, keys: Map[TermSymbol, Path])(using Scope): Document =
-              mtds.map:
-                case td @ FunDefn(params = ps :: pss, body = bod) =>
-                  val result = curriedFunctionBody(pss, bod, td.generator)
-                  val (params, bodyDoc) = scope.nest.givenIn:
-                    setupFunction(S(td.sym.nme), ps, result, isLambda = false)
-                  val generatorPrefix = if td.generator && pss.isEmpty then "*" else ""
-                  doc" # $mtdPrefix$generatorPrefix${mkMethodName(td, keys)}($params) ${ braced(bodyDoc) }"
-                case td @ FunDefn(params = Nil, body = bod) =>
-                  doc" # ${mtdPrefix}get ${mkMethodName(td, keys)}() ${ braced(body(bod, endSemi = true)) }"
+              mtds.map: td =>
+                scope.nestMethod.givenIn:
+                  td.params match
+                  case ps :: pss =>
+                    val result = curriedFunctionBody(pss, td.body, td.generator)
+                    val (params, bodyDoc) = setupFunction(S(td.sym.nme), ps, result, isLambda = false)
+                    val generatorPrefix = if td.generator && pss.isEmpty then "*" else ""
+                    doc" # $mtdPrefix$generatorPrefix${mkMethodName(td, keys)}($params) ${ braced(withSuperGetter(bodyDoc)) }"
+                  case Nil =>
+                    doc" # ${mtdPrefix}get ${mkMethodName(td, keys)}() ${ braced(withSuperGetter(body(td.body, endSemi = true))) }"
               .mkDocument(doc"")
             
             def mkPrivs(pubFlds: Ls[BlockMemberSymbol -> TermSymbol], privFlds: Ls[TermSymbol],
@@ -781,15 +755,15 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                 (doc" # $binding = this;", fz)
               else (doc"", doc"")
             
-            val ctorCode = scope.nest.givenIn:
+            val ctorCode = scope.nestMethod.givenIn:
               val preCtorCode = nonNestedScoped(preCtor)(bd => block(bd, true))
               val defaultSuperCall = if par.isDefined && preCtor.isEmpty then doc" # super();" else doc""
-              doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode$singletonInit${nonNestedScoped(ctor)(bd => block(bd, endSemi = true))}${
+              withSuperGetter(doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode$singletonInit${nonNestedScoped(ctor)(bd => block(bd, endSemi = true))}${
                   kind match
                   case syntax.Obj =>
                     doc" # ${defineProperty(doc"this", "class", doc"${scope.lookup_!(isym, isym.toLoc)}")};"
                   case _ => ""
-                }$singletonFreeze"
+                }$singletonFreeze")
             
             val ctorBod = {{
                 doc" # static " :: braced:
@@ -1299,7 +1273,6 @@ trait JSBuilderArgNumSanityChecks(using TL, Config, Elaborator.State)
     doInstrument
   
   override def checkMLsCalls: Bool = instrument
-  override protected def checkArgumentCounts: Bool = instrument
   override def checkSelections: Bool = instrument
   override def freezeDefinitions: Bool = instrument
   
@@ -1332,7 +1305,7 @@ trait JSBuilderArgNumSanityChecks(using TL, Config, Elaborator.State)
       (doc"...$paramsStr", doc"$checkArgsNum$paramsAssign$restAssign${this.body(body, endSemi = false)}")
     */
     val (paramsList, bodyDoc) = super.setupFunction(name, params, body, isLambda)
-    if checkArgumentCounts && !isLambda then
+    if instrument && !isLambda then
       val functionName = JSBuilder.makeStringLiteral(name.fold("")(n => s"${JSBuilder.escapeStringCharacters(n)}"))
       val checkArgsNum = doc"\n$runtimeVar.checkArgs($functionName, ${params.paramCountLB}, arguments.length);"
       (paramsList,

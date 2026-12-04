@@ -15,6 +15,10 @@ declare class SuperHost with
 class SuperClient extends SuperHost with
   mut val tag: Str = "A"
   fun direct() = super.run("!")
+  fun callback() =
+    // A source-level function name can also be the emitter's preferred name for the captured lookup.
+    fun getSuper(suffix: Str) = super.run(suffix)
+    getSuper
   fun change() =
     set tag = "B"
     "!"
@@ -38,6 +42,15 @@ class SuperClient extends SuperHost with
 //│   direct() {
 //│     return runtime.safeCall(super.run("!"))
 //│   }
+//│   callback() {
+//│     const getSuper1 = key => super[key];
+//│     let getSuper;
+//│     const this$SuperClient = this;
+//│     getSuper = function getSuper(suffix) {
+//│       return runtime.safeCall(globalThis.Reflect.apply(getSuper1("run"), this$SuperClient, [suffix]))
+//│     };
+//│     return getSuper
+//│   }
 //│   change() {
 //│     this.tag = "B";
 //│     return "!"
@@ -53,9 +66,10 @@ class SuperClient extends SuperHost with
 //│     return callResult /* as!! Str */
 //│   }
 //│   values() {
+//│     const getSuper = key => super[key];
 //│     return (function* (suffix) {
 //│       let tmp1;
-//│       tmp1 = runtime.safeCall(globalThis.Reflect.apply(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this), this, [suffix]));
+//│       tmp1 = runtime.safeCall(globalThis.Reflect.apply(getSuper("run"), this, [suffix]));
 //│       return yield tmp1
 //│     }).bind(this)
 //│   }
@@ -73,3 +87,28 @@ let obj = new mut SuperClient
 :expect "BB!"
 obj.values()("!").next().value
 //│ = "BB!"
+
+// Both calls start after JavaScript changes the parent of the defining method's prototype.
+// The replacement getter and the function it returns must each receive the original instance.
+:expect ["get B", "call B!", "get B", "call B?"]
+globalThis.eval("""obj => {
+  const callback = obj.callback()
+  const iterator = obj.values()("?")
+  const home = Object.getPrototypeOf(obj)
+  const previous = Object.getPrototypeOf(home)
+  const log = []
+  Object.setPrototypeOf(home, {
+    get run() {
+      log.push("get " + this.tag)
+      const f = function(s) { log.push("call " + this.tag + s); return s }
+      f.call = null
+      return f
+    }
+  })
+  try {
+    callback.call({tag: "wrong"}, "!")
+    iterator.next()
+    return log
+  } finally { Object.setPrototypeOf(home, previous) }
+}""")(obj)
+//│ = ["get B", "call B!", "get B", "call B?"]
