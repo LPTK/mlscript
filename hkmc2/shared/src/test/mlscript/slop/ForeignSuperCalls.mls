@@ -88,3 +88,47 @@ obj.values()("!").next().value
 :expect "BB?"
 globalThis.eval("f => f.call({tag: 'other'}, '?')")(obj.callback())
 //│ = "BB?"
+
+// Create the callback and iterator before JavaScript changes the parent of the method's prototype.
+// The replacement getter and the function it returns must each receive the original instance.
+let reparented = globalThis.eval("""obj => {
+  const callback = obj.callback()
+  const iterator = obj.values()("?")
+  const home = Object.getPrototypeOf(obj)
+  const previous = Object.getPrototypeOf(home)
+  const log = []
+  Object.setPrototypeOf(home, {
+    get run() {
+      log.push("get " + this.tag)
+      const f = function(s) { log.push("call " + this.tag + s); return s }
+      f.call = null
+      return f
+    }
+  })
+  try {
+    obj.direct()
+    const direct = log.splice(0)
+    callback.call({tag: "wrong"}, "!")
+    const callbackLog = log.splice(0)
+    iterator.next()
+    return {direct, callback: callbackLog, generator: log}
+  } finally { Object.setPrototypeOf(home, previous) }
+}""")(obj)
+//│ reparented = {direct: ["get B", "call B!"], callback: [], generator: []}
+
+:expect ["get B", "call B!"]
+reparented.direct
+//│ = ["get B", "call B!"]
+
+// Nested super lookups start at SuperHost.prototype, so they miss the replacement getter.
+:fixme
+:expect ["get B", "call B!"]
+reparented.callback
+//│ ═══[RUNTIME ERROR] Expected: '["get B", "call B!"]', got: '[]'
+//│ = []
+
+:fixme
+:expect ["get B", "call B?"]
+reparented.generator
+//│ ═══[RUNTIME ERROR] Expected: '["get B", "call B?"]', got: '[]'
+//│ = []
