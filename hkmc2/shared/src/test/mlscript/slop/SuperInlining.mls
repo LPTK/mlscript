@@ -3,6 +3,7 @@
 // Both helpers need their lexical parent, including the outer helper that contains the nested one.
 // Each function is small and directly called once.
 :soir
+:sjs
 :expect 42
 class SuperParent(val value: Int) with
   open fun add(x: Int): Int = value + x
@@ -37,6 +38,47 @@ class SuperChild extends SuperParent(40) with
 //│ };
 //│ set tmp = new SuperChild¹();
 //│ return tmp.run¹(2)
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let SuperParent1, SuperChild1, tmp;
+//│ SuperParent1 = function SuperParent(value) {
+//│   return globalThis.Object.freeze(new SuperParent.class(value));
+//│ };
+//│ (class SuperParent {
+//│   static {
+//│     SuperParent1.class = this
+//│   }
+//│   constructor(value) {
+//│     this.value = value;
+//│   }
+//│   add(x) {
+//│     return this.value + x
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperParent", ["value"]];
+//│ });
+//│ (class SuperChild extends SuperParent1.class {
+//│   static {
+//│     SuperChild1 = this
+//│   }
+//│   constructor() {
+//│     super(40);
+//│   }
+//│   run(x) {
+//│     let lambda;
+//│     lambda = (undefined, () => {
+//│       let lambda1;
+//│       lambda1 = (undefined, () => {
+//│         return super.add(x)
+//│       });
+//│       return runtime.safeCall(lambda1())
+//│     });
+//│     return runtime.safeCall(lambda())
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperChild"];
+//│ });
+//│ tmp = globalThis.Object.freeze(new SuperChild1());
+//│ return tmp.run(2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
 
@@ -59,3 +101,46 @@ construct(40)
 //│ return construct¹(40)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
+
+// Reserve the source name so the emitted callback binding needs a fresh JS identifier.
+let addTo = 0
+//│ addTo = 0
+
+// An escaping closure keeps its defining method's receiver when JavaScript supplies another one.
+:noSanityCheck
+:sjs
+class SuperCallback extends SuperParent(40) with
+  fun callback() =
+    let addTo = (x: Int) => super.add(x)
+    addTo
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let SuperCallback1;
+//│ (class SuperCallback extends SuperParent1.class {
+//│   static {
+//│     SuperCallback1 = this
+//│   }
+//│   constructor() {
+//│     super(40);
+//│   }
+//│   callback() {
+//│     let addTo1;
+//│     addTo1 = ({ ["addTo"]: (x) => {
+//│       return super.add(x)
+//│     } }).addTo;
+//│     return addTo1
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperCallback"];
+//│ });
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect ["addTo", 1, 42]
+globalThis.eval("f => [f.name, f.length, f.call({value: 1000}, 2)]")((new SuperCallback).callback())
+//│ = ["addTo", 1, 42]
+
+// Arity instrumentation counts the callback's arguments, including when its creating method received none.
+:re
+class CheckedCallback extends SuperParent(40) with
+  fun callback() = (x: Int) => super.add(x)
+globalThis.eval("f => f()")((new CheckedCallback).callback())
+//│ ═══[RUNTIME ERROR] Error: Function expected at least 1 argument but got 0
