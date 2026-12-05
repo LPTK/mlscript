@@ -36,20 +36,18 @@ count(0)(1, 2, 3)
 //│       Array(0) =>
 //│         return n
 //│       Array(1+) =>
-//│         let inlinedVal, tmp1, tmp2, method, args;
+//│         let inlinedVal, stop, tmp1;
 //│         do runtime⁰.Tuple⁰.get⁰(rest1, 0);
-//│         set method = rest1.slice⁰;
 //│         set tmp1 = rest1.length⁰;
-//│         set tmp2 = -⁰(tmp1, 0);
-//│         set args = mut [1, tmp2];
-//│         set inlinedVal = globalThis⁰.Reflect﹖.apply⁰(method, rest1, args);
+//│         set stop = -⁰(tmp1, 0);
+//│         set inlinedVal = rest1.slice⁰(1, stop);
 //│         set more = (inlinedVal as! Array⁰);
 //│         set tmp = +⁰(n, 1);
 //│         set n = tmp;
 //│         set rest1 = mut [...more];
 //│         continue loopLabel
 //│       else
-//│         throw new globalThis¹.Error⁰("match error")
+//│         throw new globalThis⁰.Error⁰("match error")
 //│     end
 //│   unreachable /* Rest of abortive labelled block */
 //│ };

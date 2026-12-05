@@ -173,17 +173,14 @@ fun g(n) =
 //│             return (param5 as! Array⁰)
 //│         end
 //│       1 =>
-//│         let tmp, tmp1, tmp2, argList, inlinedVal, tmp3, tmp4, method, args, callResult;
+//│         let tmp, tmp1, tmp2, argList, inlinedVal, stop, tmp3;
 //│         set tmp = [1, 2];
 //│         set tmp1 = [3, 4];
 //│         set tmp2 = [5, param0];
 //│         set argList = [param0, ...tmp, 3, ...tmp1, ...tmp2, 7, param0];
-//│         set method = argList.slice⁰;
 //│         set tmp3 = argList.length⁰;
-//│         set tmp4 = -¹(tmp3, 0);
-//│         set args = mut [5, tmp4];
-//│         set callResult = globalThis⁰.Reflect﹖.apply⁰(method, argList, args);
-//│         set inlinedVal = (callResult as!! Array⁰);
+//│         set stop = -¹(tmp3, 0);
+//│         set inlinedVal = argList.slice⁰(5, stop);
 //│         set param0 = argList.0;
 //│         do argList.1;
 //│         do argList.2;
@@ -493,7 +490,7 @@ typedSpread(0, 1, 2, 3, 4)
 //│         set z = sliceRes;
 //│         continue loopLabel
 //│       else
-//│         throw new globalThis¹.Error⁰("match error")
+//│         throw new globalThis⁰.Error⁰("match error")
 //│     end
 //│   unreachable /* Rest of abortive labelled block */
 //│ };

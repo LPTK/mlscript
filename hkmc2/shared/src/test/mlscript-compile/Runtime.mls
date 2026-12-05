@@ -98,10 +98,17 @@ type Pattern[A, B] = { unapply: A -> MatchResult[B] }
 // For pattern matching on tuples
 module Tuple with
   
+  // * The upper bound is computed before the call. A call whose arguments are all variables selects `slice`
+  // * where it applies it. An argument that reads `length` would make the call save the method first and
+  // * apply it through `Reflect.apply`, since reading a property of a foreign object can run its getter.
   @pure
-  fun slice[A](xs: Indexable[A], i: Int, j: Int): Indexable[A] = xs.slice(i, xs.length - j)
+  fun slice[A](xs: Indexable[A], i: Int, j: Int): Indexable[A] =
+    let stop = xs.length - j
+    xs.slice(i, stop)
   @pure
-  fun sliceArray[A](xs: Array[A], i: Int, j: Int): Array[A] = xs.slice(i, xs.length - j)
+  fun sliceArray[A](xs: Array[A], i: Int, j: Int): Array[A] =
+    let stop = xs.length - j
+    xs.slice(i, stop)
   
   @pure
   fun lazySlice(xs: Indexable, i: Int, j: Int) = LazyArray.dropLeftRight(i, j)(xs)

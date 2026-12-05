@@ -265,27 +265,16 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         Tuple.split = tmp8;
       }
       static slice(xs, i, j) {
-        let tmp8, tmp9, method, args;
-        method = xs.slice;
+        let stop, tmp8;
         tmp8 = xs.length;
-        tmp9 = tmp8 - j;
-        args = [
-          i,
-          tmp9
-        ];
-        return runtime.safeCall(globalThis.Reflect.apply(method, xs, args))
+        stop = tmp8 - j;
+        return runtime.safeCall(xs.slice(i, stop))
       }
       static sliceArray(xs, i, j) {
-        let tmp8, tmp9, method, args, callResult;
-        method = xs.slice;
+        let stop, tmp8;
         tmp8 = xs.length;
-        tmp9 = tmp8 - j;
-        args = [
-          i,
-          tmp9
-        ];
-        callResult = runtime.safeCall(globalThis.Reflect.apply(method, xs, args));
-        return callResult
+        stop = tmp8 - j;
+        return runtime.safeCall(xs.slice(i, stop))
       }
       static lazySlice(xs, i, j) {
         let tmp8;
