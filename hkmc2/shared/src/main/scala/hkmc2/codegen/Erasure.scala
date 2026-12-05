@@ -68,7 +68,7 @@ final class Erasure(root: Statement, report: Raise, sharedLocals: Set[LocalVarSy
       case syntax.ImmutVal => sym.defn.forall(!Inheritance.isExternal(_))
       case syntax.Ins | syntax.ParamBind => true
       // Functions that lowering generates have no source definition, and they all take parameters.
-      case syntax.Fun => sym.defn.forall(td => td.physicalParams.nonEmpty && !Inheritance.isExternal(td))
+      case syntax.Fun => sym.defn.forall(_.physicalParams.nonEmpty)
       case _ => false
     case _: TypeAliasSymbol => false
 

@@ -3,15 +3,17 @@
 set globalThis.SuperHost = globalThis.eval("""(class {
   get run() {
     const old = this.tag
-    const f = function(x) { return old + this.tag + x }
-    f.call = null
-    return f
+    return function(x) { return old + this.tag + x }
   }
+  plain(x) { return this.tag + x }
 })""")
 
+// `run` is declared without a parameter list, so it can be an accessor: a call reads it before arguments
+// that run code. `plain` is declared as a method, which its call selects where it applies it.
 :sjs
 declare class SuperHost with
-  fun run(x: Str): Str
+  fun run: Function
+  fun plain(x: Str): Str
 class SuperClient extends SuperHost with
   mut val tag: Str = "A"
   fun direct() = super.run("!")
@@ -22,6 +24,7 @@ class SuperClient extends SuperHost with
     set tag = "B"
     "!"
   fun ordered() = super.run(this.change())
+  fun orderedMethod() = super.plain(this.change())
   // The last parameter list runs inside a bound JavaScript generator function.
   @annotations.generator fun values()(suffix: Str) =
     yield super.run(suffix)
@@ -45,7 +48,7 @@ class SuperClient extends SuperHost with
 //│     let callParent;
 //│     const this$SuperClient = this;
 //│     callParent = function callParent(suffix) {
-//│       return runtime.safeCall(globalThis.Reflect.apply(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this$SuperClient), this$SuperClient, [suffix]))
+//│       return runtime.safeCall(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this$SuperClient).call(this$SuperClient, suffix))
 //│     };
 //│     return callParent
 //│   }
@@ -54,19 +57,20 @@ class SuperClient extends SuperHost with
 //│     return "!"
 //│   }
 //│   ordered() {
-//│     let tmp1, method, args, callResult;
+//│     let tmp1, method;
 //│     method = super.run;
 //│     tmp1 = this.change();
-//│     args = [
-//│       tmp1
-//│     ];
-//│     callResult = runtime.safeCall(globalThis.Reflect.apply(method, this, args));
-//│     return callResult /* as!! Str */
+//│     return runtime.safeCall(method.call(this, tmp1))
+//│   }
+//│   orderedMethod() {
+//│     let tmp1;
+//│     tmp1 = this.change();
+//│     return runtime.safeCall(super.plain(tmp1))
 //│   }
 //│   values() {
 //│     return (function* (suffix) {
 //│       let tmp1;
-//│       tmp1 = runtime.safeCall(globalThis.Reflect.apply(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this), this, [suffix]));
+//│       tmp1 = runtime.safeCall(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this).call(this, suffix));
 //│       return yield tmp1
 //│     }).bind(this)
 //│   }
@@ -75,10 +79,10 @@ class SuperClient extends SuperHost with
 //│ });
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-:expect ["AA!", "AB!"]
+:expect ["AA!", "AB!", "B!"]
 let obj = new mut SuperClient
-[obj.direct(), obj.ordered()]
-//│ = ["AA!", "AB!"]
+[obj.direct(), obj.ordered(), obj.orderedMethod()]
+//│ = ["AA!", "AB!", "B!"]
 //│ obj = SuperClient
 
 :expect "BB!"
@@ -100,9 +104,7 @@ let reparented = globalThis.eval("""obj => {
   Object.setPrototypeOf(home, {
     get run() {
       log.push("get " + this.tag)
-      const f = function(s) { log.push("call " + this.tag + s); return s }
-      f.call = null
-      return f
+      return function(s) { log.push("call " + this.tag + s); return s }
     }
   })
   try {

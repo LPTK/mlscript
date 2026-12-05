@@ -14,7 +14,7 @@ open annotations.{ * }
 fun asPromise(value: Promise[Int]): Promise[Int] = value
 Promise.all([asPromise(answer(true, 42)), asPromise(answer(false, 43))])
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp: Promise⁰, tmp1: Promise⁰, tmp2: Promise⁰, tmp3: Promise⁰, tmp4: Array⁰, receiver: module Promise¹, method: Function⁰, args: Array⁰, callResult: ?;
+//│ let tmp: Promise⁰, tmp1: Promise⁰, tmp2: Promise⁰, tmp3: Promise⁰, tmp4: Array⁰;
 //│ define answer⁰ as fun answer²(early: Bool⁰, value: Unknown): Promise⁰ {
 //│   let answer$async;
 //│   define answer$async as fun answer¹(): Int⁰ {
@@ -30,16 +30,12 @@ Promise.all([asPromise(answer(true, 42)), asPromise(answer(false, 43))])
 //│ define asPromise⁰ as fun asPromise¹(value: Promise⁰): Promise⁰ {
 //│   return value
 //│ };
-//│ set receiver = globalThis⁰.Promise¹;
-//│ set method = receiver.all⁰;
 //│ set tmp = answer²(true, 42);
 //│ set tmp1 = asPromise¹(tmp);
 //│ set tmp2 = answer²(false, 43);
 //│ set tmp3 = asPromise¹(tmp2);
 //│ set tmp4 = [tmp1, tmp3];
-//│ set args = mut [tmp4];
-//│ set callResult = globalThis⁰.Reflect﹖.apply⁰(method, receiver, args);
-//│ return (callResult as!! Promise⁰)
+//│ return globalThis⁰.Promise¹.all⁰(tmp4)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [42, 43]
 
@@ -150,7 +146,7 @@ class ResultGetters(value: Any) with
 let results = new ResultGetters(42)
 Promise.all([results.wrapped, results.direct, results.ordinary()])
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp: ResultGetters⁰, tmp1: Promise⁰, tmp2: ResultGetters⁰, tmp3: Promise⁰, tmp4: ResultGetters⁰, tmp5: Promise⁰, tmp6: Array⁰, receiver: module Promise¹, method: Function⁰, args: Array⁰, callResult: ?;
+//│ let tmp: ResultGetters⁰, tmp1: Promise⁰, tmp2: ResultGetters⁰, tmp3: Promise⁰, tmp4: ResultGetters⁰, tmp5: Promise⁰, tmp6: Array⁰;
 //│ define ResultGetters¹ as class ResultGetters⁰ {
 //│   private val value⁰: Unknown;
 //│   constructor ResultGetters²(value: Unknown) {
@@ -173,8 +169,6 @@ Promise.all([results.wrapped, results.direct, results.ordinary()])
 //│   }
 //│ };
 //│ set results⁰ = new ResultGetters⁰(42);
-//│ set receiver = globalThis⁰.Promise¹;
-//│ set method = receiver.all⁰;
 //│ set tmp = results⁰;
 //│ set tmp1 = tmp.wrapped²;
 //│ set tmp2 = results⁰;
@@ -182,9 +176,7 @@ Promise.all([results.wrapped, results.direct, results.ordinary()])
 //│ set tmp4 = results⁰;
 //│ set tmp5 = tmp4.ordinary¹();
 //│ set tmp6 = [tmp1, tmp3, tmp5];
-//│ set args = mut [tmp6];
-//│ set callResult = globalThis⁰.Reflect﹖.apply⁰(method, receiver, args);
-//│ return (callResult as!! Promise⁰)
+//│ return globalThis⁰.Promise¹.all⁰(tmp6)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [42, 43, 44]
 //│ results = ResultGetters(_)

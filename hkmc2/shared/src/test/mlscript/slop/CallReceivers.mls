@@ -6,14 +6,13 @@ staged module ReceiverCode with
   fun dispatch(obj: dyn) = obj.run(obj.swap())
 //│ > fun ctor_() = ()
 //│ > fun dispatch(obj) =
-//│ >   let {tmp, method, args}
+//│ >   let {tmp, method}
 //│ >   method = obj.run
 //│ >   tmp = obj.swap()
-//│ >   args = mut [tmp]
-//│ >   globalThis.Reflect.apply(method, obj, args)
+//│ >   method.call(obj, tmp)
 
-// The argument replaces the selected method. The original method reads its receiver; its own 'call'
-// property cannot be used to invoke it. The outer argument runs after the original method returns.
+// The argument replaces the selected method. The original method reads its receiver.
+// The outer argument runs after the original method returns.
 fun makeHost() = globalThis.eval("""({
   tag: "original",
   log: "",
@@ -24,7 +23,6 @@ fun makeHost() = globalThis.eval("""({
       const tag = this.tag
       return y => tag + ":" + y
     }
-    f.call = null
     return f
   },
   swap() {
@@ -61,8 +59,9 @@ fun structuralCall(obj: {run: Int -> Str -> Str, swap: () -> Int, later: () -> S
 structuralCall(makeHost())
 //│ = "original:gsrl"
 
+// A declared value can be an accessor, which runs before the arguments.
 declare class DeclaredHost with
-  fun run(x: Int)(y: Str): Str
+  val run: (Int -> Str -> Str)
   fun swap(): Int
   fun later(): Str
 
@@ -70,6 +69,63 @@ declare class DeclaredHost with
 fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
 declaredCall(makeHost())
 //│ = "original:gsrl"
+
+// A declaration with a parameter list states that the member is a method. Reading a method runs no code
+// and the arguments do not replace it, so the call selects the method where it applies it.
+// Each parameter list is applied before the arguments of the next one are evaluated.
+declare class MethodHost with
+  fun run(x: Int)(y: Str): Str
+  fun swap(): Int
+  fun later(): Str
+
+:sir
+:expect "srl"
+fun methodCall(obj: MethodHost) = obj.run(obj.swap())(obj.later())
+methodCall(globalThis.eval("""({
+  log: "",
+  run(x) { this.log += "r"; return y => y },
+  swap() { this.log += "s"; return 0 },
+  later() { this.log += "l"; return this.log }
+})"""))
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let tmp;
+//│ define methodCall⁰ as fun methodCall¹(obj) {
+//│   let tmp1, callPrefix, tmp2, callResult;
+//│   set tmp1 = obj.swap⁰();
+//│   set callPrefix = obj.run⁰(tmp1);
+//│   set tmp2 = obj.later⁰();
+//│   set callResult = callPrefix(tmp2);
+//│   return (callResult as!! Str⁰)
+//│ };
+//│ set tmp = globalThis⁰.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
+//│ return methodCall¹((tmp as! MethodHost⁰))
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = "srl"
+
+// A declared method whose key is a symbol also stays on its call.
+open annotations.{ fresh, jsSymbol }
+module HostKeys with
+  @fresh val read: Any = Symbol("read")
+declare class KeyedHost with
+  @jsSymbol(HostKeys.read) fun read(x: Int): Int
+  fun prepare(): Int
+
+:sir
+:expect 42
+fun keyedCall(host: KeyedHost) = host.read(host.prepare())
+keyedCall(globalThis.eval("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})")(HostKeys.read))
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let callPrefix, tmp;
+//│ define keyedCall⁰ as fun keyedCall¹(host) {
+//│   let tmp1;
+//│   set tmp1 = host.prepare⁰();
+//│   return host.[HostKeys⁰.read⁰](tmp1)
+//│ };
+//│ set callPrefix = globalThis⁰.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
+//│ set tmp = callPrefix(HostKeys⁰.read⁰);
+//│ return keyedCall¹((tmp as! KeyedHost⁰))
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 42
 
 // An immutable comparison can precede the method lookup.
 :sir
@@ -84,16 +140,17 @@ compare({run: x => x}, 7, 7)
 //│   return obj.run﹖(tmp1)
 //│ };
 //│ @private
-//│ define run1 as fun run⁰(x) {
+//│ define run1 as fun run¹(x) {
 //│   return x
 //│ };
-//│ set run = run⁰;
+//│ set run = run¹;
 //│ set tmp = { "run": run };
 //│ return compare¹(tmp, 7, 7)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = true
 
-// A runtime intrinsic names a function of the runtime module, which the call selects where it applies it.
+// A runtime intrinsic selects its implementation in the runtime module by symbol. That selection is stable,
+// so the call keeps it.
 :sir
 :expect 2
 fun maskBits(a: () -> Int, b: () -> Int) = js.bitand(a(), b())
@@ -104,7 +161,7 @@ maskBits(() => 6, () => 3)
 //│   let tmp, tmp1;
 //│   set tmp = a();
 //│   set tmp1 = b();
-//│   return runtime⁰.bitand﹖(tmp, tmp1)
+//│   return runtime⁰.bitand⁰(tmp, tmp1)
 //│ };
 //│ define lambda as fun lambda⁰() {
 //│   return 6
@@ -134,6 +191,60 @@ fun coerceAfterLookup(host: dyn) = host.run(host + 1)
 coerceAfterLookup(globalThis.eval("({n: 0, get run() { this.n = 41; return x => x }, valueOf() { return this.n }})"))
 //│ = 42
 
+// Arithmetic on numbers, strings and Booleans runs no code and reads no state, so it can precede the lookup.
+:sir
+:expect [5, "a!", true]
+fun typedArithmetic(host: dyn, a: Int, b: Num, s: Str) = [host.run(a + b * 2), host.run(s + "!"), host.run(a < b)]
+typedArithmetic({run: x => x}, 1, 2, "a")
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let run, tmp, run1;
+//│ define typedArithmetic⁰ as fun typedArithmetic¹(host, a, b, s) {
+//│   let tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
+//│   set tmp1 = *⁰(b, 2);
+//│   set tmp2 = +⁰(a, tmp1);
+//│   set tmp3 = host.run﹖(tmp2);
+//│   set tmp4 = +⁰(s, "!");
+//│   set tmp5 = host.run﹖(tmp4);
+//│   set tmp6 = <⁰(a, b);
+//│   set tmp7 = host.run﹖(tmp6);
+//│   return [tmp3, tmp5, tmp7]
+//│ };
+//│ @private
+//│ define run1 as fun run²(x) {
+//│   return x
+//│ };
+//│ set run = run²;
+//│ set tmp = { "run": run };
+//│ return typedArithmetic¹(tmp, 1, 2, "a")
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = [5, "a!", true]
+
+// Reading a record field runs no code, so the call can read its function after the fields its arguments read.
+:sir
+:expect 6
+fun fieldArguments(r: {run: Int -> Int, n: Int, mut m: Int}) = r.run(r.n + r.m)
+fieldArguments({run: x => x * 2, n: 1, mut m: 2})
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let run, n, m, tmp, run1;
+//│ define fieldArguments⁰ as fun fieldArguments¹(r) {
+//│   let tmp1, tmp2, tmp3;
+//│   set tmp1 = r.n⁰;
+//│   set tmp2 = r.m⁰;
+//│   set tmp3 = +⁰(tmp1, tmp2);
+//│   return r.run³(tmp3)
+//│ };
+//│ @private
+//│ define run1 as fun run⁴(x) {
+//│   return *⁰(x, 2)
+//│ };
+//│ set run = run⁴;
+//│ set n = 1;
+//│ set m = 2;
+//│ set tmp = mut { "run": run, "n": n, "m": m };
+//│ return fieldArguments¹(tmp)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 6
+
 // Replacing a function in an MLscript record follows the same evaluation order.
 :expect "old"
 fun replaceRecordCallee() =
@@ -145,8 +256,8 @@ fun replaceRecordCallee() =
 replaceRecordCallee()
 //│ = "old"
 
-// A declared host method is itself an object. It can be the receiver of a second call even when
-// evaluating the arguments replaces the first property.
+// A declared host method is itself an object, which can be the receiver of a second call. A saved call
+// evaluates its receiver once: the function that `call` is read from is the one that it is applied to.
 :expect "old"
 declare class MutableMethods with
   fun method(x): Str

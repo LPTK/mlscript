@@ -39,8 +39,10 @@ A stable path yields the same value wherever the code that follows evaluates it 
 Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
 into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
 A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
-lookup, lowering saves the receiver and method before evaluating the arguments, then calls Reflect.apply.
+lookup, lowering saves the method before evaluating the arguments, then applies it to its receiver
+with JavaScript's `call` (see `Lowering.lowerReceiverCall`).
 A direct member call can follow local closure definitions and referentially transparent argument setup.
+A member that a declaration gives a parameter list is a method: its selection is stable and stays on its call.
 A pass that moves argument evaluation across a member lookup must preserve their order when observable.
 A record field written with an identifier, as in `x: e`, declares a variable of the record's block,
 which the record reads once the block has run
@@ -1209,14 +1211,22 @@ sealed abstract class Result extends Located:
     * without effects or failure. Such a computation can move across a call to arbitrary user code.
     * Property access can run a getter or throw, and allocations can produce distinguishable identities.
     */
-  def isReferentiallyTransparent: Bool = this match
+  def isReferentiallyTransparent(using Ctx, State): Bool = this match
     case v @ (_: Value.SimpleRef | _: Value.Lit | _: Value.This) => v.isStable
     case Cast(value, _, false) => value.isReferentiallyTransparent
-    case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) => op.nme match
-      // These operators inspect their operands without invoking host coercions such as valueOf.
-      case "===" | "!==" | "!" | "typeof" | "&&" | "||" | "," =>
-        args.forall(a => a.spread.isEmpty && a.value.isReferentiallyTransparent)
-      case _ => false
+    case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) =>
+      def operands(accepts: Path => Bool): Bool =
+        args.forall(a => a.spread.isEmpty && a.value.isReferentiallyTransparent && accepts(a.value))
+      // JavaScript computes these operators on numbers, strings and Booleans without running code or failing.
+      // An object operand runs its conversion methods (`valueOf`, `toString`). BigInt operands can throw:
+      // when dividing by zero, and when mixed with numbers.
+      def primitive(operand: Path): Bool =
+        ErasedType.primitiveClassOf(operand).exists(_ isnt BuiltinOperatorResults.PrimitiveClass.BigInt)
+      op.nme match
+        // These operators inspect their operands without converting them.
+        case "===" | "!==" | "!" | "typeof" | "&&" | "||" | "," => operands(_ => true)
+        case "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "~" => operands(primitive)
+        case _ => false
     case _ => false
 
   // TODO rm Lam from values and thus the need for this method

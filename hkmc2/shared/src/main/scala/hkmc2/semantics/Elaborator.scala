@@ -631,6 +631,12 @@ object Elaborator:
       tuple: ModuleOrObjectSymbol,
       str: ModuleOrObjectSymbol,
       unreachable: TermSymbol,
+      bitand: TermSymbol,
+      bitnot: TermSymbol,
+      bitor: TermSymbol,
+      shl: TermSymbol,
+      tryCatch: TermSymbol,
+      raisePrintStackEffect: TermSymbol,
       assertFail: TermSymbol,
       checkVariadicArgs: TermSymbol,
       continue: ModuleOrObjectSymbol,
@@ -684,6 +690,12 @@ object Elaborator:
         tuple = tuple,
         str = str,
         unreachable = term("unreachable"),
+        bitand = term("bitand"),
+        bitnot = term("bitnot"),
+        bitor = term("bitor"),
+        shl = term("shl"),
+        tryCatch = term("try_catch"),
+        raisePrintStackEffect = term("raisePrintStackEffect"),
         assertFail = term("assertFail"),
         checkVariadicArgs = term("checkVariadicArgs"),
         continue = modOrObj("Continue"),
@@ -762,9 +774,11 @@ object Elaborator:
     def compilationUnitConfig: Opt[Config] =
       _compilationUnit.map(_.config)
     val globalThisSymbol = TopLevelSymbol("globalThis")
-    // Function-to-class conversion uses this identity to recognize generated method invocations.
-    // A source call to Reflect.apply always requests JavaScript's native calling convention.
-    lazy val reflectApplySymbol = TermSymbol(syntax.Fun, N, Ident("apply"), erasure = N)
+    /** Names JavaScript's `Function.prototype.call` in the calls that lowering generates to apply a saved
+      * method to its receiver: `method.call(receiver, ...args)`. Function-to-class conversion recognizes
+      * these calls by this symbol. A source selection of `call` does not carry it.
+      */
+    lazy val receiverCallSymbol = TermSymbol(syntax.Fun, N, Ident("call"), erasure = N)
     private var cachedRuntimeSymbols: Opt[RuntimeSymbols] = N
     def initRuntimeSymbolsFromBlock(blk: Term.Blk): Unit =
       cachedRuntimeSymbols = S(RuntimeSymbols.fromBlock(blk))
@@ -804,6 +818,12 @@ object Elaborator:
       val id = new Ident("ret")
       BlockMemberSymbol(id.name, Nil, true)
     def unreachableSymbol: TermSymbol = runtimeSymbols.unreachable
+    def bitandSymbol: TermSymbol = runtimeSymbols.bitand
+    def bitnotSymbol: TermSymbol = runtimeSymbols.bitnot
+    def bitorSymbol: TermSymbol = runtimeSymbols.bitor
+    def shlSymbol: TermSymbol = runtimeSymbols.shl
+    def tryCatchSymbol: TermSymbol = runtimeSymbols.tryCatch
+    def raisePrintStackEffectSymbol: TermSymbol = runtimeSymbols.raisePrintStackEffect
     def assertFailSymbol: TermSymbol = runtimeSymbols.assertFail
     def checkVariadicArgsSymbol: TermSymbol = runtimeSymbols.checkVariadicArgs
     def continueSymbol: ModuleOrObjectSymbol = runtimeSymbols.continue

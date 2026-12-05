@@ -28,13 +28,15 @@ class FirstClassFunctionTransformer
   private def isNativeMethod(path: Path): Opt[Bool] =
     path.targetSymbol.collect { case s: TermSymbol => s.k is syntax.Fun }
 
-  /** Matches the compiler's invocation of a saved host method and exposes its original operands. */
+  /** Matches a call that lowering generated to apply a saved host method to its receiver, of the form
+    * `method.call(receiver, ...args)`, and yields the method, the receiver, and the arguments.
+    */
   private object GeneratedApply:
-    def unapply(call: Call): Opt[(Path, Path, Path)] =
-      if !call.fun.targetSymbol.contains(State.reflectApplySymbol) then N
-      else call.argss match
-        case (Arg(N, method) :: Arg(N, receiver) :: Arg(N, args) :: Nil) :: Nil => S((method, receiver, args))
-        case _ => lastWords("Expected a method, receiver, and argument array in generated Reflect.apply")
+    def unapply(call: Call): Opt[(Path, Path, Ls[Arg])] = call.fun match
+      case sel: Select if sel.symbol.contains(State.receiverCallSymbol) => call.argss match
+        case (Arg(N, receiver) :: args) :: Nil => S((sel.qual, receiver, args))
+        case _ => lastWords("Expected a receiver and one argument list in a generated method call")
+      case _ => N
 
   /** Find a structural method declaration among the possible sources of a selection.
     * A class method and a record field containing a function both implement it. Those implementations
@@ -190,7 +192,7 @@ class FirstClassFunctionTransformer
     case _ => super.applyBlock(block)
 
   override def applyResult(r: Result)(k: Result => Block): Block = r match
-    case c @ GeneratedApply(fun, receiver, packed) =>
+    case c @ GeneratedApply(fun, receiver, args) =>
       val method = fun match
         case Value.SimpleRef(sym: TempSymbol) => capturedCallees.get(sym).flatten
         case path => S(path)
@@ -199,15 +201,16 @@ class FirstClassFunctionTransformer
       val native = if receiver.isUndefined then S(true) else method.flatMap(isNativeMethod)
       native match
       case S(true) =>
-        applyArgs(c.argss.head): args =>
-          k(if args is c.argss.head then c else Call(c.fun, args ne_:: Nil)(c.metadata, c.toLoc))
+        // The native function keeps JavaScript's `call`, which takes the receiver first.
+        applyArgs(c.argss.head): operands =>
+          k(if operands is c.argss.head then c else Call(c.fun, operands ne_:: Nil)(c.metadata, c.toLoc))
       case S(false) =>
-        // The field holds the converted function object. Its implementation receives that
-        // object as `this`, independently of the record that supplied the field.
+        // The field holds the converted function object. Its `call` method takes the arguments alone:
+        // its implementation receives that object as `this`, independently of the record that
+        // supplied the field.
         applyPath(fun): obj =>
-          applyPath(packed): args =>
-            val spread = Arg(S(syntax.SpreadKind.Eager), args)
-            k(Call(obj.selSN("call"), (spread :: Nil) ne_:: Nil)(c.metadata, c.toLoc))
+          applyArgs(args): operands =>
+            k(Call(obj.selSN("call"), operands ne_:: Nil)(c.metadata, c.toLoc))
       case _ =>
         raise(ErrorReport(msg"Function-to-class conversion cannot determine the calling convention of this selected function."
           -> method.fold(c.toLoc)(_.toLoc) :: Nil, source = Diagnostic.Source.Compilation))

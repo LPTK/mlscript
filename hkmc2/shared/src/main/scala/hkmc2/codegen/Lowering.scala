@@ -163,7 +163,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     val blt = ctx.builtins
     Set(blt.source.bms, blt.js.bms, blt.wasm.bms, blt.debug.bms, blt.annotations.bms)
   private enum SpecialBuiltin:
-    case RuntimeIntrinsic(runtimeName: Str)
+    /** A function of the `js` module that the runtime module implements. `member` yields the symbol of the
+      * implementation, which exists once the runtime module is elaborated.
+      */
+    case RuntimeIntrinsic(member: () => TermSymbol)
     // * The path denoting the intrinsic is not carried here: it is rebuilt from the symbol's own owner chain at the
     // * use site, so a copy of it would only be a second thing to keep right.
     case WasmIntrinsic
@@ -172,11 +175,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   private lazy val specialBuiltinSymbols: Map[BlockMemberSymbol, SpecialBuiltin] =
     val blt = ctx.builtins
     Map(
-      blt.js.bitand -> SpecialBuiltin.RuntimeIntrinsic("bitand"),
-      blt.js.bitnot -> SpecialBuiltin.RuntimeIntrinsic("bitnot"),
-      blt.js.bitor -> SpecialBuiltin.RuntimeIntrinsic("bitor"),
-      blt.js.shl -> SpecialBuiltin.RuntimeIntrinsic("shl"),
-      blt.js.try_catch -> SpecialBuiltin.RuntimeIntrinsic("try_catch"),
+      blt.js.bitand -> SpecialBuiltin.RuntimeIntrinsic(() => State.bitandSymbol),
+      blt.js.bitnot -> SpecialBuiltin.RuntimeIntrinsic(() => State.bitnotSymbol),
+      blt.js.bitor -> SpecialBuiltin.RuntimeIntrinsic(() => State.bitorSymbol),
+      blt.js.shl -> SpecialBuiltin.RuntimeIntrinsic(() => State.shlSymbol),
+      blt.js.try_catch -> SpecialBuiltin.RuntimeIntrinsic(() => State.tryCatchSymbol),
       blt.debug.printStack -> SpecialBuiltin.DebugPrintStack,
       blt.scope.locally -> SpecialBuiltin.ScopeLocally,
       blt.wasm.plus_impl -> SpecialBuiltin.WasmIntrinsic,
@@ -645,8 +648,17 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case _ => zipArgs(Nil, args, Nil, fs.mayRaiseEffects)
     case _ => zipArgs(Nil, args, Nil, true)
   
-  /** Applies a selected foreign method with its receiver. A host call can run code as soon as its first
-    * argument list is applied, including when its declaration gives the returned function more lists.
+  /** Lowers a call of `selection`, a member of `receiver` that host code can supply (see [[foreignReceiver]]),
+    * so that the member is read before the arguments are evaluated and the function it holds receives
+    * `receiver` as `this`.
+    *
+    * The call keeps the selection, as in `receiver.m(args)`, when reading the member after the statements
+    * that prepare the arguments yields the same function and no observable difference. Otherwise the member
+    * is saved first and applied with JavaScript's `call`:
+    * `method = receiver.m; <arguments>; method.call(receiver, args)`.
+    *
+    * Each argument list is applied as its own call: a host function can run code as soon as its first
+    * list is applied, including when its declaration gives the returned function more lists.
     */
   private def lowerReceiverCall(selection: Path, receiver: Path, args: NELs[Term], annotations: Ls[Annot], loc: Opt[Loc])
       (k: Result => Block)(using LoweringCtx): Block =
@@ -663,11 +675,17 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       def finish(call: Result): Block =
         def continue(value: Result): Block = rest match
           case Nil => k(value)
-          case next :: tail => stablePath(value): prefix =>
-            // Each declared list after the first applies a native function returned by the preceding call.
-            // Function-to-class conversion must keep that native convention for these detached calls.
-            val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
-            lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
+          case next :: tail =>
+            def applyNext(prefix: Path): Block =
+              // Each declared list after the first applies a native function returned by the preceding call.
+              // Function-to-class conversion must keep that native convention for these detached calls.
+              val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
+              lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
+            value match
+              case prefix: Path => stablePath(prefix)(applyNext)
+              case call =>
+                val prefix = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callPrefix")
+                Assign(prefix, call, applyNext(prefix.asSimpleRef))
         resultType match
           case S(known) if fun isnt selection =>
             // The saved function has lost its signature, but its declaration gives the result type.
@@ -678,13 +696,9 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
           case _ => continue(call)
       receiver match
         case N => finish(Call(fun, as ne_:: Nil)(meta, loc))
-        case S(obj) =>
-          // Argument lowering checked the source parameter types. This private JS array carries
-          // those values to Reflect.apply, including the elements of spread arguments.
-          val packed = Tuple(mut = true, as)(loc)
-          val argv = loweringCtx.registerTempSymbol(N, erasedType = packed.erasedType, "args")
-          val apply = State.globalThisSymbol.asThis.selSN("Reflect").sel(State.reflectApplySymbol)
-          Assign(argv, packed, finish(Call(apply, (fun.asArg :: obj.asArg :: argv.asSimpleRef.asArg :: Nil) ne_:: Nil)(meta, loc)))
+        // The saved function lost its receiver with its selection. JavaScript's `call` supplies one
+        // without packing the arguments, whose spreads it accepts like any other call.
+        case S(obj) => finish(Call(fun.sel(State.receiverCallSymbol), (obj.asArg :: as) ne_:: Nil)(meta, loc))
     def applyFirst(fun: Path, obj: Opt[Path], as: Ls[Arg]): Block =
       applyList(fun, obj, as, params, args.tail)
     def capture(use: (Path, Opt[Path]) => Block): Block =
@@ -709,10 +723,17 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case Tup(fields) => fields
       case spread => Spd(SpreadKind.Eager, spread, droppable = false) :: Nil
     prepareCallTuple(first, fields, expected(params, first)): (before, as) =>
-      // A direct call reads the method after any preceding argument statements. Local closure
-      // definitions and computations independent of the getter can safely precede that read.
-      if onlyPreparesOperands(before)(_.isReferentiallyTransparent) then
-        Begin(before, applyFirst(selection, N, as))
+      // A call that keeps the selection reads the member after the statements of `before`.
+      val canPrecedeRead: Result => Bool =
+        // Reading a member that is no accessor runs no code, so it commutes with computations that only read.
+        if selection.isPure then _.isPure
+        // An accessor can run any code. Only results that no code can observe or change can precede it.
+        else _.isReferentiallyTransparent
+      // A declaration with a parameter list states that the member is a method: reading it runs no code,
+      // and the arguments do not replace it. The operands of `selection` are stable (see [[calleeTerm]]),
+      // so the selection of such a member yields the same function after the statements of `before`.
+      val direct = member.exists(erasure.isStableMember) || onlyPreparesOperands(before)(canPrecedeRead)
+      if direct then Begin(before, applyFirst(selection, N, as))
       else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
 
   def lowerRemainingCalls(base: Path, args: Term, remainingArgss: Ls[Term], annotations: Ls[Annot], loc: Opt[Loc])
@@ -1447,8 +1468,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
         sym.asBlkMember match
         case S(ms) =>
           specialBuiltinSymbols.get(ms) match
-          case S(SpecialBuiltin.RuntimeIntrinsic(runtimeName)) =>
-            return conclude(State.runtimeSymbol.asSimpleRef.selN(Tree.Ident(runtimeName)))
+          case S(SpecialBuiltin.RuntimeIntrinsic(member)) =>
+            // The selection carries the symbol of the runtime module's member, so the call follows the rules
+            // for calling that definition. A selection without a symbol could name an accessor.
+            return conclude(State.runtimeSymbol.asSimpleRef.sel(member()))
           case S(SpecialBuiltin.WasmIntrinsic) =>
             def wasmIntrinsicSubterm(owner: Opt[InnerSymbol]): Path = owner match
               case S(mod: ModuleOrObjectSymbol) =>
@@ -1468,7 +1491,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
                   msg"Debugging functions are not enabled" ->
                     t.toLoc :: Nil,
                   source = Diagnostic.Source.Compilation)
-            return conclude(State.runtimeSymbol.asSimpleRef.selSN("raisePrintStackEffect").withLocOf(baseF))
+            return conclude(State.runtimeSymbol.asSimpleRef.sel(State.raisePrintStackEffectSymbol).withLocOf(baseF))
           case S(SpecialBuiltin.ScopeLocally) => return
             // scope.locally only applies to the innermost call; extra args are applied on top
             if allArgs.length > 1 then
@@ -2089,19 +2112,15 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case sel: (Select | SuperSelect | DynSelect) => k(sel)
       case r => stablePath(r)(k)
   
-  /** Whether a call keeps the selection `callee` and reads it where it applies it. Intrinsic selections name
-    * instructions with no corresponding property to read at run time. A selection from the runtime module
-    * names one of its functions (see `SpecialBuiltin.RuntimeIntrinsic`), which no program replaces, so
-    * evaluating the arguments first yields the same function.
-    */
+  /** Intrinsic selections name instructions with no corresponding property to read at run time. */
   private def isIntrinsicCallee(callee: Path): Bool = callee match
     case Select(Value.This(_: TopLevelSymbol), ctx.builtins.BuiltInOpIdent(_)) => true
-    case Select(Value.SimpleRef(sym), _) if sym is State.runtimeSymbol => true
     case sel: Select => sel.symbol.flatMap(_.asBlkMember).flatMap(specialBuiltinSymbols.get).contains(SpecialBuiltin.WasmIntrinsic)
     case _ => false
 
-  /** The receiver for a method whose property can be replaced or supplied by a host accessor. A
-    * structural member can be implemented by a native method, including when its type is read-only.
+  /** The receiver of a call whose callee is a member that host code can supply: an unresolved member,
+    * a record field, or a member of a `declare`d definition. A function read from such a member can be a
+    * native method, including when the member is a field of a record type, so its call passes the receiver.
     * Wasm class dispatch uses statically declared method slots.
     */
   private def foreignReceiver(callee: Path): Opt[Path] =

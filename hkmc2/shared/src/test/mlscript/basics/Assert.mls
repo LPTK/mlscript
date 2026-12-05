@@ -18,12 +18,15 @@ assert true
 //│     return runtime⁰.assertFail⁰("Assert.mls", "11")
 //│ end
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ if (true === true) { return runtime.Unit } return runtime.assertFail("Assert.mls", "11");
+//│ if (true === true) {
+//│   return runtime.Unit
+//│ }
+//│ throw runtime.safeCall(globalThis.Error("Assertion failed (Assert.mls:11)"));
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :re
 assert false
-//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:26)
+//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:29)
 
 assert xs is Array
 
@@ -33,9 +36,12 @@ assert xs is Array
 :fixme
 assert(true); 123
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ if (123 === true) { return runtime.Unit } return runtime.assertFail("Assert.mls", "35");
+//│ if (123 === true) {
+//│   return runtime.Unit
+//│ }
+//│ throw runtime.safeCall(globalThis.Error("Assertion failed (Assert.mls:38)"));
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
-//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:35)
+//│ ═══[RUNTIME ERROR] Error: Assertion failed (Assert.mls:38)
 
 // * FIXME: the `else` is parsed as part of the `assert`!
 :sjs

@@ -190,8 +190,6 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
         case _: SuperSelect =>
           raise(ErrorReport(msg"Super selection is not supported in staged modules." -> p.toLoc :: Nil))
           End()
-        case Value.This(sym) if sym is State.globalThisSymbol =>
-          blockCtor("GlobalThis", Nil, "global")(k)
         case _: Value.This =>
           raise(ErrorReport(msg"Value.This not supported in staged module." -> p.toLoc :: Nil))
           End()
@@ -207,9 +205,10 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
     case p: Path => transformPath(p)(k)
     case cast: CastResult => transformCast(cast)(k)
     case Tuple(mut, elems) =>
+      assert(!mut, "mutable tuple not supported")
       transformArgs(elems): xs =>
         tuple(xs.map(_._1)): codes =>
-          blockCtor(if mut then "MutTuple" else "Tuple", Ls(codes), "tup")(k)
+          blockCtor("Tuple", Ls(codes), "tup")(k)
     case Instantiate(mut, cls, argss) =>
       assert(!mut, "mutable instantiation not supported")
       argss match

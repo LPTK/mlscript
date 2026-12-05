@@ -174,6 +174,22 @@ object ErasedType:
     */
   def Function(rsc: Opt[Bool]): ErasedValueType = ErasedType.ValueLike(rsc, ctx.builtins.Function)
 
+  /** The builtin primitive class that contains every value of `operand`'s representation, or `N` when the
+    * representation is unknown or admits other values. `Int` takes precedence over its superclass `Num`.
+    */
+  def primitiveClassOf(operand: Path)(using Ctx, State): Opt[semantics.BuiltinOperatorResults.PrimitiveClass] =
+    import semantics.BuiltinOperatorResults.PrimitiveClass
+    val builtins = ctx.builtins
+    val actual = operand.erasedType_!.canonicalize
+    def within(cls: ClassSymbol) =
+      needsCast(actual, ErasedType.ValueLike(rsc = S(false), cls).canonicalize).contains(false)
+    if within(builtins.Int) then S(PrimitiveClass.Int)
+    else if within(builtins.Num) then S(PrimitiveClass.Num)
+    else if within(builtins.Str) then S(PrimitiveClass.Str)
+    else if within(builtins.Bool) then S(PrimitiveClass.Bool)
+    else if within(builtins.BigInt) then S(PrimitiveClass.BigInt)
+    else N
+
   /** WORKAROUND (see [[semantics.BuiltinOperatorResults]]): the representation of an application of the builtin
     * operator named `op`, approximated from the representations of its operands with the same rules as resolution.
     * Comparing representations requires a context, so the choice is deferred until the type is canonicalized.
@@ -184,17 +200,7 @@ object ErasedType:
     if !BuiltinOperatorResults.approximates(op, operands.length) then N
     else S(ErasedType.ValueLike(rsc = S(false), {
       val builtins = ctx.builtins
-      def primitiveOf(operand: Path): Opt[PrimitiveClass] =
-        val actual = operand.erasedType_!.canonicalize
-        def within(cls: ClassSymbol) =
-          needsCast(actual, ErasedType.ValueLike(rsc = S(false), cls).canonicalize).contains(false)
-        if within(builtins.Int) then S(PrimitiveClass.Int)
-        else if within(builtins.Num) then S(PrimitiveClass.Num)
-        else if within(builtins.Str) then S(PrimitiveClass.Str)
-        else if within(builtins.Bool) then S(PrimitiveClass.Bool)
-        else if within(builtins.BigInt) then S(PrimitiveClass.BigInt)
-        else N
-      BuiltinOperatorResults(op, operands.map(primitiveOf)) match
+      BuiltinOperatorResults(op, operands.map(primitiveClassOf)) match
         case S(Alternative.Of(primitive) :: Nil) => primitive match
           case PrimitiveClass.Int => builtins.Int
           case PrimitiveClass.Num => builtins.Num

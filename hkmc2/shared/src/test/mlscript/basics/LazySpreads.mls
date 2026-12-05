@@ -56,11 +56,11 @@ fun sum2 = case
 //│     if (runtime.Tuple.isArrayLike(caseScrut) && caseScrut.length === 0) {
 //│       return 0
 //│     } else if (runtime.Tuple.isArrayLike(caseScrut) && caseScrut.length >= 2) {
-//│       let inlinedVal, stop, tmp8;
+//│       let inlinedVal, tmp8, tmp9;
 //│       element0$ = runtime.Tuple.get(caseScrut, 0);
 //│       tmp8 = caseScrut.length;
-//│       stop = tmp8 - 1;
-//│       inlinedVal = runtime.safeCall(caseScrut.slice(1, stop));
+//│       tmp9 = tmp8 - 1;
+//│       inlinedVal = runtime.safeCall(caseScrut.slice(1, tmp9));
 //│       lastElement1$3 = runtime.Tuple.get(caseScrut, -1);
 //│       tmp5 = element0$ + lastElement1$3;
 //│       tmp6 = sum2();
@@ -136,7 +136,7 @@ map2(x => x * 2)(arr)
 private fun rest(xs) = if xs is [_, ..ys] then ys
 [Array.isArray(rest([0, ..[1, 2]])), Array.isArray(rest([0, ...[1, 2]]))]
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let tmp: Array⁰, tmp1: Unknown, tmp2: Unknown, receiver: module Array¹, method: Function⁰, args: Array⁰, tmp3: ?, tmp4: Array⁰, tmp5: Array⁰, tmp6: Unknown, receiver1: module Array¹, method1: Function⁰, args1: Array⁰, tmp7: ?;
+//│ let tmp: Array⁰, tmp1: Unknown, tmp2: Unknown, tmp3: ?, tmp4: Array⁰, tmp5: Array⁰, tmp6: Unknown, tmp7: ?;
 //│ @private
 //│ define rest⁰ as fun rest¹(xs: Unknown): Unknown {
 //│   let ys: Unknown, middleElements: ?, element0$: ?;
@@ -150,20 +150,14 @@ private fun rest(xs) = if xs is [_, ..ys] then ys
 //│       throw new globalThis⁰.Error⁰("match error")
 //│   end
 //│ };
-//│ set receiver = globalThis⁰.Array¹;
-//│ set method = receiver.isArray⁰;
 //│ set tmp = [1, 2];
 //│ set tmp1 = [0, ...tmp];
 //│ set tmp2 = rest¹(tmp1);
-//│ set args = mut [tmp2];
-//│ set tmp3 = globalThis⁰.Reflect﹖.apply⁰(method, receiver, args);
-//│ set receiver1 = globalThis⁰.Array¹;
-//│ set method1 = receiver1.isArray⁰;
+//│ set tmp3 = globalThis⁰.Array¹.isArray⁰(tmp2);
 //│ set tmp4 = [1, 2];
 //│ set tmp5 = [0, ...tmp4];
 //│ set tmp6 = rest¹(tmp5);
-//│ set args1 = mut [tmp6];
-//│ set tmp7 = globalThis⁰.Reflect﹖.apply⁰(method1, receiver1, args1);
+//│ set tmp7 = globalThis⁰.Array¹.isArray⁰(tmp6);
 //│ return [tmp3, tmp7]
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [false, true]
