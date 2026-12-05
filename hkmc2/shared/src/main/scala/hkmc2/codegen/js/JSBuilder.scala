@@ -606,10 +606,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
               scope.reverseLookup(sym.nme) match
               // * Maybe the function's internal name was already bound in scope;
               // * in that case, we can't really use it as an inner name, as this would result in unintended capture.
-              // The emitter can also reference a temporary implicitly, for example a captured receiver.
-              // Such bindings do not appear among the body's free variables.
-              case S(otherSym: FreeSymbol) if (otherSym isnt sym) &&
-                  (otherSym.isInstanceOf[TempSymbol] || bod.freeVars.contains(otherSym)) =>
+              case S(otherSym: FreeSymbol) if (otherSym isnt sym) && bod.freeVars.contains(otherSym) =>
                 doc"${varName} = $functionKeyword ($params) ${ braced(bodyDoc) };"
               case _ =>
                 doc"${varName} = $functionKeyword ${sym.nme}($params) ${ braced(bodyDoc) };"
