@@ -2089,9 +2089,14 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case sel: (Select | SuperSelect | DynSelect) => k(sel)
       case r => stablePath(r)(k)
   
-  /** Intrinsic selections name instructions with no corresponding property to read at run time. */
+  /** Whether a call keeps the selection `callee` and reads it where it applies it. Intrinsic selections name
+    * instructions with no corresponding property to read at run time. A selection from the runtime module
+    * names one of its functions (see `SpecialBuiltin.RuntimeIntrinsic`), which no program replaces, so
+    * evaluating the arguments first yields the same function.
+    */
   private def isIntrinsicCallee(callee: Path): Bool = callee match
     case Select(Value.This(_: TopLevelSymbol), ctx.builtins.BuiltInOpIdent(_)) => true
+    case Select(Value.SimpleRef(sym), _) if sym is State.runtimeSymbol => true
     case sel: Select => sel.symbol.flatMap(_.asBlkMember).flatMap(specialBuiltinSymbols.get).contains(SpecialBuiltin.WasmIntrinsic)
     case _ => false
 

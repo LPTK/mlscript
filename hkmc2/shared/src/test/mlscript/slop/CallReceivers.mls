@@ -93,6 +93,27 @@ compare({run: x => x}, 7, 7)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = true
 
+// A runtime intrinsic names a function of the runtime module, which the call selects where it applies it.
+:sir
+:expect 2
+fun maskBits(a: () -> Int, b: () -> Int) = js.bitand(a(), b())
+maskBits(() => 6, () => 3)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let lambda, lambda1;
+//│ define maskBits⁰ as fun maskBits¹(a, b) {
+//│   let tmp, tmp1;
+//│   set tmp = a();
+//│   set tmp1 = b();
+//│   return runtime⁰.bitand﹖(tmp, tmp1)
+//│ };
+//│ define lambda as fun lambda⁰() {
+//│   return 6
+//│ };
+//│ define lambda1 as fun lambda¹() { return 3 };
+//│ return maskBits¹(lambda⁰, lambda¹)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 2
+
 // Reading a mutable local is pure, but the method getter can change the value supplied as the argument.
 :expect 1
 fun readAfterGetter() =
