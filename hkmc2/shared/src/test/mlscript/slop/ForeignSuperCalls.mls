@@ -128,3 +128,49 @@ reparented.callback
 :expect []
 reparented.generator
 //│ = []
+
+set globalThis.VariadicSuperHost = globalThis.eval("""(class {
+  join(...parts) { return this.tag + parts.join("") }
+  curried(x) { const tag = this.tag; return y => tag + x + y }
+})""")
+
+// Field initializers, spread arguments, and later argument lists use the same receiver and parent,
+// in the class's own methods and in a local function that JavaScript gives another receiver.
+declare class VariadicSuperHost with
+  fun join(...parts: Str): Str
+  fun curried(x: Str)(y: Str): Str
+class VariadicSuperClient extends VariadicSuperHost with
+  val tag: Str = "T"
+  val initial = super.join("i")
+  fun spread(parts: Array[Str]) = super.join(...parts)
+  fun later(parts: Array[Str]) =
+    fun go() = super.join(...parts)
+    go
+  fun both(x: Str, y: Str) = super.curried(x)(y)
+  fun bothLater(x: Str, y: Str) =
+    fun go() = super.curried(x)(y)
+    go
+
+:expect ["Ti", "Tab", "Tab", "Tab", "Tab"]
+let variadic = new VariadicSuperClient
+let detach = globalThis.eval("f => f.call({tag: 'other'})")
+[variadic.initial, variadic.spread(["a", "b"]), detach(variadic.later(["a", "b"])),
+  variadic.both("a", "b"), detach(variadic.bothLater("a", "b"))]
+//│ = ["Ti", "Tab", "Tab", "Tab", "Tab"]
+//│ detach = fun
+//│ variadic = VariadicSuperClient { tag: "T", initial: "Ti" }
+
+class CurriedParent(val base: Int) with
+  open fun add(x: Int)(y: Int): Int = base + x + y
+
+// An MLscript method with several parameter lists receives them in one call.
+:expect [6, 6]
+class CurriedChild extends CurriedParent(1) with
+  fun direct(x: Int, y: Int) = super.add(x)(y)
+  fun later(x: Int, y: Int) =
+    fun go() = super.add(x)(y)
+    go
+let curried = new CurriedChild
+[curried.direct(2, 3), detach(curried.later(2, 3))]
+//│ = [6, 6]
+//│ curried = CurriedChild { base: 1 }
