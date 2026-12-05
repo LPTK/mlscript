@@ -38,10 +38,12 @@ the prefixes and keys of selections, the elements of tuples and records, and the
 A stable path yields the same value wherever the code that follows evaluates it (see `Lowering.isStable`).
 Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
 into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
-There are two exceptions. A selection `p.m` in callee position stays on the call when `m` can be a method of a
-foreign object, which needs its receiver: a member that resolution did not identify, or a record field. The
-call reads `m` when it applies it, and only `p` is stable. A record field written with an identifier, as in
-`x: e`, declares a variable of the record's block, which the record reads once the block has run
+A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
+lookup, lowering saves the receiver and method before evaluating the arguments, then calls Reflect.apply.
+A direct member call can follow local closure definitions and referentially transparent argument setup.
+A pass that moves argument evaluation across a member lookup must preserve their order when observable.
+A record field written with an identifier, as in `x: e`, declares a variable of the record's block,
+which the record reads once the block has run
 (see `RcdField`). A pass that moves or duplicates a nested path must preserve the value that it yields.
 Intrinsic selections name instructions and must stay on their calls so the backend can recognize them.
 
@@ -1203,6 +1205,20 @@ sealed abstract class Result extends Located:
     // case Instantiate(mut, cls, args) => // TODO?
     case _ => false
   
+  /** Whether evaluating this result anywhere within its initialized bindings yields the same value
+    * without effects or failure. Such a computation can move across a call to arbitrary user code.
+    * Property access can run a getter or throw, and allocations can produce distinguishable identities.
+    */
+  def isReferentiallyTransparent: Bool = this match
+    case v @ (_: Value.SimpleRef | _: Value.Lit | _: Value.This) => v.isStable
+    case Cast(value, _, false) => value.isReferentiallyTransparent
+    case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) => op.nme match
+      // These operators inspect their operands without invoking host coercions such as valueOf.
+      case "===" | "!==" | "!" | "typeof" | "&&" | "||" | "," =>
+        args.forall(a => a.spread.isEmpty && a.value.isReferentiallyTransparent)
+      case _ => false
+    case _ => false
+
   // TODO rm Lam from values and thus the need for this method
   def subBlocks: Ls[Block] = this match
     case Call(fun, argss) => fun.subBlocks ::: argss.flatten.flatMap(_.value.subBlocks)
@@ -1641,11 +1657,11 @@ case class Record(mut: Bool, elems: Ls[RcdArg])(val toLoc: Opt[Loc]) extends Res
 sealed abstract class Path extends TrivialResult:
   override def withLoc(loc: Opt[Loc]): Path
   override def withLocOf(source: Located): Path = withLoc(source.toLoc)
-  /** Whether repeated reads denote the same value, even across calls that mutate state.
-    * That is to say, whether the value is referentially transparent.
-    * This is a stronger property than "purity" as the absence of side effects:
-    * local variables may be reassigned, and pure getters may allocate fresh objects,
-    * with different identities.
+  /** Whether successful reads denote the same value, even across calls that mutate state.
+    * A stable selection can still fail on a null qualifier. [[Result.isReferentiallyTransparent]]
+    * also requires that moving the evaluation preserve which failures and effects are observed.
+    * Reading a local variable is pure even if it can be reassigned, and pure getters may allocate
+    * fresh objects with different identities.
     * Immutable members require a stable qualifier too.
     */
   lazy val isStable: Bool =

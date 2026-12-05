@@ -608,6 +608,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     * trying to group as many as possible into a single one
     * when they correspond to parameter lists of the same callee. */
   def lowerMultiCall(fr: Path, isMlsFun: Bool, annotations: Ls[Annot], args: Ls[Term], loc: Opt[Loc])(k: Result => Block)(using LoweringCtx): Block =
+    val receiver = foreignReceiver(fr)
+    receiver match
+      case S(obj) if config.target.isInstanceOf[CompilationTarget.JS] =>
+        return lowerReceiverCall(fr, obj, args.ne_!, annotations, loc)(k)
+      case _ => ()
     val isConstructor = fr.targetSymbol.exists:
       case _: ClassCtorSymbol => true
       case _ => false
@@ -624,7 +629,8 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
         case Nil =>
           // A mutable field or a getter can supply the function. Read it before evaluating the arguments.
           def applied(callee: Path): Block = lowerRemainingCalls(callee, args, remainingArgss, annotations, loc)(k)
-          if requiresDirectSelection(fr) then applied(fr) else stablePath(fr)(applied)
+          // Keep Wasm member lookups on the call for nominal dispatch and unsupported-member diagnostics.
+          if isIntrinsicCallee(fr) || receiver.isDefined then applied(fr) else stablePath(fr)(applied)
         case acc: NELs[Ls[Arg]] =>
           val call = Call(fr, acc)(CallMetadata(isMlsFun, mayRaiseEffects, Nil), loc)
           val tmp = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "baseCall")
@@ -639,6 +645,76 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case _ => zipArgs(Nil, args, Nil, fs.mayRaiseEffects)
     case _ => zipArgs(Nil, args, Nil, true)
   
+  /** Applies a selected foreign method with its receiver. A host call can run code as soon as its first
+    * argument list is applied, including when its declaration gives the returned function more lists.
+    */
+  private def lowerReceiverCall(selection: Path, receiver: Path, args: NELs[Term], annotations: Ls[Annot], loc: Opt[Loc])
+      (k: Result => Block)(using LoweringCtx): Block =
+    val member = selection.targetSymbol.flatMap(_.asTrm)
+    val params = member.flatMap(_.defn).toList.flatMap(_.publicParams)
+    val declaredResult = member.flatMap(_.erasedSignature).flatMap(_.ret)
+    def expected(ps: Ls[ParamList], arg: Term) = ps.headOption.fold(Ls.empty[Opt[ErasedValueType]])(expectedParamTypes(_, arg))
+    def applyList(fun: Path, receiver: Opt[Path], as: Ls[Arg], ps: Ls[ParamList], rest: Ls[Term]): Block =
+      val meta = CallMetadata(isMlsFun = false, mayRaiseEffects = ps.isEmpty || member.forall(_.mayRaiseEffects),
+        if rest.isEmpty then annotations else Nil)
+      val remaining = ps.drop(1)
+      val resultType = if remaining.nonEmpty then S(ErasedType.Function(rsc = S(false)))
+        else if ps.nonEmpty then declaredResult else N
+      def finish(call: Result): Block =
+        def continue(value: Result): Block = rest match
+          case Nil => k(value)
+          case next :: tail => stablePath(value): prefix =>
+            // Each declared list after the first applies a native function returned by the preceding call.
+            // Function-to-class conversion must keep that native convention for these detached calls.
+            val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
+            lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
+        resultType match
+          case S(known) if fun isnt selection =>
+            // The saved function has lost its signature, but its declaration gives the result type.
+            // JavaScript uses one value representation, so the ascription requires no conversion.
+            // Ascribe the saved value to keep the call visible to handler lowering.
+            val raw = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callResult")
+            Assign(raw, call, continue(Cast.path(raw.asSimpleRef, known, check = false)(loc)))
+          case _ => continue(call)
+      receiver match
+        case N => finish(Call(fun, as ne_:: Nil)(meta, loc))
+        case S(obj) =>
+          // Argument lowering checked the source parameter types. This private JS array carries
+          // those values to Reflect.apply, including the elements of spread arguments.
+          val packed = Tuple(mut = true, as)(loc)
+          val argv = loweringCtx.registerTempSymbol(N, erasedType = packed.erasedType, "args")
+          val apply = State.globalThisSymbol.asThis.selSN("Reflect").sel(State.reflectApplySymbol)
+          Assign(argv, packed, finish(Call(apply, (fun.asArg :: obj.asArg :: argv.asSimpleRef.asArg :: Nil) ne_:: Nil)(meta, loc)))
+    def applyFirst(fun: Path, obj: Opt[Path], as: Ls[Arg]): Block =
+      applyList(fun, obj, as, params, args.tail)
+    def capture(use: (Path, Opt[Path]) => Block): Block =
+      def read(obj: Path, property: Path): Block =
+        val method = loweringCtx.registerTempSymbol(N, erasedType = property.erasedType, "method")
+        Assign(method, property, use(method.asSimpleRef, S(obj)))
+      receiver match
+        case _: Value.SimpleRef | _: Value.This | _: Value.Lit => read(receiver, selection)
+        case _ =>
+          // Reading the property and supplying `this` must use one evaluation of the receiver.
+          // Its path can itself select a host object or produce a fresh method value.
+          val saved = loweringCtx.registerTempSymbol(N, erasedType = receiver.erasedType, "receiver")
+          val obj = saved.asSimpleRef
+          val property = selection match
+            case s: Select => s.copy(qual = obj)(s.symbol, s.toLoc)(s.sanitize)
+            case s: DynSelect => s.copy(qual = obj)(s.toLoc)
+            case s: SuperSelect => s.copy(qual = obj)(s.symbol, s.toLoc)
+            case _ => lastWords("Expected a selected method")
+          Assign(saved, receiver, read(obj, property))
+    val first = args.head
+    val fields = first match
+      case Tup(fields) => fields
+      case spread => Spd(SpreadKind.Eager, spread, droppable = false) :: Nil
+    prepareCallTuple(first, fields, expected(params, first)): (before, as) =>
+      // A direct call reads the method after any preceding argument statements. Local closure
+      // definitions and computations independent of the getter can safely precede that read.
+      if onlyPreparesOperands(before)(_.isReferentiallyTransparent) then
+        Begin(before, applyFirst(selection, N, as))
+      else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
+
   def lowerRemainingCalls(base: Path, args: Term, remainingArgss: Ls[Term], annotations: Ls[Annot], loc: Opt[Loc])
         (k: Result => Block)(using LoweringCtx): Block =
     lowerArgs(args, Nil): as =>
@@ -744,20 +820,23 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   
   def lowerArgs(arg: Term, expectedTypes: Ls[Opt[ErasedValueType]])(k: Ls[Arg] => Block)(using LoweringCtx): Block =
     arg match
-    case Tup(fs) =>
-      if fs.exists(e => e match
-        case Spd(SpreadKind.Lazy, _, _) => true // is lazy spread
-        case _ => false)
-      then
-        raise(ErrorReport(
-          msg"Lazy spreads are not supported in call arguments" -> arg.toLoc :: Nil, S(arg),
-          source = Diagnostic.Source.Compilation))
-      args(fs, expectedTypes)(as => k(as))
+    case Tup(fs) => prepareCallTuple(arg, fs, expectedTypes)((before, as) => Begin(before, k(as)))
     case _ =>
       // Application arguments that are not tuples represent spreads, as in `f(...arg)`
       subTerm_nonTail(arg): ar =>
         k(Arg(spread = S(SpreadKind.Eager), ar) :: Nil)
   
+  private def prepareCallTuple(arg: Term, fields: Ls[Elem], expectedTypes: Ls[Opt[ErasedValueType]])
+      (k: (Block, Ls[Arg]) => Block)(using LoweringCtx): Block =
+    if fields.exists(e => e match
+      case Spd(SpreadKind.Lazy, _, _) => true // is lazy spread
+      case _ => false)
+    then
+      raise(ErrorReport(
+        msg"Lazy spreads are not supported in call arguments" -> arg.toLoc :: Nil, S(arg),
+        source = Diagnostic.Source.Compilation))
+    prepareArgs(fields, expectedTypes)(k)
+
   def warnPureExprInStmtPos(loc: Opt[Loc], extraInfo: => Opt[Any] = N)(using Line): Unit =
     raise:
       WarningReport(msg"Pure expression in statement position" -> loc :: Nil, extraInfo,
@@ -1892,6 +1971,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     (mtds, publicFlds, privateFlds, ctor)
   
   def args(elems: Ls[Elem], expectedTypes: Ls[Opt[ErasedValueType]])(k: Ls[Arg] => Block)(using LoweringCtx): Block =
+    prepareArgs(elems, expectedTypes)((before, as) => Begin(before, k(as)))
+
+  /** Lowers the statements that must execute before a tuple's operands can be used. */
+  private def prepareArgs(elems: Ls[Elem], expectedTypes: Ls[Opt[ErasedValueType]])
+      (k: (Block, Ls[Arg]) => Block)(using LoweringCtx): Block =
     val as = elems.map:
       case sem.Fld(sem.FldFlags.benign(), value, N) => R(N -> value)
       case sem.Fld(sem.FldFlags.benign(), idx, S(rhs)) => L(idx -> rhs)
@@ -1933,15 +2017,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
               inOrder(fsr, tr)(RcdArg(S(ir), _))(rec(as, Nil))
     val b = rec(as, expectedTypes)
     if fsr.isEmpty then
-      Begin(b, k(asr.toList))
+      k(b, asr.toList)
     else
       val rcdSym = loweringCtx.registerTempSymbol(N, erasedType = N, "rcd")
-      Begin(
-        b,
-        Assign(
-          rcdSym,
-          Record(mut = false, fsr.toList)(N),
-          k(asr.toList :+ Arg(N, rcdSym.asSimpleRef))))
+      k(Begin(b, Assign(rcdSym, Record(mut = false, fsr.toList)(N), End())),
+        asr.toList :+ Arg(N, rcdSym.asSimpleRef))
       
   
   /** Whether evaluating `read` can fail on a checked cast. */
@@ -1963,24 +2043,24 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       val index = operands.length
       operands += mk(tmp.asSimpleRef)
       val restBlock = rest
-      if runsCode(restBlock) then
+      if !onlyPreparesOperands(restBlock)(_.isPure) then
         loweringCtx.collectScopedSym(tmp)
         Assign(tmp, read, restBlock)
       else
         operands(index) = mk(read)
         restBlock
   
-  /** Whether running `b`, the statements lowered for some operands, can run code, whose effects the failure of
-    * an earlier operand must precede. Defining functions does not, nor does assigning a pure result to a
-    * fresh immutable temporary.
+  /** Whether the operand prefix falls through after defining only local functions and initializing
+    * fresh immutable temporaries with results accepted by `canMove`. Creating a local function
+    * captures its bindings without evaluating its body or reading the current values of its captures.
     */
-  private def runsCode(b: Block): Bool = b match
-    case End(_) => false
-    case Define(_: FunDefn, rest) => runsCode(rest)
-    case Assign(tmp: TempSymbol, rhs, rest) if !tmp.mut && rhs.isPure => runsCode(rest)
-    case Scoped(_, body) => runsCode(body)
-    case Begin(sub, rest) => runsCode(sub) || runsCode(rest)
-    case _ => true
+  private def onlyPreparesOperands(b: Block)(canMove: Result => Bool): Bool = b match
+    case End(_) => true
+    case Define(fd: FunDefn, rest) if fd.owner.isEmpty => onlyPreparesOperands(rest)(canMove)
+    case Assign(tmp: TempSymbol, rhs, rest) if !tmp.mut && canMove(rhs) => onlyPreparesOperands(rest)(canMove)
+    case Scoped(_, body) => onlyPreparesOperands(body)(canMove)
+    case Begin(sub, rest) => onlyPreparesOperands(sub)(canMove) && onlyPreparesOperands(rest)(canMove)
+    case _ => false
   
   inline def plainArgs(ts: Ls[st])(k: Ls[Arg] => Block)(using LoweringCtx): Block =
     subTerms(ts)(asr => k(asr.map(Arg(N, _))))
@@ -2009,31 +2089,32 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case sel: (Select | SuperSelect | DynSelect) => k(sel)
       case r => stablePath(r)(k)
   
-  /** Whether the call needs its selection to identify an intrinsic or supply the receiver of a foreign method.
-    *
-    * An unresolved member or record field can be a foreign method: a record type describes
-    * any object that has its fields, including a foreign one whose fields are methods, as `Indexable` does for
-    * arrays and strings.
-    *
-    * Any other member that resolution identified is either a method, whose selection is a stable callee, or a
-    * value, which is read like any other operand: before the arguments when it can change.
+  /** Whether a call keeps the selection `callee` and reads it where it applies it. Intrinsic selections name
+    * instructions with no corresponding property to read at run time. A selection from the runtime module
+    * names one of its functions (see `SpecialBuiltin.RuntimeIntrinsic`), which no program replaces, so
+    * evaluating the arguments first yields the same function.
     */
-  private def requiresDirectSelection(callee: Path): Bool =
-    def structural(member: Opt[DefinitionSymbol[?]]): Bool = member match
+  private def isIntrinsicCallee(callee: Path): Bool = callee match
+    case Select(Value.This(_: TopLevelSymbol), ctx.builtins.BuiltInOpIdent(_)) => true
+    case Select(Value.SimpleRef(sym), _) if sym is State.runtimeSymbol => true
+    case sel: Select => sel.symbol.flatMap(_.asBlkMember).flatMap(specialBuiltinSymbols.get).contains(SpecialBuiltin.WasmIntrinsic)
+    case _ => false
+
+  /** The receiver for a method whose property can be replaced or supplied by a host accessor. A
+    * structural member can be implemented by a native method, including when its type is read-only.
+    * Wasm class dispatch uses statically declared method slots.
+    */
+  private def foreignReceiver(callee: Path): Opt[Path] =
+    def hostMember = callee.targetSymbol match
       case N | S(_: (RecordFieldSymbol | RecordFieldAlternativesSymbol)) => true
-      case S(_) => false
-    callee match
-      // These selections name instructions. Reading them into a temporary would look up a runtime
-      // property such as globalThis["=="], which the host does not define.
-      case Select(Value.This(_: TopLevelSymbol), ctx.builtins.BuiltInOpIdent(_)) => true
-      case sel: Select if sel.symbol.flatMap(_.asBlkMember).flatMap(specialBuiltinSymbols.get).contains(SpecialBuiltin.WasmIntrinsic) => true
-      case sel: Select if structural(sel.symbol) =>
-        softAssert(isStable(sel.qual), "The prefix of a selection in callee position must be stable")
-        true
-      case sel @ DynSelect(qual, key, DynSelectKind.Unknown | DynSelectKind.Member(_)) if structural(sel.targetSymbol) =>
-        softAssert(isStable(qual) && isStable(key), "The operands of a selection in callee position must be stable")
-        true
+      case S(_: ClassCtorSymbol) => false
+      case S(sym: TermSymbol) => sym.defn.exists(Inheritance.isExternal)
       case _ => false
+    callee match
+      case sel: Select if !isIntrinsicCallee(sel) && hostMember => S(sel.qual)
+      case DynSelect(qual, _, DynSelectKind.Unknown | DynSelectKind.Member(_)) if hostMember => S(qual)
+      case sel: SuperSelect if hostMember => S(sel.qual)
+      case _ => N
   
   /** Whether evaluating `p` yields the same value wherever the code that follows evaluates it. Lowering only
     * puts such paths in the nested positions of the IR: the arguments and callees of calls, operands,

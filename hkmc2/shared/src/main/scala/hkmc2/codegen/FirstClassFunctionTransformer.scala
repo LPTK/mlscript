@@ -8,7 +8,7 @@ import syntax.Tree
 import semantics.Elaborator.{ctx, State}
 import hkmc2.Message.MessageContext
 
-import collection.mutable.HashMap
+import collection.mutable.{HashMap, HashSet}
 
 
 class FirstClassFunctionTransformer
@@ -16,6 +16,26 @@ class FirstClassFunctionTransformer
     extends BlockTransformer(new SymbolSubst):
   // Anonymous lambdas' parameter lists cannot be retrieved from the term symbol
   private val funDefns = HashMap.empty[BlockMemberSymbol, FunDefn] 
+  // Lowering saves the selected value across argument effects. Native method snapshots must stay
+  // unwrapped; snapshots of MLscript function objects need their own `call` method at the call site.
+  private val capturedCallees = HashMap.empty[TempSymbol, Opt[Path]]
+  private val readTemps = HashSet.empty[TempSymbol]
+
+  private def isMemberLookup(path: Path): Bool = path match
+    case _: (Select | SuperSelect) | DynSelect(_, _, DynSelectKind.Member(_) | DynSelectKind.Unknown) => true
+    case _ => false
+
+  private def isNativeMethod(path: Path): Opt[Bool] =
+    path.targetSymbol.collect { case s: TermSymbol => s.k is syntax.Fun }
+
+  /** Matches the compiler's invocation of a saved host method and exposes its original operands. */
+  private object GeneratedApply:
+    def unapply(call: Call): Opt[(Path, Path, Path)] =
+      if !call.fun.targetSymbol.contains(State.reflectApplySymbol) then N
+      else call.argss match
+        case (Arg(N, method) :: Arg(N, receiver) :: Arg(N, args) :: Nil) :: Nil => S((method, receiver, args))
+        case _ => lastWords("Expected a method, receiver, and argument array in generated Reflect.apply")
+
   /** Find a structural method declaration among the possible sources of a selection.
     * A class method and a record field containing a function both implement it. Those implementations
     * require different calls and different wrappers when the selection is taken as a value. */
@@ -29,11 +49,20 @@ class FirstClassFunctionTransformer
   private def prepare(block: Block): Bool =
     var valid = true
     new BlockTraverser:
-      applyBlock(block)
+      this.applyBlock(block)
+      override def applyResult(result: Result): Unit =
+        result match
+        case GeneratedApply(Value.SimpleRef(sym: TempSymbol), receiver, _) if !receiver.isUndefined =>
+          capturedCallees(sym) = N
+        case _ => ()
+        super.applyResult(result)
       override def applyFunDefn(fun: FunDefn) =
         funDefns += (fun.sym -> fun)
         super.applyFunDefn(fun)
       override def applyPath(p: Path): Unit =
+        p match
+        case Value.SimpleRef(sym: TempSymbol) => readTemps += sym
+        case _ => ()
         p.targetSymbol.flatMap(structuralMethod).foreach: field =>
           valid = false
           raise(ErrorReport(
@@ -41,6 +70,25 @@ class FirstClassFunctionTransformer
             msg"This signature can be implemented by a method or by a field holding a function." -> field.toLoc :: Nil,
             source = Diagnostic.Source.Compilation))
         super.applyPath(p)
+    if capturedCallees.nonEmpty then
+      new BlockTraverser:
+        this.applyBlock(block)
+        override def applyBlock(b: Block): Unit =
+          b match
+          case Assign(sym: TempSymbol, path: Path, _) if capturedCallees.contains(sym) && isMemberLookup(path) =>
+            // A resumed handler restores the same value through an indexed array read. Only its
+            // original property lookup determines which calling convention the value requires.
+            capturedCallees(sym) match
+            case N => capturedCallees(sym) = S(path)
+            case S(other) if isNativeMethod(other) != isNativeMethod(path) =>
+              valid = false
+              raise(ErrorReport(
+                msg"Function-to-class conversion cannot determine a common calling convention for these selections." -> path.toLoc ::
+                msg"Another possible selection occurs here." -> other.toLoc :: Nil,
+                source = Diagnostic.Source.Compilation))
+            case _ => ()
+          case _ => ()
+          super.applyBlock(b)
     valid
 
   private def generateFCFunctionClass(p: Path, params: LoweredParamList) =
@@ -126,7 +174,44 @@ class FirstClassFunctionTransformer
   private def resolvedCallee(fun: Path, s: TermSymbol): Path =
     if s.k is syntax.Fun then fun else fun.selSN("call")
 
+  private def needsRawLookup(lhs: Assignable): Bool = lhs match
+    case NoSymbol => true
+    case sym: TempSymbol => capturedCallees.contains(sym) || !readTemps.contains(sym)
+    case _ => false
+
+  override def applyBlock(block: Block): Block = block match
+    case Assign(sym, path: Path, rest) if isMemberLookup(path) && needsRawLookup(sym) =>
+      // Eta expansion would move the property lookup into the wrapper's body and read the
+      // method after the arguments have run. If an argument returns early, the lookup must
+      // run for its getter effects even though control never reaches the call.
+      super.applyPath(path): p =>
+        val rest2 = applySubBlock(rest)
+        if (p is path) && (rest2 is rest) then block else Assign(sym, p, rest2)
+    case _ => super.applyBlock(block)
+
   override def applyResult(r: Result)(k: Result => Block): Block = r match
+    case c @ GeneratedApply(fun, receiver, packed) =>
+      val method = fun match
+        case Value.SimpleRef(sym: TempSymbol) => capturedCallees.get(sym).flatten
+        case path => S(path)
+      // An undefined receiver marks the native function returned by a preceding application
+      // of a declared foreign method with several parameter lists.
+      val native = if receiver.isUndefined then S(true) else method.flatMap(isNativeMethod)
+      native match
+      case S(true) =>
+        applyArgs(c.argss.head): args =>
+          k(if args is c.argss.head then c else Call(c.fun, args ne_:: Nil)(c.metadata, c.toLoc))
+      case S(false) =>
+        // The field holds the converted function object. Its implementation receives that
+        // object as `this`, independently of the record that supplied the field.
+        applyPath(fun): obj =>
+          applyPath(packed): args =>
+            val spread = Arg(S(syntax.SpreadKind.Eager), args)
+            k(Call(obj.selSN("call"), (spread :: Nil) ne_:: Nil)(c.metadata, c.toLoc))
+      case _ =>
+        raise(ErrorReport(msg"Function-to-class conversion cannot determine the calling convention of this selected function."
+          -> method.fold(c.toLoc)(_.toLoc) :: Nil, source = Diagnostic.Source.Compilation))
+        k(c)
     case c @ Call(fun, argss) => applyListOf(argss, (args, k2) => applyArgs(args)(k2)): argss2 =>
       def call(f: Path) =
         if (f is fun) && (argss is argss2)

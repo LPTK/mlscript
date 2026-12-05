@@ -19,9 +19,9 @@ class ReceiverScopeTest extends AnyFunSuite:
     val root = Scope.empty(Scope.Cfg.default)
     for scope <- List(root, root.nest) do
       intercept[InternalError](scope.findThis_!(missing))
-    root.nestRebindThis(N):
+    root.nestRebindThis(N, N):
       intercept[InternalError](summon[Scope].findThis_!(missing))
-    root.nestRebindThis(S(other)):
+    root.nestRebindThis(S(other), N):
       intercept[InternalError](summon[Scope].findThis_!(missing))
 
   test("top-level receivers denote the global object even inside classes and functions"):
@@ -31,9 +31,9 @@ class ReceiverScopeTest extends AnyFunSuite:
     val root = Scope.empty(Scope.Cfg.default)
     for global <- List(State.globalThisSymbol, TopLevelSymbol("another compilation unit")) do
       assert(root.findThis_!(global) == "globalThis")
-      root.nestRebindThis(S(owner)):
+      root.nestRebindThis(S(owner), N):
         assert(summon[Scope].findThis_!(global) == "globalThis")
-        summon[Scope].nestRebindThis(N):
+        summon[Scope].nestRebindThis(N, N):
           assert(summon[Scope].findThis_!(global) == "globalThis")
 
   test("bound receivers retain their identity across scopes that rebind JavaScript this"):
@@ -41,11 +41,11 @@ class ReceiverScopeTest extends AnyFunSuite:
     given Raise = diagnostic => throw diagnostic
     val owner = ClassSymbol(Tree.DummyTypeDef(syntax.Cls), Tree.Ident("Owner"))
     val root = Scope.empty(Scope.Cfg.default)
-    root.nestRebindThis(S(owner)):
+    root.nestRebindThis(S(owner), N):
       val ownScope = summon[Scope]
       assert(ownScope.findThis_!(owner) == "this")
       assert(ownScope.nest.findThis_!(owner) == "this")
-      ownScope.nestRebindThis(N):
+      ownScope.nestRebindThis(N, N):
         val captured = summon[Scope].findThis_!(owner)
         assert(captured != "this" && captured != "globalThis")
         assert(summon[Scope].nest.findThis_!(owner) == captured)

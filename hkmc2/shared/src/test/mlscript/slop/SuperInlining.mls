@@ -1,0 +1,159 @@
+:.
+
+// Inlining both helpers moves the super access into the method, where JavaScript's own super syntax reads it.
+:soir
+:sjs
+:expect 42
+class SuperParent(val value: Int) with
+  open fun add(x: Int): Int = value + x
+class SuperChild extends SuperParent(40) with
+  fun run(x: Int): Int =
+    (() => (() => super.add(x))())()
+(new SuperChild).run(2)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ let tmp;
+//│ define SuperParent⁰ as class SuperParent² {
+//│   val value⁰;
+//│   constructor SuperParent¹(value) {
+//│     define value⁰ as val value¹ = value;
+//│     end
+//│   }
+//│   method add⁰ = fun add¹(x) {
+//│     return +⁰(SuperParent².this.value¹, x)
+//│   }
+//│ };
+//│ define SuperChild⁰ as class SuperChild¹ extends SuperParent² {
+//│   method run⁰ = fun run¹(x) {
+//│     return super[SuperParent²](SuperChild¹.this).["add"](x)
+//│   }
+//│ };
+//│ set tmp = new SuperChild¹();
+//│ return tmp.run¹(2)
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let SuperParent1, SuperChild1, tmp;
+//│ SuperParent1 = function SuperParent(value) {
+//│   return globalThis.Object.freeze(new SuperParent.class(value));
+//│ };
+//│ (class SuperParent {
+//│   static {
+//│     SuperParent1.class = this
+//│   }
+//│   constructor(value) {
+//│     this.value = value;
+//│   }
+//│   add(x) {
+//│     return this.value + x
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperParent", ["value"]];
+//│ });
+//│ (class SuperChild extends SuperParent1.class {
+//│   static {
+//│     SuperChild1 = this
+//│   }
+//│   constructor() {
+//│     super(40);
+//│   }
+//│   run(x) {
+//│     return super.add(x)
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperChild"];
+//│ });
+//│ tmp = globalThis.Object.freeze(new SuperChild1());
+//│ return tmp.run(2)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 42
+
+// Inlining the enclosing function copies the local class together with its super constructor call.
+:soir
+:expect 42
+@annotations.inline
+fun construct(x: Int) =
+  class Local extends SuperParent(x)
+  (new Local).add(2)
+construct(40)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ let x, Local, tmp;
+//│ @inline
+//│ define construct⁰ as fun construct¹(x1) {
+//│   let Local1, tmp1;
+//│   define Local1 as class Local⁰ extends SuperParent² {};
+//│   set tmp1 = new Local⁰();
+//│   return tmp1.add¹(2)
+//│ };
+//│ set x = 40;
+//│ define Local as class Local¹ extends SuperParent² {};
+//│ set tmp = new Local¹();
+//│ return tmp.add¹(2)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 42
+
+// Each inlined copy of a local class reads super members through its own receiver and parent argument,
+// in a method and in a closure that escapes it.
+:expect [42, 52]
+@annotations.inline
+fun localOverride(n: Int) =
+  class Local extends SuperParent(n) with
+    override fun add(x: Int): Int = super.add(x) + 1
+    fun later() = () => super.add(1)
+  let local = new Local
+  local.add(local.later()())
+[localOverride(20), localOverride(25)]
+//│ = [42, 52]
+
+// Reserve the source name so the emitted callback binding needs a fresh JS identifier.
+let addTo = 0
+//│ addTo = 0
+
+// An escaping closure keeps its defining method's receiver when JavaScript supplies another one.
+:noSanityCheck
+:sjs
+class SuperCallback extends SuperParent(40) with
+  fun callback() =
+    let addTo = (x: Int) => super.add(x)
+    addTo
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let SuperCallback1;
+//│ (class SuperCallback extends SuperParent1.class {
+//│   static {
+//│     SuperCallback1 = this
+//│   }
+//│   constructor() {
+//│     super(40);
+//│   }
+//│   callback() {
+//│     let addTo1;
+//│     const this$SuperCallback = this;
+//│     addTo1 = function addTo(x1) {
+//│       return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback), this$SuperCallback, [x1])
+//│     };
+//│     return addTo1
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperCallback"];
+//│ });
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect ["addTo", 1, 42]
+globalThis.eval("f => [f.name, f.length, f.call({value: 1000}, 2)]")((new SuperCallback).callback())
+//│ = ["addTo", 1, 42]
+
+// Arity instrumentation counts the callback's arguments, including when its creating method received none.
+:re
+class CheckedCallback extends SuperParent(40) with
+  fun callback() = (x: Int) => super.add(x)
+globalThis.eval("f => f()")((new CheckedCallback).callback())
+//│ ═══[RUNTIME ERROR] Error: Function expected at least 1 argument but got 0
+
+// Enter both named function scopes on the way from the inherited method to the call.
+:expect [42, 102]
+class NamedSuperCallback(value: Int) extends SuperParent(value) with
+  override fun add(x: Int) = 0
+  fun callback() =
+    fun make() =
+      fun addTo(x) = super.add(x)
+      addTo
+    make()
+[(new NamedSuperCallback(40)).callback()(2), (new NamedSuperCallback(100)).callback()(2)]
+//│ = [42, 102]

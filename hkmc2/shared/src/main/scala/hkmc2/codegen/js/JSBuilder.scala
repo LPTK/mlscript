@@ -327,6 +327,13 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case Value.SimpleRef(sym) => sym is State.wasmSymbol
     case _ => false
 
+  /** Native super syntax supplies both the lookup base and the receiver from the enclosing method.
+    * A lifted helper can carry either operand as a parameter and must use the explicit IR operands.
+    */
+  private def hasLexicalSuper(sel: SuperSelect)(using Scope): Bool = (sel.qual, scope.jsSuper) match
+    case (Value.This(receiver), S((owner, base))) => (receiver is owner) && sel.base == base
+    case _ => false
+
   def result(r: Result)(using Raise, Scope): Document = r match
     case Value.This(ts: semantics.ModuleOrObjectSymbol) if ts.asMod.isDefined =>
       // * Module self-references use the module name itself instead of `this`
@@ -369,21 +376,18 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
       val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"
       if needsParens(jsOp) then doc"(${res})" else res
-    case c @ Call(fun: SuperSelect, argss) =>
-      val first = argss.head.map(argument)
-      val base = doc"${result(fun)}.call(${(result(fun.qual) :: first).mkDocument(", ")})"
-      val calls = argss.tail.foldLeft(base): (acc, args) =>
-        doc"${acc}(${args.map(argument).mkDocument(", ")})"
-      if c.metadata.isMlsFun then
-        if checkMLsCalls then doc"$runtimeVar.checkCall($calls)" else calls
-      else doc"$runtimeVar.safeCall($calls)"
     case c @ Call(fun, _) if isWasmIntrinsic(fun) =>
       val message = msg"WebAssembly intrinsics are not available when targeting JavaScript"
       raise(ErrorReport(message -> c.toLoc :: Nil, source = Diagnostic.Source.Compilation))
       doc"(()=>{${mkErr(message)}})()"
     case c @ Call(fun, argss) =>
-      val base = subexpression(fun)
-      val calls = argss.foldLeft(base): (acc, args) =>
+      val (base, rest) = fun match
+        case sel: SuperSelect if !hasLexicalSuper(sel) =>
+          // Reflect.get returns a detached function. A host getter may even shadow its .call property.
+          val args = argss.head.map(argument).mkDocument(", ")
+          (doc"globalThis.Reflect.apply(${result(sel)}, ${result(sel.qual)}, [$args])", argss.tail)
+        case _ => (subexpression(fun), argss)
+      val calls = rest.foldLeft(base): (acc, args) =>
         val argsDoc = args.map(argument).mkDocument(", ")
         doc"${acc}(${argsDoc})"
       if c.metadata.isMlsFun
@@ -391,16 +395,21 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         then doc"$runtimeVar.checkCall(${calls})"
         else doc"${calls}"
       else doc"$runtimeVar.safeCall(${calls})"
-    case lam @ Lambda(ps, bod) => scope.nest givenIn:
-      val (params, bodyDoc) = setupFunction(none, ps, bod, isLambda = true)
-      if lam.annot.exists(_.isInstanceOf[Annot.Generator])
-      then
-        // JavaScript has no generator arrows, so bind `this` to preserve the
-        // lexical-`this` behavior of the Lambda IR.
-        doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
-      else doc"($params) => ${ braced(bodyDoc) }"
-    case s @ SuperSelect(qual, base, key) =>
-      doc"Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
+    case lam @ Lambda(ps, bod) =>
+      val generator = lam.annot.exists(_.isInstanceOf[Annot.Generator])
+      val inner = if generator then scope.nestWithSuper(N) else scope.nest
+      inner.givenIn:
+        val (params, bodyDoc) = setupFunction(none, ps, bod, isLambda = true)
+        if generator then
+          // JavaScript has no generator arrows, so bind `this` to preserve the
+          // lexical-`this` behavior of the Lambda IR.
+          doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
+        else doc"($params) => ${ braced(bodyDoc) }"
+    case sel: SuperSelect if hasLexicalSuper(sel) => sel.key match
+      case Value.Lit(Tree.StrLit(name)) if isValidFieldName(name) => doc"super.$name"
+      case key => doc"super[${result(key)}]"
+    case SuperSelect(qual, base, key) =>
+      doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
     case s @ Select(qual, id) => 
       val checkCurrentSelection = checkSelections && s.sanitize
       val dotClass = s.symbol match
@@ -570,10 +579,11 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       case defn: (FunDefn | ClsLikeDefn) =>
         
         val outerScope = scope
-        val (thisProxy, res) = scope.nestRebindThis(
-            // * Either this is an InnerSymbol or this is a Fun,
-            // * and we need to rebind `this` to None to shadow it.
-            defn.defnSym.collectFirst{ case s: InnerSymbol => s }):
+        // A JavaScript function shadows the enclosing `this`. A class binds its own receiver and parent.
+        val (receiver, parent) = defn match
+          case cls: ClsLikeDefn => (S(cls.isym), cls.parentPath)
+          case _: FunDefn => (N, N)
+        val (thisProxy, res) = scope.nestRebindThis(receiver, parent):
           defn match
             
           case FunDefn(params = Nil) =>
@@ -702,7 +712,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
             val modDoc = modo match
               case N => doc""
               case S(mod) =>
-                val (thisProxy, res) = outerScope.nestRebindThis(S(mod.isym)):
+                val (thisProxy, res) = outerScope.nestRebindThis(S(mod.isym), N):
                   val mtdPrefix = "static "
                   val privs = mkPrivs(mod.publicFields, mod.privateFields, mod.methods, mod.ctor, mtdPrefix, mod.isym)
                   val ctorCode = if mod.ctor.isEmpty then doc"" else doc" # static " :: braced:

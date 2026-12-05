@@ -196,10 +196,10 @@ fun f() = case [...x, y, z] then x
 //│ define lambda as fun lambda⁰(caseScrut) {
 //│   match caseScrut
 //│     Array(2+) =>
-//│       let inlinedVal, tmp, tmp1;
+//│       let inlinedVal, stop, tmp;
 //│       set tmp = caseScrut.length⁰;
-//│       set tmp1 = -⁰(tmp, 2);
-//│       set inlinedVal = caseScrut.slice⁰(0, tmp1);
+//│       set stop = -⁰(tmp, 2);
+//│       set inlinedVal = caseScrut.slice⁰(0, stop);
 //│       do runtime⁰.Tuple⁰.get⁰(caseScrut, -2);
 //│       do runtime⁰.Tuple⁰.get⁰(caseScrut, -1);
 //│       return inlinedVal

@@ -10,10 +10,10 @@ fun nonsense(xs) = if xs is
 //│ let nonsense;
 //│ nonsense = function nonsense(xs) {
 //│   if (runtime.Tuple.isArrayLike(xs) && xs.length >= 0) {
-//│     let tmp, tmp1;
+//│     let stop, tmp;
 //│     tmp = xs.length;
-//│     tmp1 = tmp - 0;
-//│     return runtime.safeCall(xs.slice(0, tmp1))
+//│     stop = tmp - 0;
+//│     return runtime.safeCall(xs.slice(0, stop))
 //│   } else if (runtime.Tuple.isArrayLike(xs) && xs.length === 0) {
 //│     return "empty"
 //│   }
@@ -36,11 +36,11 @@ fun lead_and_last(xs) = if xs is
 //│ lead_and_last = function lead_and_last(xs) {
 //│   let lastElement1$, element0$;
 //│   if (runtime.Tuple.isArrayLike(xs) && xs.length >= 2) {
-//│     let tmp2, tmp3;
+//│     let stop, tmp2;
 //│     element0$ = runtime.Tuple.get(xs, 0);
 //│     tmp2 = xs.length;
-//│     tmp3 = tmp2 - 1;
-//│     runtime.safeCall(xs.slice(1, tmp3));
+//│     stop = tmp2 - 1;
+//│     runtime.safeCall(xs.slice(1, stop));
 //│     lastElement1$ = runtime.Tuple.get(xs, -1);
 //│     return element0$ + lastElement1$
 //│   } else if (runtime.Tuple.isArrayLike(xs) && xs.length === 0) {
@@ -72,11 +72,11 @@ fun nested_tuple_patterns(xs) = if xs is
 //│ nested_tuple_patterns = function nested_tuple_patterns(xs) {
 //│   let lastElement1$, element0$, element1$, element0$1, tmp6, tmp7;
 //│   if (runtime.Tuple.isArrayLike(xs) && xs.length >= 2) {
-//│     let inlinedVal, tmp8, tmp9;
+//│     let inlinedVal, stop, tmp8;
 //│     element0$ = runtime.Tuple.get(xs, 0);
 //│     tmp8 = xs.length;
-//│     tmp9 = tmp8 - 1;
-//│     inlinedVal = runtime.safeCall(xs.slice(1, tmp9));
+//│     stop = tmp8 - 1;
+//│     inlinedVal = runtime.safeCall(xs.slice(1, stop));
 //│     lastElement1$ = runtime.Tuple.get(xs, -1);
 //│     if (runtime.Tuple.isArrayLike(inlinedVal) && inlinedVal.length === 2) {
 //│       element0$1 = runtime.Tuple.get(inlinedVal, 0);

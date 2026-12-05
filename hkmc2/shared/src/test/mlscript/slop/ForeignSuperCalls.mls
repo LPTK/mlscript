@@ -1,0 +1,176 @@
+:.
+
+set globalThis.SuperHost = globalThis.eval("""(class {
+  get run() {
+    const old = this.tag
+    const f = function(x) { return old + this.tag + x }
+    f.call = null
+    return f
+  }
+})""")
+
+:sjs
+declare class SuperHost with
+  fun run(x: Str): Str
+class SuperClient extends SuperHost with
+  mut val tag: Str = "A"
+  fun direct() = super.run("!")
+  fun callback() =
+    fun callParent(suffix: Str) = super.run(suffix)
+    callParent
+  fun change() =
+    set tag = "B"
+    "!"
+  fun ordered() = super.run(this.change())
+  // The last parameter list runs inside a bound JavaScript generator function.
+  @annotations.generator fun values()(suffix: Str) =
+    yield super.run(suffix)
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let SuperClient1;
+//│ (class SuperClient extends globalThis.SuperHost {
+//│   static {
+//│     SuperClient1 = this
+//│   }
+//│   constructor() {
+//│     super();
+//│     this.#tag = "A";
+//│   }
+//│   #tag;
+//│   get tag() { return this.#tag; }
+//│   set tag(value) { this.#tag = value; }
+//│   direct() {
+//│     return runtime.safeCall(super.run("!"))
+//│   }
+//│   callback() {
+//│     let callParent;
+//│     const this$SuperClient = this;
+//│     callParent = function callParent(suffix) {
+//│       return runtime.safeCall(globalThis.Reflect.apply(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this$SuperClient), this$SuperClient, [suffix]))
+//│     };
+//│     return callParent
+//│   }
+//│   change() {
+//│     this.tag = "B";
+//│     return "!"
+//│   }
+//│   ordered() {
+//│     let tmp1, method, args, callResult;
+//│     method = super.run;
+//│     tmp1 = this.change();
+//│     args = [
+//│       tmp1
+//│     ];
+//│     callResult = runtime.safeCall(globalThis.Reflect.apply(method, this, args));
+//│     return callResult /* as!! Str */
+//│   }
+//│   values() {
+//│     return (function* (suffix) {
+//│       let tmp1;
+//│       tmp1 = runtime.safeCall(globalThis.Reflect.apply(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this), this, [suffix]));
+//│       return yield tmp1
+//│     }).bind(this)
+//│   }
+//│   toString() { return runtime.render(this); }
+//│   static [definitionMetadata] = ["class", "SuperClient"];
+//│ });
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect ["AA!", "AB!"]
+let obj = new mut SuperClient
+[obj.direct(), obj.ordered()]
+//│ = ["AA!", "AB!"]
+//│ obj = SuperClient
+
+:expect "BB!"
+obj.values()("!").next().value
+//│ = "BB!"
+
+:expect "BB?"
+globalThis.eval("f => f.call({tag: 'other'}, '?')")(obj.callback())
+//│ = "BB?"
+
+// Create the callback and iterator before JavaScript changes the parent of the method's prototype.
+// The replacement getter and the function it returns must each receive the original instance.
+let reparented = globalThis.eval("""obj => {
+  const callback = obj.callback()
+  const iterator = obj.values()("?")
+  const home = Object.getPrototypeOf(obj)
+  const previous = Object.getPrototypeOf(home)
+  const log = []
+  Object.setPrototypeOf(home, {
+    get run() {
+      log.push("get " + this.tag)
+      const f = function(s) { log.push("call " + this.tag + s); return s }
+      f.call = null
+      return f
+    }
+  })
+  try {
+    obj.direct()
+    const direct = log.splice(0)
+    callback.call({tag: "wrong"}, "!")
+    const callbackLog = log.splice(0)
+    iterator.next()
+    return {direct, callback: callbackLog, generator: log}
+  } finally { Object.setPrototypeOf(home, previous) }
+}""")(obj)
+//│ reparented = {direct: ["get B", "call B!"], callback: [], generator: []}
+
+:expect ["get B", "call B!"]
+reparented.direct
+//│ = ["get B", "call B!"]
+
+// Nested super calls use SuperHost.prototype, so the replacement getter's log stays empty.
+:expect []
+reparented.callback
+//│ = []
+
+:expect []
+reparented.generator
+//│ = []
+
+set globalThis.VariadicSuperHost = globalThis.eval("""(class {
+  join(...parts) { return this.tag + parts.join("") }
+  curried(x) { const tag = this.tag; return y => tag + x + y }
+})""")
+
+// Field initializers, spread arguments, and later argument lists use the same receiver and parent,
+// in the class's own methods and in a local function that JavaScript gives another receiver.
+declare class VariadicSuperHost with
+  fun join(...parts: Str): Str
+  fun curried(x: Str)(y: Str): Str
+class VariadicSuperClient extends VariadicSuperHost with
+  val tag: Str = "T"
+  val initial = super.join("i")
+  fun spread(parts: Array[Str]) = super.join(...parts)
+  fun later(parts: Array[Str]) =
+    fun go() = super.join(...parts)
+    go
+  fun both(x: Str, y: Str) = super.curried(x)(y)
+  fun bothLater(x: Str, y: Str) =
+    fun go() = super.curried(x)(y)
+    go
+
+:expect ["Ti", "Tab", "Tab", "Tab", "Tab"]
+let variadic = new VariadicSuperClient
+let detach = globalThis.eval("f => f.call({tag: 'other'})")
+[variadic.initial, variadic.spread(["a", "b"]), detach(variadic.later(["a", "b"])),
+  variadic.both("a", "b"), detach(variadic.bothLater("a", "b"))]
+//│ = ["Ti", "Tab", "Tab", "Tab", "Tab"]
+//│ detach = fun
+//│ variadic = VariadicSuperClient { tag: "T", initial: "Ti" }
+
+class CurriedParent(val base: Int) with
+  open fun add(x: Int)(y: Int): Int = base + x + y
+
+// An MLscript method with several parameter lists receives them in one call.
+:expect [6, 6]
+class CurriedChild extends CurriedParent(1) with
+  fun direct(x: Int, y: Int) = super.add(x)(y)
+  fun later(x: Int, y: Int) =
+    fun go() = super.add(x)(y)
+    go
+let curried = new CurriedChild
+[curried.direct(2, 3), detach(curried.later(2, 3))]
+//│ = [6, 6]
+//│ curried = CurriedChild { base: 1 }

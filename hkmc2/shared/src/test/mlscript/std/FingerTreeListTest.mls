@@ -103,11 +103,11 @@ if xs is
 //│ let scrut, element0$;
 //│ scrut = xs1;
 //│ if (runtime.Tuple.isArrayLike(scrut) && scrut.length >= 1) {
-//│   let inlinedVal27, tmp59, tmp60;
+//│   let inlinedVal27, stop, tmp59;
 //│   element0$ = runtime.Tuple.get(scrut, 0);
 //│   tmp59 = scrut.length;
-//│   tmp60 = tmp59 - 0;
-//│   inlinedVal27 = runtime.safeCall(scrut.slice(1, tmp60));
+//│   stop = tmp59 - 0;
+//│   inlinedVal27 = runtime.safeCall(scrut.slice(1, stop));
 //│   return globalThis.Object.freeze([
 //│     element0$,
 //│     inlinedVal27

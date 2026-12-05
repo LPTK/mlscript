@@ -177,12 +177,8 @@ staged module OtherBlocks with
       3 then 0
       else 0
 //│ ═══[COMPILATION ERROR] Value.This not supported in staged module.
-//│ ╔══[COMPILATION ERROR] No definition found in scope for member 'a'
-//│ ╟── which references the symbol introduced here
-//│ ║  l.+4: 	      let a = 1
-//│ ╙──      	          ^
 //│ > fun ctor_() = ()
-//│ ═══[RUNTIME ERROR] ReferenceError: a is not defined
+//│ ═══[RUNTIME ERROR] Error: MLscript call unexpectedly returned `undefined`, the forbidden value.
 
 staged module ClassDefs with
   class A

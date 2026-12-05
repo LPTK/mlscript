@@ -1,0 +1,199 @@
+:staging
+:.
+
+:staging
+staged module ReceiverCode with
+  fun dispatch(obj: dyn) = obj.run(obj.swap())
+//│ > fun ctor_() = ()
+//│ > fun dispatch(obj) =
+//│ >   let {tmp, method, args}
+//│ >   method = obj.run
+//│ >   tmp = obj.swap()
+//│ >   args = mut [tmp]
+//│ >   globalThis.Reflect.apply(method, obj, args)
+
+// The argument replaces the selected method. The original method reads its receiver; its own 'call'
+// property cannot be used to invoke it. The outer argument runs after the original method returns.
+fun makeHost() = globalThis.eval("""({
+  tag: "original",
+  log: "",
+  get run() {
+    this.log += "g"
+    const f = function(x) {
+      this.log += "r"
+      const tag = this.tag
+      return y => tag + ":" + y
+    }
+    f.call = null
+    return f
+  },
+  swap() {
+    this.log += "s"
+    Object.defineProperty(this, "run", {value: x => y => "replacement"})
+    return 0
+  },
+  later() {
+    this.log += "l"
+    return this.log
+  }
+})""")
+
+:expect "original:gsrl"
+fun dynamicCall(obj: dyn) = obj.run(obj.swap())(obj.later())
+dynamicCall(makeHost())
+//│ = "original:gsrl"
+
+:expect "original:okgsrl"
+fun computedCall(obj: dyn, key: Str) =
+  fun receiver() =
+    set obj.log = obj.log + "o"
+    obj
+  fun lookupKey() =
+    set obj.log = obj.log + "k"
+    key
+  receiver().(lookupKey())(obj.swap())(obj.later())
+computedCall(makeHost(), "run")
+//│ = "original:okgsrl"
+
+:expect "original:gsrl"
+fun structuralCall(obj: {run: Int -> Str -> Str, swap: () -> Int, later: () -> Str}) =
+  obj.run(obj.swap())(obj.later())
+structuralCall(makeHost())
+//│ = "original:gsrl"
+
+declare class DeclaredHost with
+  fun run(x: Int)(y: Str): Str
+  fun swap(): Int
+  fun later(): Str
+
+:expect "original:gsrl"
+fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
+declaredCall(makeHost())
+//│ = "original:gsrl"
+
+// An immutable comparison can precede the method lookup.
+:sir
+:expect true
+fun compare(obj: dyn, a, b) = obj.run(a === b)
+compare({run: x => x}, 7, 7)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let run, tmp, run1;
+//│ define compare⁰ as fun compare¹(obj, a, b) {
+//│   let tmp1;
+//│   set tmp1 = ===⁰(a, b);
+//│   return obj.run﹖(tmp1)
+//│ };
+//│ @private
+//│ define run1 as fun run⁰(x) {
+//│   return x
+//│ };
+//│ set run = run⁰;
+//│ set tmp = { "run": run };
+//│ return compare¹(tmp, 7, 7)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = true
+
+// A runtime intrinsic names a function of the runtime module, which the call selects where it applies it.
+:sir
+:expect 2
+fun maskBits(a: () -> Int, b: () -> Int) = js.bitand(a(), b())
+maskBits(() => 6, () => 3)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let lambda, lambda1;
+//│ define maskBits⁰ as fun maskBits¹(a, b) {
+//│   let tmp, tmp1;
+//│   set tmp = a();
+//│   set tmp1 = b();
+//│   return runtime⁰.bitand﹖(tmp, tmp1)
+//│ };
+//│ define lambda as fun lambda⁰() {
+//│   return 6
+//│ };
+//│ define lambda1 as fun lambda¹() { return 3 };
+//│ return maskBits¹(lambda⁰, lambda¹)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 2
+
+// Reading a mutable local is pure, but the method getter can change the value supplied as the argument.
+:expect 1
+fun readAfterGetter() =
+  let n = 0
+  let host = mut {}
+  fun getRun() =
+    set n = 1
+    x => x
+  do Object.defineProperty(host, "run", {get: getRun})
+  fun invoke(target: dyn) = target.run(n)
+  invoke(host)
+readAfterGetter()
+//│ = 1
+
+// Arithmetic on a host object can execute its conversion method.
+:expect 42
+fun coerceAfterLookup(host: dyn) = host.run(host + 1)
+coerceAfterLookup(globalThis.eval("({n: 0, get run() { this.n = 41; return x => x }, valueOf() { return this.n }})"))
+//│ = 42
+
+// Replacing a function in an MLscript record follows the same evaluation order.
+:expect "old"
+fun replaceRecordCallee() =
+  let obj = {mut run: x => "old"}
+  fun swap() =
+    set obj.run = x => "new"
+    0
+  obj.run(swap())
+replaceRecordCallee()
+//│ = "old"
+
+// A declared host method is itself an object. It can be the receiver of a second call even when
+// evaluating the arguments replaces the first property.
+:expect "old"
+declare class MutableMethods with
+  fun method(x): Str
+  fun swap(): Int
+fun nestedReceiver(obj: MutableMethods) = obj.method.("call")(null, obj.swap())
+nestedReceiver(globalThis.eval("({method(x) { return 'old' }, swap() { this.method = x => 'new'; return 0 }})"))
+//│ = "old"
+
+// JavaScript uses numbers for both values. Static checking retains the method's declared parameter and result.
+:expect 42
+declare class IntHost with
+  fun number(x: Int32): Int32
+  fun prepare(): Int32
+fun declaredNumber(host: IntHost): Int32 = host.number(host.prepare())
+declaredNumber(globalThis.eval("({number(x) { return x }, prepare() { return 42 }})"))
+//│ = 42
+
+// An argument can return before the selected function runs. Its property getter has already run.
+fun skipCall(obj: DeclaredHost) = obj.run(return "")("unused")
+
+:ftc
+fun skipConvertedCall(obj: DeclaredHost) = obj.run(return "")("unused")
+
+:expect "gg"
+let skipped = makeHost()
+skipCall(skipped)
+skipConvertedCall(skipped)
+skipped.log
+//│ = "gg"
+//│ skipped = {tag: "original", log: "gg", run: [Getter], swap: fun swap, later: fun later}
+
+// Without a declaration, the dynamic argument and result slots have the unknown reference representation.
+:ge
+fun passDynamic(host: dyn, n: Int32) = host.run(n)
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int32' at an unrelated type 'Unknown'
+//│ ║  l.+1: 	fun passDynamic(host: dyn, n: Int32) = host.run(n)
+//│ ╙──      	                                                ^
+
+:ge
+fun returnDynamic(host: dyn): Int32 = host.run(host.prepare())
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Unknown' at an unrelated type 'Int32'
+//│ ║  l.+1: 	fun returnDynamic(host: dyn): Int32 = host.run(host.prepare())
+//│ ╙──      	                                      ^^^^^^^^^^^^^^^^^^^^^^^^
+
+// An explicitly constructed argument array has the ordinary element representation.
+:ge
+fun packDynamic(f, n: Int32) = Reflect.apply(f, null, [n])
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int32' at an unrelated type 'Unknown'
+//│ ║  l.+1: 	fun packDynamic(f, n: Int32) = Reflect.apply(f, null, [n])
+//│ ╙──      	                                                       ^
