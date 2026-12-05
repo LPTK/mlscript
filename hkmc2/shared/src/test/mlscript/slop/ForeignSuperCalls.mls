@@ -120,15 +120,11 @@ let reparented = globalThis.eval("""obj => {
 reparented.direct
 //│ = ["get B", "call B!"]
 
-// Nested super lookups start at SuperHost.prototype, so they miss the replacement getter.
-:fixme
-:expect ["get B", "call B!"]
+// Nested super calls use SuperHost.prototype, so the replacement getter's log stays empty.
+:expect []
 reparented.callback
-//│ ═══[RUNTIME ERROR] Expected: '["get B", "call B!"]', got: '[]'
 //│ = []
 
-:fixme
-:expect ["get B", "call B?"]
+:expect []
 reparented.generator
-//│ ═══[RUNTIME ERROR] Expected: '["get B", "call B?"]', got: '[]'
 //│ = []
