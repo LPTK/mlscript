@@ -1536,8 +1536,6 @@ class BlockSimplifier
       ):
         def isPrivate = !symbolsToPreserve.contains(defn.sym)
         private lazy val hasPrivateMemberAccesses = accessesPrivateMembers(defn.body)
-        // A copied body includes its nested definitions. Keep lexical super accesses in their defining body.
-        private def containsSuper = defn.getOrComputeInlinerBodySummary.containsSuper
         
         inline def isLoopBreaker = _isLoopBreaker
         
@@ -1574,11 +1572,11 @@ class BlockSimplifier
             // Class/module references still need the function object that owns their `.class`.
             // Term-only use counts cannot establish that this shared binding is dead;
             // ordinary DCE can remove it once neither interpretation is referenced.
-            && defn.sym.asClsOrMod.isEmpty && !containsSuper
+            && defn.sym.asClsOrMod.isEmpty
           // false
         
         def inlineCost(newBlk: Block, threshold: Int): Opt[Int] =
-          if !passesStaticRequirements || containsSuper then return N
+          if !passesStaticRequirements then return N
           // Accessors for JS-private members use a fresh Symbol shared by the owner
           // definition and its out-of-owner references within one emitted module.
           // There is deliberately no cross-module accessor ABI, so keep such accesses

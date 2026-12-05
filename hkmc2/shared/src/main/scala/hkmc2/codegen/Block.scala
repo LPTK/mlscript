@@ -826,13 +826,12 @@ final case class FunDefn private(
 
 /** Configuration-independent facts collected by one structural traversal of a function body.
   * Importing units replay these entries to rebuild their candidate graph without walking the body.
-  * `transitiveCallTargets` and `containsSuper` include lexically nested definitions because
+  * `transitiveCallTargets` also includes calls under lexically nested function definitions because
   * those bodies are copied when the enclosing function is inlined.
   */
 private[codegen] final case class InlinerBodySummary(
   entries: Ls[InlinerBodySummary.Entry],
   transitiveCallTargets: Set[TermSymbol],
-  containsSuper: Bool,
 )
 
 private[codegen] object InlinerBodySummary:
@@ -853,7 +852,6 @@ private[codegen] object InlinerBodySummary:
   def compute(fun: FunDefn): InlinerBodySummary =
     val entries = Buffer.empty[Entry]
     var transitiveCallTargets = Set.empty[TermSymbol]
-    var containsSuper = false
     
     new BlockTraverser:
       var hasCallGraphSource = true
@@ -867,9 +865,7 @@ private[codegen] object InlinerBodySummary:
       
       def recordFunction(fun: FunDefn, isMethod: Bool): Unit =
         entries += Entry.NestedFunction(fun, isMethod)
-        val nested = fun.getOrComputeInlinerBodySummary
-        transitiveCallTargets ++= nested.transitiveCallTargets
-        containsSuper ||= nested.containsSuper
+        transitiveCallTargets ++= fun.getOrComputeInlinerBodySummary.transitiveCallTargets
       
       override def applyDefn(defn: Defn): Unit = defn match
         case fun: FunDefn =>
@@ -890,20 +886,14 @@ private[codegen] object InlinerBodySummary:
         case _ => super.applyDefn(defn)
       
       override def applyResult(result: Result): Unit = result match
-        case call @ Call(target @ TermSymbolPath(callee), argss) =>
+        case call @ Call(TermSymbolPath(callee), argss) =>
           entries += Entry.DirectCall(callee, call, hasCallGraphSource)
           if hasCallGraphSource then transitiveCallTargets += callee
-          applyPath(target)
           argss.foreach(_.foreach(applyArg))
         case _ => super.applyResult(result)
-
-      override def applyPath(path: Path): Unit = path match
-        case _: SuperSelect => containsSuper = true
-        case Value.SimpleRef(sym: BuiltinSymbol) if sym is sym.getState.superSymbol => containsSuper = true
-        case _ => super.applyPath(path)
     end new
     
-    InlinerBodySummary(entries.toList, transitiveCallTargets, containsSuper)
+    InlinerBodySummary(entries.toList, transitiveCallTargets)
 
 object FunDefn:
   /** Parameter bindings and the immutable erasure of a function definition, which `TermSymbol.irErasure` exposes for
@@ -1724,7 +1714,7 @@ case class Select(qual: Path, name: Tree.Ident)(val symbol: Opt[DefinitionSymbol
 /** Direct lookup on the lexical parent's prototype, with the original receiver as `this`.
   * `base` is the same stable parent operand used by the class definition: a direct class
   * reference or a previously evaluated value. No extends expression is re-evaluated at a
-  * super call. Lifting can capture the receiver and parent separately.
+  * super call. Both operands are explicit so lifting and inlining preserve their bindings.
   */
 case class SuperSelect(qual: Path, base: Path, key: Path)(val symbol: TermSymbol, val toLoc: Opt[Loc]) extends Path:
   def withLoc(loc: Opt[Loc]): SuperSelect = if loc == toLoc then this else copy()(symbol, loc)

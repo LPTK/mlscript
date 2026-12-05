@@ -1,7 +1,6 @@
 :.
 
-// Both helpers need their lexical parent, including the outer helper that contains the nested one.
-// Each function is small and directly called once.
+// Inlining both helpers moves the super access into the method, where JavaScript's own super syntax reads it.
 :soir
 :sjs
 :expect 42
@@ -25,15 +24,7 @@ class SuperChild extends SuperParent(40) with
 //│ };
 //│ define SuperChild⁰ as class SuperChild¹ extends SuperParent² {
 //│   method run⁰ = fun run¹(x) {
-//│     let lambda;
-//│     define lambda as fun lambda¹() {
-//│       let lambda1;
-//│       define lambda1 as fun lambda⁰() {
-//│         return super[SuperParent²](SuperChild¹.this).["add"](x)
-//│       };
-//│       return lambda⁰()
-//│     };
-//│     return lambda¹()
+//│     return super[SuperParent²](SuperChild¹.this).["add"](x)
 //│   }
 //│ };
 //│ set tmp = new SuperChild¹();
@@ -64,16 +55,7 @@ class SuperChild extends SuperParent(40) with
 //│     super(40);
 //│   }
 //│   run(x) {
-//│     let lambda;
-//│     const this$SuperChild = this;
-//│     lambda = (undefined, function () {
-//│       let lambda1;
-//│       lambda1 = (undefined, function () {
-//│         return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperChild), this$SuperChild, [x])
-//│       });
-//│       return runtime.safeCall(lambda1())
-//│     });
-//│     return runtime.safeCall(lambda())
+//│     return super.add(x)
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "SuperChild"];
@@ -83,7 +65,7 @@ class SuperChild extends SuperParent(40) with
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
 
-// Moving the enclosing function would also copy the local class's super constructor call.
+// Inlining the enclosing function copies the local class together with its super constructor call.
 :soir
 :expect 42
 @annotations.inline
@@ -92,16 +74,33 @@ fun construct(x: Int) =
   (new Local).add(2)
 construct(40)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ let x, Local, tmp;
 //│ @inline
-//│ define construct⁰ as fun construct¹(x) {
-//│   let Local, tmp;
-//│   define Local as class Local⁰ extends SuperParent² {};
-//│   set tmp = new Local⁰();
-//│   return tmp.add¹(2)
+//│ define construct⁰ as fun construct¹(x1) {
+//│   let Local1, tmp1;
+//│   define Local1 as class Local⁰ extends SuperParent² {};
+//│   set tmp1 = new Local⁰();
+//│   return tmp1.add¹(2)
 //│ };
-//│ return construct¹(40)
+//│ set x = 40;
+//│ define Local as class Local¹ extends SuperParent² {};
+//│ set tmp = new Local¹();
+//│ return tmp.add¹(2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
+
+// Each inlined copy of a local class reads super members through its own receiver and parent argument,
+// in a method and in a closure that escapes it.
+:expect [42, 52]
+@annotations.inline
+fun localOverride(n: Int) =
+  class Local extends SuperParent(n) with
+    override fun add(x: Int): Int = super.add(x) + 1
+    fun later() = () => super.add(1)
+  let local = new Local
+  local.add(local.later()())
+[localOverride(20), localOverride(25)]
+//│ = [42, 52]
 
 // Reserve the source name so the emitted callback binding needs a fresh JS identifier.
 let addTo = 0
@@ -126,8 +125,8 @@ class SuperCallback extends SuperParent(40) with
 //│   callback() {
 //│     let addTo1;
 //│     const this$SuperCallback = this;
-//│     addTo1 = function addTo(x) {
-//│       return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback), this$SuperCallback, [x])
+//│     addTo1 = function addTo(x1) {
+//│       return globalThis.Reflect.apply(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback), this$SuperCallback, [x1])
 //│     };
 //│     return addTo1
 //│   }
