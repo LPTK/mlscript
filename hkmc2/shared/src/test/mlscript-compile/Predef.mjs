@@ -371,16 +371,12 @@ runtime1 = function () {
     return instance
   }
   static enterHandleBlock(handler, body) {
-    let inlinedVal;
-    inlinedVal = runtime;
-    return runtime.safeCall(inlinedVal.enterHandleBlock(handler, body))
+    return runtime.safeCall(runtime.enterHandleBlock(handler, body))
   }
   static raiseUnhandledEffect() {
-    let tmp, inlinedVal, inlinedVal1;
-    inlinedVal = runtime;
-    inlinedVal1 = runtime;
-    tmp = inlinedVal1.FatalEffect;
-    return runtime.safeCall(inlinedVal.mkEffect(tmp, null))
+    let tmp;
+    tmp = runtime.FatalEffect;
+    return runtime.safeCall(runtime.mkEffect(tmp, null))
   }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Predef"];

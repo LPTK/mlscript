@@ -1,0 +1,34 @@
+:.
+
+// Inlining a getter that returns an imported variable leaves an alias of that variable at each call.
+// An imported variable holds one value while the program runs, so the uses of the alias read it directly.
+:soir
+import "../../mlscript-compile/Runtime.mjs"
+fun runtime: {mkEffect: (handler: Any, handlerFun: Function | Bool | null) -> Any, FatalEffect: Object} = Runtime
+fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ import "..." as Runtime;
+//│ define runtime⁰ as fun runtime¹() {
+//│   return Runtime
+//│ };
+//│ define raise⁰ as fun raise¹() {
+//│   let tmp;
+//│   set tmp = Runtime.FatalEffect⁰;
+//│   return Runtime.mkEffect⁰(tmp, null)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// A later block of a worksheet does not import the variable itself, and keeps the alias.
+:soir
+fun raiseLater() = runtime.mkEffect(runtime.FatalEffect, null)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ define raiseLater⁰ as fun raiseLater¹() {
+//│   let tmp, inlinedVal, inlinedVal1;
+//│   set inlinedVal = Runtime;
+//│   set inlinedVal1 = Runtime;
+//│   set tmp = inlinedVal1.FatalEffect⁰;
+//│   return inlinedVal.mkEffect⁰(tmp, null)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

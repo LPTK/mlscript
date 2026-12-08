@@ -82,7 +82,8 @@ class BlockSimplifier
         do ()
       
       if summon[Config].optimizer.dataFlowAnalysis then
-        val vp = new DataFlowAnalysis(localVars(res.main))
+        val importedVars = res.imports.iterator.map(_._1).collect[LocalVar] { case v: LocalVar => v }.toSet
+        val vp = new DataFlowAnalysis(localVars(res.main), importedVars)
         res = vp.apply(res)
         changed ||= vp.changed
         if vp.changed then log("▶ VP:\n" + printRes)
@@ -456,8 +457,13 @@ class BlockSimplifier
     * 
     * Note that if the program tree is changed, it is imperative to register the change,
     * otherwise dead assignment removal (which runs when no change was detected) will not work correctly,
-    * as it relies on object identity. */
-  class DataFlowAnalysis(localVars: Set[LocalVar]) extends BlockTransformer(SymbolSubst.Id), Helper, RefinesCasts:
+    * as it relies on object identity.
+    * 
+    * `localVars` are the variables that the program scopes or binds as parameters, and `importedVars` are
+    * the variables that its imports bind. The module system initializes an imported variable before any code
+    * of the program runs, and no assignment reaches it. */
+  class DataFlowAnalysis(localVars: Set[LocalVar], importedVars: Set[LocalVar])
+      extends BlockTransformer(SymbolSubst.Id), Helper, RefinesCasts:
     
     
     val capturedVars = MutSet.empty[LocalVar]
@@ -702,7 +708,7 @@ class BlockSimplifier
             case c @ CastPath(Value.Lit(_), _, false) => c
             case _ => false
           val refs = opt match
-            case S((r @ Value.SimpleRef(lv: LocalVar)) -> rhs) =>
+            case S((r @ Value.SimpleRef(lv: LocalVar)) -> rhs) if !importedVars(lv) =>
               val requirement = lv -> rhs
               TrackedRef(r, Set.single(requirement)) :: rhs.valueAnalysis.refs
             case S(ref -> rhs) =>
@@ -710,6 +716,7 @@ class BlockSimplifier
                 // * Other types of direct references don't need requirements because they cannot be reassigned:
                 // * indeed, `mut val` is not valid outside of an object/module scope,
                 // * and if defined in such a scope, a `mut val x` would be referred to through `this.x`.
+                // * Imported variables cannot be reassigned either (see `importedVars`).
                 Set.empty
               ) :: rhs.valueAnalysis.refs
             case N => Nil
@@ -847,10 +854,15 @@ class BlockSimplifier
       val lhs2 = applyLocalAssignLhs(lhs)
       val varAsst = rhs.match
         case r @ Value.SimpleRef(sym: LocalVar) =>
+          // * An imported variable holds one value while the program runs (see `importedVars`), like the other
+          // * references that have no assignment fact. The definitions of the program capture it, and the rule
+          // * below excludes captured variables: without this case, the alias that inlining a getter such as
+          // * `fun runtime = Runtime` leaves at each of its calls stays in the program.
+          if importedVars(sym) then S(r -> Unknown)
           // * Cross-unit inlining may expose a local owned by another compilation unit. This
           // * intraprocedural analysis does not see that unit's assignments or captures, so only
           // * locals declared in the program being analyzed may participate in alias propagation.
-          if !localVars(sym) || capturedVars(sym) then N
+          else if !localVars(sym) || capturedVars(sym) then N
           else S(r -> accessAssignedResults(sym))
         case r: Value.RefLike => S(r -> Unknown)
         case _ => N
