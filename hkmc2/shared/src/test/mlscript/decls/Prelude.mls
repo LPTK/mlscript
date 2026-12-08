@@ -642,6 +642,6 @@ declare open class HTMLElement {
 
 // Shared read interfaces for arrays, strings, and lazy views. Element types are
 // covariant, so using these interfaces does not widen an invariant collection.
-type Indexable[out A] = {length: Int, at: Int -> A, slice: Function}
+type Indexable[out A] = {length: Int, at: Int -> A, slice: (Int?, Int?) -> Indexable[A]}
 type IterableIndexable[out A] = Indexable[A] & Iterable[A]
 

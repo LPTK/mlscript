@@ -265,11 +265,10 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         Tuple.split = tmp8;
       }
       static slice(xs, i, j) {
-        let tmp8, tmp9, method;
-        method = xs.slice;
+        let tmp8, tmp9;
         tmp8 = xs.length;
         tmp9 = tmp8 - j;
-        return runtime.safeCall(method.call(xs, i, tmp9))
+        return runtime.safeCall(xs.slice(i, tmp9))
       }
       static sliceArray(xs, i, j) {
         let tmp8, tmp9;

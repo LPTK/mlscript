@@ -288,12 +288,11 @@ fun f(a)(...z) = if z is
 //│       Array(0) =>
 //│         return a
 //│       Array(1+) =>
-//│         let inlinedVal, tmp1, tmp2, method;
+//│         let inlinedVal, tmp1, tmp2;
 //│         do runtime⁰.Tuple⁰.get⁰(z, 0);
-//│         set method = z.slice¹;
 //│         set tmp1 = z.length¹;
 //│         set tmp2 = -¹(tmp1, 0);
-//│         set inlinedVal = method.call⁰(z, 1, tmp2);
+//│         set inlinedVal = z.slice¹(1, tmp2);
 //│         set xs = (inlinedVal as! Array⁰);
 //│         set tmp = +⁰(a, 1);
 //│         set a = tmp;
@@ -512,12 +511,11 @@ fun f(n)(a)(...z) =
 //│           Array(0) =>
 //│             return a
 //│           Array(1+) =>
-//│             let tmp2, inlinedVal, tmp3, tmp4, method;
+//│             let tmp2, inlinedVal, tmp3, tmp4;
 //│             do runtime⁰.Tuple⁰.get⁰(z, 0);
-//│             set method = z.slice¹;
 //│             set tmp3 = z.length¹;
 //│             set tmp4 = -¹(tmp3, 0);
-//│             set inlinedVal = method.call⁰(z, 1, tmp4);
+//│             set inlinedVal = z.slice¹(1, tmp4);
 //│             set xs = (inlinedVal as! Array⁰);
 //│             set tmp1 = +⁰(a, 1);
 //│             set tmp2 = mut [...xs];
