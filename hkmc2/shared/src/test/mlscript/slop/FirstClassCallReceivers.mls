@@ -1,5 +1,18 @@
 :.
 
+set globalThis.ReplaceableMethod = globalThis.eval("(class { constructor() { this.value = 40 } run(x) { return (y) => this.value + x + y } swap() { this.run = () => () => -1; return 1 } })")
+
+// `run` is declared as a method, so its call reads it where it applies it, after the arguments.
+// This host breaks the declaration: its argument replaces the method, and the call applies the replacement.
+:ftc
+:expect -1
+declare class ReplaceableMethod with
+  fun run(x: Int)(y: Int): Int
+  fun swap(): Int
+fun invoke(target: ReplaceableMethod) = target.run(target.swap())(1)
+invoke(new mut ReplaceableMethod)
+//│ = -1
+
 set globalThis.NativeMethod = globalThis.eval("(class { constructor() { this.value = 40 } run(x) { return (y) => this.value + x + y } one() { return 1 } })")
 
 // A declared method keeps its selection on the call and reads its receiver. The function that it returns
@@ -9,21 +22,21 @@ set globalThis.NativeMethod = globalThis.eval("(class { constructor() { this.val
 declare class NativeMethod with
   fun run(x: Int)(y: Int): Int
   fun one(): Int
-fun invoke(target: NativeMethod) = target.run(target.one())(1)
-invoke(new mut NativeMethod)
+fun invokeNative(target: NativeMethod) = target.run(target.one())(1)
+invokeNative(new mut NativeMethod)
 //│ = 42
 
-set globalThis.ReplaceableMethod = globalThis.eval("(class { constructor() { this.value = 40 } get run() { return function (x) { return this.value + x + 1 } } swap() { Object.defineProperty(this, 'run', {value: () => -1}); return 1 } })")
+set globalThis.ReplaceableAccessor = globalThis.eval("(class { constructor() { this.value = 40 } get run() { return function (x) { return this.value + x + 1 } } swap() { Object.defineProperty(this, 'run', {value: () => -1}); return 1 } })")
 
 // A member declared without a parameter list can be an accessor. The native function that it supplies is
 // saved before an argument replaces the member, and reads its receiver when it is applied.
 :ftc
 :expect 42
-declare class ReplaceableMethod with
+declare class ReplaceableAccessor with
   fun run: Function
   fun swap(): Int
-fun invokeSaved(target: ReplaceableMethod) = target.run(target.swap())
-invokeSaved(new mut ReplaceableMethod)
+fun invokeSaved(target: ReplaceableAccessor) = target.run(target.swap())
+invokeSaved(new mut ReplaceableAccessor)
 //│ = 42
 
 // A field containing a converted function object calls that object's implementation.

@@ -56,11 +56,12 @@ fun sum2 = case
 //│     if (runtime.Tuple.isArrayLike(caseScrut) && caseScrut.length === 0) {
 //│       return 0
 //│     } else if (runtime.Tuple.isArrayLike(caseScrut) && caseScrut.length >= 2) {
-//│       let inlinedVal, tmp8, tmp9;
+//│       let inlinedVal, tmp8, tmp9, method;
 //│       element0$ = runtime.Tuple.get(caseScrut, 0);
+//│       method = caseScrut.slice;
 //│       tmp8 = caseScrut.length;
 //│       tmp9 = tmp8 - 1;
-//│       inlinedVal = runtime.safeCall(caseScrut.slice(1, tmp9));
+//│       inlinedVal = runtime.safeCall(method.call(caseScrut, 1, tmp9));
 //│       lastElement1$3 = runtime.Tuple.get(caseScrut, -1);
 //│       tmp5 = element0$ + lastElement1$3;
 //│       tmp6 = sum2();

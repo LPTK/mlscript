@@ -612,6 +612,22 @@ final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: Rec
   def root: RecordFieldSymbol = origin match
     case Origin.Copied(field) => field.root
     case Origin.Declared | _: Origin.Merged => this
+  /** Whether this field is a method: an immutable field whose record type spells out its parameter lists with
+    * unparenthesized arrows, as in `at: Int -> A` (see TermDefinition). Such a field holds the same function
+    * for as long as its record exists, and reading it runs no code.
+    *
+    * The parentheses of `at: (Int -> A)` declare a field that holds a function value. Like any other value,
+    * a host object can compute it in an accessor, and code that sees the same record with a mutable field
+    * can replace it.
+    *
+    * A copy of a method is one unless its record is mutable. A field merged from the declarations of an
+    * intersection is a method if one of them declares a method and none makes it mutable: a record of the
+    * intersection satisfies each declaration.
+    */
+  def isMethod: Bool = !mutable && (origin match
+    case Origin.Declared => defn.exists(_.signatureParams.nonEmpty)
+    case Origin.Copied(field) => field.isMethod
+    case Origin.Merged(fields) => fields.exists(_.isMethod))
   override protected def ownsErasureSlot: Bool = origin == Origin.Declared
   override def isErasureReady: Bool = origin match
     case Origin.Declared => super.isErasureReady
@@ -652,6 +668,8 @@ object RecordFieldSymbol:
 final class RecordFieldAlternativesSymbol(val fields: Ls[RecordFieldSymbol])(using State)
     extends TermSymbol(syntax.RecordField, N, new Tree.Ident(fields.head.nme)):
   require(fields.sizeIs >= 2, "Alternatives stand for several fields")
+  /** Whether the selection reads a method whichever of the `fields` the record has (see RecordFieldSymbol.isMethod). */
+  def isMethod: Bool = fields.forall(_.isMethod)
   override protected def ownsErasureSlot: Bool = false
   override def isErasureReady: Bool = fields.forall(_.isErasureReady)
   // Unknown is one of the joined representations: it has no common representation with an unboxed primitive.

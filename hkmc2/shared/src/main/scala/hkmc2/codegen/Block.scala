@@ -43,6 +43,8 @@ lookup, lowering saves the method before evaluating the arguments, then applies 
 with JavaScript's `call` (see `Lowering.lowerReceiverCall`).
 A direct member call can follow local closure definitions and referentially transparent argument setup.
 A member that a declaration gives a parameter list is a method: its selection is stable and stays on its call.
+A record type declares one with unparenthesized arrows, as in `at: Int -> A`, whereas the field of
+`at: (Int -> A)` holds a function value, whose read is ordered like that of any other value.
 A pass that moves argument evaluation across a member lookup must preserve their order when observable.
 A record field written with an identifier, as in `x: e`, declares a variable of the record's block,
 which the record reads once the block has run

@@ -686,8 +686,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
               case call =>
                 val prefix = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callPrefix")
                 Assign(prefix, call, applyNext(prefix.asSimpleRef))
+        // A declared result that the call's own type fits, such as `Any`, adds nothing to that type.
+        def narrows(known: ErasedValueType): Bool =
+          !ErasedType.needsCast(call.erasedType_!.canonicalize, known.canonicalize).contains(false)
         resultType match
-          case S(known) if fun isnt selection =>
+          case S(known) if (fun isnt selection) && narrows(known) =>
             // The saved function has lost its signature, but its declaration gives the result type.
             // JavaScript uses one value representation, so the ascription requires no conversion.
             // Ascribe the saved value to keep the call visible to handler lowering.
@@ -724,15 +727,13 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case spread => Spd(SpreadKind.Eager, spread, droppable = false) :: Nil
     prepareCallTuple(first, fields, expected(params, first)): (before, as) =>
       // A call that keeps the selection reads the member after the statements of `before`.
-      val canPrecedeRead: Result => Bool =
-        // Reading a member that is no accessor runs no code, so it commutes with computations that only read.
-        if selection.isPure then _.isPure
-        // An accessor can run any code. Only results that no code can observe or change can precede it.
-        else _.isReferentiallyTransparent
       // A declaration with a parameter list states that the member is a method: reading it runs no code,
       // and the arguments do not replace it. The operands of `selection` are stable (see [[calleeTerm]]),
       // so the selection of such a member yields the same function after the statements of `before`.
-      val direct = member.exists(erasure.isStableMember) || onlyPreparesOperands(before)(canPrecedeRead)
+      // Any other member can be an accessor, which can run any code, or hold a value that the arguments
+      // replace. Only results that no code can observe or change can precede its read.
+      val direct = member.exists(erasure.isStableMember)
+        || onlyPreparesOperands(before)(_.isReferentiallyTransparent)
       if direct then Begin(before, applyFirst(selection, N, as))
       else capture((saved, obj) => Begin(before, applyFirst(saved, obj, as)))
 

@@ -11,8 +11,8 @@ staged module ReceiverCode with
 //│ >   tmp = obj.swap()
 //│ >   method.call(obj, tmp)
 
-// The argument replaces the selected method. The original method reads its receiver.
-// The outer argument runs after the original method returns.
+// The argument replaces the selected method. The original method reads its receiver; its own 'call'
+// property cannot be used to invoke it. The outer argument runs after the original method returns.
 fun makeHost() = globalThis.eval("""({
   tag: "original",
   log: "",
@@ -23,6 +23,7 @@ fun makeHost() = globalThis.eval("""({
       const tag = this.tag
       return y => tag + ":" + y
     }
+    f.call = null
     return f
   },
   swap() {
@@ -36,12 +37,14 @@ fun makeHost() = globalThis.eval("""({
   }
 })""")
 
-:expect "original:gsrl"
+// A call that saves the function of an unresolved member applies it with the function's `call`,
+// which this host hides.
+:re
 fun dynamicCall(obj: dyn) = obj.run(obj.swap())(obj.later())
 dynamicCall(makeHost())
-//│ = "original:gsrl"
+//│ ═══[RUNTIME ERROR] TypeError: method.call is not a function
 
-:expect "original:okgsrl"
+:re
 fun computedCall(obj: dyn, key: Str) =
   fun receiver() =
     set obj.log = obj.log + "o"
@@ -51,23 +54,85 @@ fun computedCall(obj: dyn, key: Str) =
     key
   receiver().(lookupKey())(obj.swap())(obj.later())
 computedCall(makeHost(), "run")
-//│ = "original:okgsrl"
+//│ ═══[RUNTIME ERROR] TypeError: method1.call is not a function
 
-:expect "original:gsrl"
+// The record type declares `run` as a method, so the call reads it where it applies it, after the argument.
+// This host breaks the declaration: the argument replaces the method, and the call applies the replacement.
+:expect "replacement"
 fun structuralCall(obj: {run: Int -> Str -> Str, swap: () -> Int, later: () -> Str}) =
   obj.run(obj.swap())(obj.later())
 structuralCall(makeHost())
+//│ = "replacement"
+
+declare class DeclaredHost with
+  fun run(x: Int)(y: Str): Str
+  fun swap(): Int
+  fun later(): Str
+
+// The class declares `run` as a method too, and the call applies the replacement.
+:expect "replacement"
+fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
+declaredCall(makeHost())
+//│ = "replacement"
+
+// The same host with functions that have the `call` of functions.
+fun makeCallableHost() = globalThis.eval("""({
+  tag: "original",
+  log: "",
+  get run() {
+    this.log += "g"
+    return function(x) {
+      this.log += "r"
+      const tag = this.tag
+      return y => tag + ":" + y
+    }
+  },
+  swap() {
+    this.log += "s"
+    Object.defineProperty(this, "run", {value: x => y => "replacement"})
+    return 0
+  },
+  later() {
+    this.log += "l"
+    return this.log
+  }
+})""")
+
+// An unresolved member can be an accessor: the call reads it before the argument, which replaces it.
+:expect ["original:gsrl", "original:okgsrl"]
+[dynamicCall(makeCallableHost()), computedCall(makeCallableHost(), "run")]
+//│ = ["original:gsrl", "original:okgsrl"]
+
+// The parentheses declare a field that holds a function value, which is read before the argument.
+:sir
+:expect "original:gsrl"
+fun fieldValueCall(obj: {run: (Int -> Str -> Str), swap: () -> Int, later: () -> Str}) =
+  obj.run(obj.swap())(obj.later())
+fieldValueCall(makeCallableHost())
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let tmp;
+//│ define fieldValueCall⁰ as fun fieldValueCall¹(obj) {
+//│   let tmp1, method, callPrefix, tmp2;
+//│   set method = obj.run⁰;
+//│   set tmp1 = obj.swap⁰();
+//│   set callPrefix = method.call⁰(obj, tmp1);
+//│   set tmp2 = obj.later⁰();
+//│   return (callPrefix(tmp2) as! Str⁰)
+//│ };
+//│ set tmp = makeCallableHost⁰();
+//│ return fieldValueCall¹(tmp)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = "original:gsrl"
 
 // A declared value can be an accessor, which runs before the arguments.
-declare class DeclaredHost with
+declare class AccessorHost with
   val run: (Int -> Str -> Str)
   fun swap(): Int
   fun later(): Str
 
 :expect "original:gsrl"
-fun declaredCall(obj: DeclaredHost) = obj.run(obj.swap())(obj.later())
-declaredCall(makeHost())
+fun accessorCall(obj: AccessorHost) = obj.run(obj.swap())(obj.later())
+accessorCall(makeCallableHost())
 //│ = "original:gsrl"
 
 // A declaration with a parameter list states that the member is a method. Reading a method runs no code
@@ -91,9 +156,9 @@ methodCall(globalThis.eval("""({
 //│ let tmp;
 //│ define methodCall⁰ as fun methodCall¹(obj) {
 //│   let tmp1, callPrefix, tmp2, callResult;
-//│   set tmp1 = obj.swap⁰();
-//│   set callPrefix = obj.run⁰(tmp1);
-//│   set tmp2 = obj.later⁰();
+//│   set tmp1 = obj.swap¹();
+//│   set callPrefix = obj.run¹(tmp1);
+//│   set tmp2 = obj.later¹();
 //│   set callResult = callPrefix(tmp2);
 //│   return (callResult as!! Str⁰)
 //│ };
@@ -140,10 +205,10 @@ compare({run: x => x}, 7, 7)
 //│   return obj.run﹖(tmp1)
 //│ };
 //│ @private
-//│ define run1 as fun run¹(x) {
+//│ define run1 as fun run²(x) {
 //│   return x
 //│ };
-//│ set run = run¹;
+//│ set run = run²;
 //│ set tmp = { "run": run };
 //│ return compare¹(tmp, 7, 7)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -210,16 +275,16 @@ typedArithmetic({run: x => x}, 1, 2, "a")
 //│   return [tmp3, tmp5, tmp7]
 //│ };
 //│ @private
-//│ define run1 as fun run²(x) {
+//│ define run1 as fun run³(x) {
 //│   return x
 //│ };
-//│ set run = run²;
+//│ set run = run³;
 //│ set tmp = { "run": run };
 //│ return typedArithmetic¹(tmp, 1, 2, "a")
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [5, "a!", true]
 
-// Reading a record field runs no code, so the call can read its function after the fields its arguments read.
+// The record type declares `run` as a method, so the call reads it after the fields that its arguments read.
 :sir
 :expect 6
 fun fieldArguments(r: {run: Int -> Int, n: Int, mut m: Int}) = r.run(r.n + r.m)
@@ -231,17 +296,44 @@ fieldArguments({run: x => x * 2, n: 1, mut m: 2})
 //│   set tmp1 = r.n⁰;
 //│   set tmp2 = r.m⁰;
 //│   set tmp3 = +⁰(tmp1, tmp2);
-//│   return r.run³(tmp3)
+//│   return r.run⁴(tmp3)
 //│ };
 //│ @private
-//│ define run1 as fun run⁴(x) {
+//│ define run1 as fun run⁵(x) {
 //│   return *⁰(x, 2)
 //│ };
-//│ set run = run⁴;
+//│ set run = run⁵;
 //│ set n = 1;
 //│ set m = 2;
 //│ set tmp = mut { "run": run, "n": n, "m": m };
 //│ return fieldArguments¹(tmp)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 6
+
+// A field that holds a function value is read before a mutable field, which an accessor could assign.
+:sir
+:expect 6
+fun fieldValueArguments(r: {run: (Int -> Int), n: Int, mut m: Int}) = r.run(r.n + r.m)
+fieldValueArguments({run: x => x * 2, n: 1, mut m: 2})
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let run, n, m, tmp, run1;
+//│ define fieldValueArguments⁰ as fun fieldValueArguments¹(r) {
+//│   let tmp1, tmp2, tmp3, method;
+//│   set method = r.run⁶;
+//│   set tmp1 = r.n¹;
+//│   set tmp2 = r.m¹;
+//│   set tmp3 = +⁰(tmp1, tmp2);
+//│   return (method.call⁰(r, tmp3) as! Int⁰)
+//│ };
+//│ @private
+//│ define run1 as fun run⁷(x) {
+//│   return *⁰(x, 2)
+//│ };
+//│ set run = run⁷;
+//│ set n = 1;
+//│ set m = 2;
+//│ set tmp = mut { "run": run, "n": n, "m": m };
+//│ return fieldValueArguments¹(tmp)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 6
 
@@ -256,8 +348,8 @@ fun replaceRecordCallee() =
 replaceRecordCallee()
 //│ = "old"
 
-// A declared host method is itself an object, which can be the receiver of a second call. A saved call
-// evaluates its receiver once: the function that `call` is read from is the one that it is applied to.
+// A declared host method is itself an object. It can be the receiver of a second call even when
+// evaluating the arguments replaces the first property.
 :expect "old"
 declare class MutableMethods with
   fun method(x): Str
@@ -275,19 +367,34 @@ fun declaredNumber(host: IntHost): Int32 = host.number(host.prepare())
 declaredNumber(globalThis.eval("({number(x) { return x }, prepare() { return 42 }})"))
 //│ = 42
 
-// An argument can return before the selected function runs. Its property getter has already run.
+// An argument can return before the selected function runs. `run` is declared as a method,
+// which the call reads where it applies it: the getter of this host has not run.
 fun skipCall(obj: DeclaredHost) = obj.run(return "")("unused")
 
 :ftc
 fun skipConvertedCall(obj: DeclaredHost) = obj.run(return "")("unused")
 
-:expect "gg"
+:expect ""
 let skipped = makeHost()
 skipCall(skipped)
 skipConvertedCall(skipped)
 skipped.log
+//│ = ""
+//│ skipped = {tag: "original", log: "", run: [Getter], swap: fun swap, later: fun later}
+
+// The getter of a member that can be an accessor has already run when the argument returns.
+fun skipAccessorCall(obj: AccessorHost) = obj.run(return "")("unused")
+
+:ftc
+fun skipConvertedAccessorCall(obj: AccessorHost) = obj.run(return "")("unused")
+
+:expect "gg"
+let skippedAccessor = makeHost()
+skipAccessorCall(skippedAccessor)
+skipConvertedAccessorCall(skippedAccessor)
+skippedAccessor.log
 //│ = "gg"
-//│ skipped = {tag: "original", log: "gg", run: [Getter], swap: fun swap, later: fun later}
+//│ skippedAccessor = {tag: "original", log: "gg", run: [Getter], swap: fun swap, later: fun later}
 
 // Without a declaration, the dynamic argument and result slots have the unknown reference representation.
 :ge
