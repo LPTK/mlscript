@@ -1117,7 +1117,8 @@ set xs.[0] = v       // index assignment
 ```
 
 The resolver uses the known array shapes of `xs` to resolve members on
-`xs.[i]`. Shapes with no array interface contribute no element
+`xs.[i]`. For example, `Array[A] & Array[B]` supplies members from both
+`A` and `B`. Shapes with no array interface contribute no element
 information. The index operation itself is allowed in either case.
 
 The unchecked form `xs![i]` gives the result type `dyn`. Both forms

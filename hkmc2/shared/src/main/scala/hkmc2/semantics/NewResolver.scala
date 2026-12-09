@@ -3040,15 +3040,16 @@ class NewResolver:
       case DynSel(prefix, _, true, _) => S(prefix)
       case _ => N
     receiver.foreach: prefix =>
-      listenTermViews(prefix): array =>
-        val (head, context) = array.applicationHead
-        head match
-          case nominal: NominalInstanceView => arrayElementType(nominal).foreach: element =>
-            listenTerm(rhs): value =>
-              value.enter(context) match
-                case value: TermShape => inferTypeArguments(element.input, value, context, S(rhs))
-                case NoShape => ()
-          case _ => ()
+      listenTerm(prefix): shape =>
+        listenConstraintViews(shape): array =>
+          val (head, context) = array.applicationHead
+          head match
+            case nominal: NominalInstanceView => arrayElementType(nominal).foreach: element =>
+              listenTerm(rhs): value =>
+                value.enter(context) match
+                  case value: TermShape => inferTypeArguments(element.input, value, context, S(rhs))
+                  case NoShape => ()
+            case _ => ()
 
   private[semantics] def listenTupleField(field: TupleShape.Fixed)(listener: Listener)(using ResolutionContext): Unit =
     listenTupleFieldContents(field)(listener, argument => listener(instanceShape(argument.output)))
@@ -3093,13 +3094,17 @@ class NewResolver:
     * constructor creates empty slots.
     */
   private[semantics] def listenArrayElements(shape: TermShape)(listener: Listener)(using ResolutionContext): Unit =
-    shape.applicationHead._1 match
-      case tuple: TupleShape =>
-        listenArrayElements(tuple.arrayParent)(element =>
-          transportShape(element, shape.applicationHead._2) match
-            case value: TermShape => listener(value)
-            case NoShape => ())
-      case _ => listenClassArgument(shape, prelude.builtins.Array.defn.get)(listener)
+    def elementOf(shape: TermShape): Opt[DeclaredType] = shape match
+      case Marked(tuple: TupleShape, marks) =>
+        elementOf(tuple.arrayParent).map(transportType(_, marks :: Nil))
+      case Marked(view: IntersectionView, marks) =>
+        // Each array component describes the same element. Keep its bounds symbolic so member
+        // lookup can combine them without enumerating the alternatives of every component here.
+        val element = view.values.iterator.flatMap(elementOf).reduceOption: (left, right) =>
+          combinedType(left.resolution, left, right, union = false, Set.empty)
+        element.map(transportType(_, marks :: Nil))
+      case _ => classArgumentOutput(shape, prelude.builtins.Array.defn.get)
+    elementOf(shape).foreach(tpe => listener(instanceShape(tpe)))
 
   /** Follow the actual iteration protocol. Each spread owns stable selection and
     * application sites; all operand alternatives contribute to one element host.
@@ -3151,34 +3156,25 @@ class NewResolver:
           method => applyShape(method, flow.iterator.rhs, flow.iterator, checked = false)
 
   private[semantics] def listenPromisePayload(shape: TermShape)(listener: Listener)(using ResolutionContext): Bool =
-    listenClassArgument(shape, prelude.builtins.Promise.defn.get)(listener)
+    val payload = classArgumentOutput(shape, prelude.builtins.Promise.defn.get)
+    payload.foreach(tpe => listener(instanceShape(tpe)))
+    payload.isDefined
 
-  /** Read the sole type argument of a nominal instance or an inferred construction.
-    * Marks leave the allocation and enclosing scopes before the payload is observed.
+  /** The read bound of the sole type parameter of `cls`, as seen from the receiver.
+    * An inferred construction refers to the parameter that receives values from its allocation.
     */
-  private def listenClassArgument(shape: TermShape, cls: ClassLikeDef)(listener: Listener)(using ResolutionContext): Bool =
+  private def classArgumentOutput(shape: TermShape, cls: ClassLikeDef)(using ResolutionContext): Opt[DeclaredType] =
     softAssert(cls.tparams.length == 1, "The observed class must have one type parameter")
     val param = cls.tparams.head.sym
     val ShapeParts(source, instances, _) = shapeParts(shape)
-    val head = source.applicationHead._1
-    val context = source.applicationHead._2
-    def receive(element: TermShape)(using ResolutionContext): Unit = transportShape(element, context) match
-      case value: TermShape => listener(value)
-      case NoShape => ()
-    head match
-      case nominal: NominalInstanceView => nominal.ancestor(cls) match
-        case S(instance) =>
-          instance.bindings.get(param) match
-            case S(bound) =>
-              listenTypeInstances(bound.output.instantiate(instances))(receive)
-              true
-            case N => false
-        case N => false
+    val (head, context) = source.applicationHead
+    val bound = head match
+      case nominal: NominalInstanceView =>
+        nominal.ancestor(cls).flatMap(_.bindings.get(param)).map(_.output.instantiate(instances))
       case defn: DefnShape if defn.clsDef.contains(cls) && source.isInstanceOfClass(cls) =>
-        val parameter = instances.getOrElse(param, param)
-        listenTypeParameterValues(rctx.typeParameter(parameter))(receive)
-        true
-      case _ => false
+        S(parameterType(rctx.typeParameter(instances.getOrElse(param, param))))
+      case _ => N
+    bound.map(tpe => transportType(tpe.instantiate(rctx.instances), context))
 
   /** Subscribe once to complete argument-tuple candidates. A pending spread is not
     * an argument, nor evidence of an arity mismatch; each resolved combination is.

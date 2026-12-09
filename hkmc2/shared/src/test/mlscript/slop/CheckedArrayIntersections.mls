@@ -7,20 +7,48 @@ isAnswer(globalThis.eval("Object.assign([42], {tag: 1})"))
 //│ = true
 
 // Both array conjuncts describe the same element, which provides both fields.
-:fixme
 :expect 42
 fun sum(xs: Array[{x: Int}] & Array[{y: Int}]) =
   let item = xs.[0]
   item.x + item.y
 sum([{x: 30, y: 12}])
-//│ ╔══[COMPILATION ERROR] This selection of member 'x' has no resolved target
-//│ ║  l.+3: 	  item.x + item.y
-//│ ╙──      	  ^^^^^^
-//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
-//│ ═══[RUNTIME ERROR] Expected: '42', got: 'undefined'
+//│ = 42
+
+// A downstream lookup on the combined interface can also diagnose a missing member.
+:ge
+fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
+//│ ║        	                                                       ^^^^^^
+//│ ╟── Intersection of record types does not contain member 'z'
+//│ ╟── This record type contributes to the intersection.
+//│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
+//│ ║        	                       ^^^^^^
+//│ ╟── This record type contributes to the intersection.
+//│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
+//│ ╙──      	                                         ^^^^^^
+
+// The array component supplies T across both indexes and the call to first.
+:expect 42
+fun first[T](xs: Array[Array[T]] & {tag: Int}) = xs.[0].[0]
+let tagged = globalThis.eval("Object.assign([[{value: 42}]], {tag: 1})")
+first[{value: Int}](tagged).value
+//│ = 42
+//│ tagged = [[{value: 42}]]
 
 // A union alternative with no array interface contributes no element candidates.
 :expect 42
 fun read(xs: Array[{value: Int}] | {tag: Int}) = xs.[0].value
 read([{value: 42}])
 //│ = 42
+
+// A write through the array component supplies the element read back through T.
+:expect 42
+private fun put[T](xs: Array[T] & {tag: Int}, value) =
+  set xs.[0] = value
+  xs.[0]
+let empty = mut []
+globalThis.Object.assign(empty, {tag: 1})
+put(empty, {value: 42}).value
+//│ = 42
+//│ empty = [{value: 42}]
