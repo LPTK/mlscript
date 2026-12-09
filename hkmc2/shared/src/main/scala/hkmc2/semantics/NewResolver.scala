@@ -3174,15 +3174,20 @@ class NewResolver:
     softAssert(cls.tparams.length == 1, "The observed class must have one type parameter")
     val param = cls.tparams.head.sym
     val ShapeParts(source, instances, _) = shapeParts(shape)
-    val (head, context) = source.applicationHead
+    val head = source.applicationHead._1
+    val context = source.applicationHead._2
     def receive(element: TermShape)(using ResolutionContext): Unit = transportShape(element, context) match
       case value: TermShape => listener(value)
       case NoShape => ()
     head match
-      case nominal: NominalInstanceView =>
-        val argument = nominal.ancestor(cls).flatMap(_.bindings.get(param))
-        argument.foreach(bound => listenTypeInstances(bound.output.instantiate(instances))(receive))
-        argument.isDefined
+      case nominal: NominalInstanceView => nominal.ancestor(cls) match
+        case S(instance) =>
+          instance.bindings.get(param) match
+            case S(bound) =>
+              listenTypeInstances(bound.output.instantiate(instances))(receive)
+              true
+            case N => false
+        case N => false
       case defn: DefnShape if defn.clsDef.contains(cls) && source.isInstanceOfClass(cls) =>
         val parameter = instances.getOrElse(param, param)
         listenTypeParameterValues(rctx.typeParameter(parameter))(receive)

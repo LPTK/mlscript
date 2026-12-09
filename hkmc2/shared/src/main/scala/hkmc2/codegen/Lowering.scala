@@ -89,7 +89,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   val newResolution: Bool = config.language.useNewResolution
   val strictResolution: Bool = config.language.strictResolution
   val eagerResolution: Bool = config.language.eagerResolution
-  private val targetsJS = config.target.isInstanceOf[CompilationTarget.JS]
+  private def targetsJS: Bool = config.target.isInstanceOf[CompilationTarget.JS]
   
   /** Whether a reference cannot be compiled: either an error was reported for it, or it targets a definition
     * marked as erroneous, such as one of the definitions of a name rejected by Elaborator.

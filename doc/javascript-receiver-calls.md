@@ -38,7 +38,7 @@ For a checked `obj.tag`, `runtime.checkSelect(tmp.tag, "tag", tmp)` uses
 the same receiver for the field read and the subsequent method-marker check.
 Lowering evaluates a compound receiver once. Copy propagation keeps the
 temporary if the getter could reassign the original binding. The selection
-carries its definition's check setting through inlining.
+stays unchecked when its definition disables checks and a checked caller inlines it.
 
 `DynSelectKind.ArrayIdx` represents array indexing. The JavaScript backend
 emits `xs.at(i)` and copy propagation can rely on the lookup of the array

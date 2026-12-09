@@ -217,6 +217,14 @@ set current = globalThis.eval("({tag: 7, get tag$__checkNotMethod() { throw new 
 readUncheckedTag()
 //│ = 7
 
+// An unchecked read can observe a missing JavaScript property as undefined after inlining.
+:noSanityCheck
+@annotations.inline fun optionalTagAbsent(value: dyn) = value.tag === unsafe.undefined
+
+:expect true
+optionalTagAbsent(globalThis.eval("({})"))
+//│ = true
+
 // A constant right-hand side can still rebind the source of a pending copy.
 :expect [41, 42]
 set current = 41
