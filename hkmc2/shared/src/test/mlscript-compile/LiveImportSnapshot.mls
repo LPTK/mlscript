@@ -7,3 +7,11 @@ module LiveImportSnapshot with
     let saved = Foreign
     do Foreign.swap()
     [saved.tag, Foreign.tag]
+
+  fun readOperands() =
+    let values = [Foreign, Foreign.swap(), Foreign]
+    values.[0] !== values.[2]
+
+  fun passToGetter() =
+    let host = globalThis.eval("swap => ({get run() { swap(); return x => x }})")(() => Foreign.swap())
+    host.run(Foreign) === Foreign

@@ -49,7 +49,7 @@ final class Erasure(root: Statement, report: Raise, sharedLocals: Set[LocalVarSy
   def isStableLocal(sym: LocalVarSymbol): Bool = sym match
     // Pattern compilation creates assignments to its state variables after source erasure.
     case tmp: TempSymbol => !tmp.mut
-    case sym: VarSymbol => !sym.mut || !unstableLocals(sym)
+    case sym: VarSymbol => !sym.getState.isLiveImport(sym) && (!sym.mut || !unstableLocals(sym))
 
   /** Whether a reference to `sym`, or its selection from a stable prefix, always yields the same value.
     * Classes, modules, objects, patterns, functions with parameter lists, stable record fields, and immutable values do.

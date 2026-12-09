@@ -67,13 +67,15 @@ runtime1 = function () {
       }
       constructor() {
         Predef.Symbols = this;
-        let tmp3, tmp4, tmp5, tmp6;
-        tmp3 = RuntimeJS.symbols;
-        tmp4 = tmp3.prettyPrint;
-        this.prettyPrint = tmp4;
-        tmp5 = RuntimeJS.symbols;
-        tmp6 = tmp5.definitionMetadata;
-        this.definitionMetadata = tmp6;
+        let tmp3, tmp4, tmp5, tmp6, tmp7, tmp8;
+        tmp3 = RuntimeJS;
+        tmp4 = tmp3.symbols;
+        tmp5 = tmp4.prettyPrint;
+        this.prettyPrint = tmp5;
+        tmp6 = RuntimeJS;
+        tmp7 = tmp6.symbols;
+        tmp8 = tmp7.definitionMetadata;
+        this.definitionMetadata = tmp8;
         Object.defineProperty(this, "class", {
           value: Symbols
         });
@@ -127,10 +129,14 @@ runtime1 = function () {
         Predef.meta = this
       }
       static codegen(t, file) {
-        return runtime.safeCall(Term.codegen(t, file))
+        let tmp3;
+        tmp3 = Term;
+        return runtime.safeCall(tmp3.codegen(t, file))
       }
       static print(t) {
-        return runtime.safeCall(Term.print(t))
+        let tmp3;
+        tmp3 = Term;
+        return runtime.safeCall(tmp3.print(t))
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "meta"];
@@ -259,28 +265,44 @@ runtime1 = function () {
     return ! tmp
   }
   static get pass1() {
-    return Rendering.pass1;
+    let tmp;
+    tmp = Rendering;
+    return tmp.pass1;
   }
   static get pass2() {
-    return Rendering.pass2;
+    let tmp;
+    tmp = Rendering;
+    return tmp.pass2;
   }
   static get pass3() {
-    return Rendering.pass3;
+    let tmp;
+    tmp = Rendering;
+    return tmp.pass3;
   }
   static get passing() {
-    return Rendering.passing;
+    let tmp;
+    tmp = Rendering;
+    return tmp.passing;
   }
   static get map() {
-    return Rendering.map;
+    let tmp;
+    tmp = Rendering;
+    return tmp.map;
   }
   static get fold() {
-    return Rendering.fold;
+    let tmp;
+    tmp = Rendering;
+    return tmp.fold;
   }
   static get interleave() {
-    return Rendering.interleave;
+    let tmp;
+    tmp = Rendering;
+    return tmp.interleave;
   }
   static get render() {
-    return Rendering.render;
+    let tmp;
+    tmp = Rendering;
+    return tmp.render;
   }
   static print(...xs) {
     let tmp, callPrefix, tmp1;
@@ -371,10 +393,15 @@ runtime1 = function () {
     return instance
   }
   static enterHandleBlock(handler, body) {
-    return runtime.safeCall(runtime.enterHandleBlock(handler, body))
+    let inlinedVal;
+    inlinedVal = runtime;
+    return runtime.safeCall(inlinedVal.enterHandleBlock(handler, body))
   }
   static raiseUnhandledEffect() {
-    return runtime.safeCall(runtime.mkEffect(runtime.FatalEffect, null))
+    let inlinedVal, inlinedVal1;
+    inlinedVal = runtime;
+    inlinedVal1 = runtime;
+    return runtime.safeCall(inlinedVal.mkEffect(inlinedVal1.FatalEffect, null))
   }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Predef"];

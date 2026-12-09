@@ -64,9 +64,11 @@ fun f() =
 //│     case 3:
 //│       scrut = runtime.resumeValue /* as! Bool */;
 //│       if (scrut === true) {
-//│         let inlinedVal1;
-//│         inlinedVal1 = runtime.safeCall(Runtime.mkEffect(Runtime.FatalEffect, null));
-//│         runtime.resumeValue = inlinedVal1;
+//│         let inlinedVal3, inlinedVal4, inlinedVal5;
+//│         inlinedVal4 = Runtime;
+//│         inlinedVal5 = Runtime;
+//│         inlinedVal3 = runtime.safeCall(inlinedVal4.mkEffect(inlinedVal5.FatalEffect, null));
+//│         runtime.resumeValue = inlinedVal3;
 //│         if (runtime.curEffect === null) {
 //│           pc = 2;
 //│         } else {
@@ -105,8 +107,8 @@ lambda_test(() =>
   raiseUnhandledEffect()
   100)
 //│ ═══[RUNTIME ERROR] Error: Unhandled effect FatalEffect
-//│ 	at lambda (Debugging.mls:105:3)
-//│ 	at lambda_test (Debugging.mls:102:3)
+//│ 	at lambda (Debugging.mls:107:3)
+//│ 	at lambda_test (Debugging.mls:104:3)
 
 
 import "../../mlscript-compile/Runtime.mls"
@@ -159,16 +161,16 @@ let res = ({
 :re
 res.raise()
 //│ ═══[RUNTIME ERROR] Error: Unhandled effect Handler$h$
-//│ 	at Test.test (Debugging.mls:144:15)
-//│ 	at Test.main (Debugging.mls:147:5)
+//│ 	at Test.test (Debugging.mls:146:15)
+//│ 	at Test.main (Debugging.mls:149:5)
 
 set res = res.resumeWith(42)
 
 :re
 res.raise()
 //│ ═══[RUNTIME ERROR] Error: Unhandled effect Handler$h$
-//│ 	at Test.test (Debugging.mls:144:15)
-//│ 	at Test.main (Debugging.mls:147:27)
+//│ 	at Test.test (Debugging.mls:146:15)
+//│ 	at Test.main (Debugging.mls:149:27)
 
 :expect 0.33676533676533676
 res.resumeWith(666)
@@ -286,8 +288,8 @@ fun f() =
 
 f()
 //│ > Stack Trace:
-//│ > 	at f (Debugging.mls:280:3) with locals: j=200
+//│ > 	at f (Debugging.mls:282:3) with locals: j=200
 //│ > Stack Trace:
-//│ > 	at f (Debugging.mls:282:3)
+//│ > 	at f (Debugging.mls:284:3)
 //│ > Stack Trace:
 //│ > 	at tail position

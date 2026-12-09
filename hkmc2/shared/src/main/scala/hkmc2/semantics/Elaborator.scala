@@ -764,6 +764,10 @@ object Elaborator:
       assert(_compilationUnit.nonEmpty && _compilationUnitAbi.isEmpty)
       assert(abi.privateExportNames.keysIterator.forall(_.getState is this))
       _compilationUnitAbi = S(abi)
+    /** Whether a variable reads an ES module binding that its exporter can reassign. */
+    def isLiveImport(sym: VarSymbol): Bool =
+      // The compiler adds these two imports for its own runtime operations. Both export a fixed module object.
+      (sym isnt runtimeSymbol) && (sym isnt termSymbol) && _compilationUnit.exists(_.importedModulePaths.contains(sym))
     /** Resolve the one JavaScript import represented by an external symbol reference. */
     def externalModuleImport(sym: ImportSymbol, importingState: State): Opt[ExternalModuleImport] =
       assert(sym.getState is this)

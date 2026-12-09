@@ -36,8 +36,8 @@ must satisfy the explicit-return invariant.
 Lowering only puts stable paths in the nested positions of the IR: the arguments and callees of calls, operands,
 the prefixes and keys of selections, the elements of tuples and records, and the scrutinees of matches.
 A stable path yields the same value wherever the code that follows evaluates it (see `Lowering.isStable`).
-Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
-into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
+Lowering reads the other paths, such as variables assigned with `set`, live JavaScript imports, and mutable
+fields, into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
 A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
 lookup, lowering saves the method before evaluating the arguments, then invokes it with its receiver
 using `Function.prototype.call.call(method, receiver, ...args)` (see `Lowering.lowerReceiverCall`).
@@ -1692,6 +1692,7 @@ sealed abstract class Path extends TrivialResult:
     this match
     case _: Value.This | _: Value.Lit => true
     case Value.SimpleRef(_: BuiltinSymbol) => true
+    case Value.SimpleRef(sym: VarSymbol) if sym.getState.isLiveImport(sym) => false
     case Value.SimpleRef(sym: LocalVarSymbol) => !sym.mut
     case Value.MemberRef(_, disamb) => stableMember(disamb)
     case sel: Select => sel.qual.isStable && sel.symbol.exists(stableMember)

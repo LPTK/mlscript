@@ -161,8 +161,8 @@ type NoSymbol = NoSymbol.type
 
 /** Symbols bound by `Program.imports`.
   *
-  * Imports bind member symbols or immutable variable symbols. Compiler-generated
-  * prelude/runtime imports use the same immutable bindings as source import aliases.
+  * Source imports bind member symbols for MLscript definitions and read-only variable symbols for
+  * JavaScript exports. The compiler also uses variable symbols for its runtime module imports.
   */
 type ImportSymbol = VarSymbol | BlockMemberSymbol
 
@@ -240,7 +240,7 @@ sealed abstract class LocalVarSymbol(name: Str)(using State) extends FlowSymbol(
   var decl: Opt[Declaration] = N
   /** The [[ErasedValueType]] of this variable, or `N` if the erased type is not known. */
   def erasedType: Opt[ErasedValueType]
-  /** Whether the binding may be reassigned after initialization. Initializing an immutable
+  /** Whether this scope may reassign the binding after initialization. Initializing an immutable
     * binding is allowed. Forwarding an uninitialized value (e.g. as an argument) is not a use;
     * actually using it before initialization is undefined behavior. */
   def mut: Bool
@@ -283,9 +283,8 @@ class InstSymbol(val origin: Symbol)(using State) extends LocalSymbol:
   def subst(using sub: SymbolSubst): InstSymbol = sub.mapInstSym(this)
 
 
-/** A named binding. When mut is false, its value is fixed after initialization;
-  * imports and lowered immutable vals use this to retain stability through IR rewrites.
-  */
+/** A named binding. `mut` permits assignment in the declaring scope. A JavaScript import is
+  * read-only here, but its exporting module can replace the value. */
 class VarSymbol(val id: Ident, val mut: Bool)(using State)
     extends LocalVarSymbol(id.name)
     with HasDelayedErasedType[ErasedValueType]
