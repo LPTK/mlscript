@@ -2467,6 +2467,8 @@ id"with"            // the identifier `with`
 ```
 
 This is used for interop (e.g., `xs.id"with"(...)` calls the JS method `.with(...)`).
+Identifier names cannot contain `$`, including when a Unicode escape spells it in `id"..."`.
+Use a string key such as `obj.("price$")` to access a property with a dollar sign.
 
 ### `set` Inside Pattern Matching
 

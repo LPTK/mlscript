@@ -318,6 +318,9 @@ class Lexer(origin: Origin, dbg: Bool)(using raise: Raise):
         val k = closeStr(j, false)
         go(k,
           if k === j then ERROR
+          else if n.contains('$') then
+            raise(ErrorReport(msg"Identifier names cannot contain '$$'" -> S(loc(i, k)) :: Nil, source = Lexing))
+            ERROR
           else if n.nonEmpty then ESC_IDENT(n)
           else { pe(msg"unexpected identifier escape"); ERROR }
         )

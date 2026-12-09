@@ -45,13 +45,55 @@ fun id"123 + punctuation.!?"(id"argument name") = id"argument name" + 1
 id"123 + punctuation.!?"(41)
 //│ = 42
 
-// Escaping a leading digit must still allocate distinct names when the JS spellings collide.
-:js
-:expect 43
+// A quoted identifier cannot use the dollar sign reserved for generated names.
+:pe
+:ge
 fun id"0"(x) = x + 1
 fun id"$0"(x) = x + 2
 id"0"(20) + id"$0"(20)
-//│ = 43
+//│ ╔══[LEXICAL ERROR] Identifier names cannot contain '$'
+//│ ║  l.+2: 	fun id"$0"(x) = x + 2
+//│ ╙──      	    ^^^^^^
+//│ ╔══[LEXICAL ERROR] Identifier names cannot contain '$'
+//│ ║  l.+3: 	id"0"(20) + id"$0"(20)
+//│ ╙──      	            ^^^^^^
+//│ ╔══[PARSE ERROR] Expected an expression; found error instead
+//│ ║  l.+2: 	fun id"$0"(x) = x + 2
+//│ ╙──      	    ^^^^^^
+//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ║  l.+2: 	fun id"$0"(x) = x + 2
+//│ ╙──      	    ^^^^^^
+//│ ╔══[COMPILATION ERROR] Expected a valid function definition head; found ‹erroneous syntax› instead
+//│ ║  l.+2: 	fun id"$0"(x) = x + 2
+//│ ╙──      	    ^^^^^^
+
+// Check the decoded name, including in a helper that could otherwise shadow the captured receiver.
+:pe
+:ge
+class Collision(val n: Int) with
+  fun read() =
+    fun id"this$Collision"() = this.n
+    id"this\u{24}Collision"()
+Collision(42).read()
+//│ ╔══[LEXICAL ERROR] Identifier names cannot contain '$'
+//│ ║  l.+3: 	    fun id"this$Collision"() = this.n
+//│ ╙──      	        ^^^^^^^^^^^^^^^^^^
+//│ ╔══[LEXICAL ERROR] Identifier names cannot contain '$'
+//│ ║  l.+4: 	    id"this\u{24}Collision"()
+//│ ╙──      	    ^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╔══[PARSE ERROR] Expected an expression; found error instead
+//│ ║  l.+3: 	    fun id"this$Collision"() = this.n
+//│ ╙──      	        ^^^^^^^^^^^^^^^^^^
+//│ ╔══[PARSE ERROR] Unexpected error here
+//│ ║  l.+3: 	    fun id"this$Collision"() = this.n
+//│ ╙──      	        ^^^^^^^^^^^^^^^^^^
+//│ ╔══[COMPILATION ERROR] Expected a valid function definition head; found ‹erroneous syntax› instead
+//│ ║  l.+3: 	    fun id"this$Collision"() = this.n
+//│ ╙──      	        ^^^^^^^^^^^^^^^^^^
+
+:expect 42
+{"price$": 42}.("price$")
+//│ = 42
 
 // Use the same escape sequences as strings, including alternate spellings of a name.
 :js
