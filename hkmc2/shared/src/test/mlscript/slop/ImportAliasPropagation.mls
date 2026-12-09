@@ -162,3 +162,88 @@ fun snapshotBeforeSpread(xs: dyn) = appendSaved(xs, current)
 set current = 41
 snapshotBeforeSpread(globalThis.eval("reset => ({ *[Symbol.iterator]() { reset() } })")(resetReceiver))
 //│ = [41]
+
+// Reading either mutable local is harmless, including when the flag skips the second read.
+:sjs
+let enabled = false
+let value = 0
+fun andValue(flag: Bool, saved) = flag && saved
+fun orValue(flag: Bool, saved) = flag || saved
+@annotations.noInline fun alternatives() = [andValue(enabled, value), orValue(enabled, value)]
+set value = 41
+set enabled = true
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let andValue, alternatives, orValue, enabled, value;
+//│ andValue = function andValue(flag, saved) {
+//│   if (flag === true) {
+//│     return saved
+//│   }
+//│   return false;
+//│ };
+//│ orValue = function orValue(flag, saved) {
+//│   if (flag === false) {
+//│     return saved
+//│   }
+//│   return true;
+//│ };
+//│ alternatives = function alternatives() {
+//│   let inlinedVal;
+//│   if (enabled === true) {
+//│     inlinedVal = value;
+//│   } else {
+//│     inlinedVal = false;
+//│   }
+//│   if (enabled === false) {
+//│     return globalThis.Object.freeze([
+//│       inlinedVal,
+//│       value
+//│     ])
+//│   }
+//│   return globalThis.Object.freeze([
+//│     inlinedVal,
+//│     true
+//│   ]);
+//│ };
+//│ enabled = false;
+//│ value = 0;
+//│ value = 41;
+//│ enabled = true;
+//│ return runtime.Unit
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ enabled = true
+//│ value = 41
+
+:expect [[41, true], [false, 41]]
+let first = alternatives()
+set enabled = false
+[first, alternatives()]
+//│ = [[41, true], [false, 41]]
+//│ first = [41, true]
+
+// An eager argument keeps its value if a callback reassigns the local in the test or in the selected arm.
+fun whenEnabled(saved, enable: () -> Bool) = enable() && saved
+fun inSelectedArm(saved, flag: Bool, update: () -> Bool) =
+  if flag then {
+    do update()
+    saved
+  } else 0
+@annotations.noInline fun captureBeforeUpdate(flag: Bool) = {
+  let n = 41
+  @annotations.noInline fun update() = {
+    set n = 42
+    true
+  }
+  let first = whenEnabled(n, update)
+  set n = 40
+  [first, inSelectedArm(n, flag, update), n]
+}
+
+:expect [[41, 40, 42], [41, 0, 40]]
+[captureBeforeUpdate(true), captureBeforeUpdate(false)]
+//│ = [[41, 40, 42], [41, 0, 40]]
+
+// The ES module calls both operators before initializing its default export.
+:expect [true, true]
+import "../../js/ShortCircuitProbe.mjs" as ShortCircuitProbe
+ShortCircuitProbe
+//│ = [true, true]

@@ -295,7 +295,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case _ => r
 
   /** Finds single-use copies of local bindings that JavaScript can read at the use site.
-    * The read must execute exactly once, after only referentially transparent setup in the same scope.
+    * Intervening evaluations must preserve the binding. A short-circuit operand may skip a read
+    * of a local variable, but must preserve an eager read of a potentially uninitialized import.
     */
   private lazy val singleUseCopies: Map[Symbol, LocalVarSymbol] =
     val occurrences = collection.mutable.Map.empty[TempSymbol, Int]
@@ -307,42 +308,53 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     val copies = collection.mutable.Map.empty[Symbol, LocalVarSymbol]
     new BlockTraverser:
       override def applyBlock(start: Block): Unit =
-        var pending = Map.empty[TempSymbol, LocalVarSymbol]
+        var pending = Map.empty[LocalVarSymbol, LocalVarSymbol]
         var sources = Set.empty[LocalVarSymbol]
         
         def clearPending(): Unit =
           pending = Map.empty
           sources = Set.empty
         
-        // To fold `tmp = x`, JavaScript must evaluate the use of `tmp` exactly once whenever execution
-        // reaches the assignment. For example, `[0, tmp]` always reads `tmp`. In `flag && tmp`,
-        // a falsy flag would skip the read of `x` after substitution.
-        // Return true when this operand is referentially transparent so the scan can continue to its
-        // right. For a folded read, check the source binding because it may be mutable.
-        def read(r: Result): Bool = r match
-          case Value.SimpleRef(tmp: TempSymbol) if pending.contains(tmp) =>
-            val source = pending(tmp)
-            copies(tmp) = source
-            source.asSimpleRef.isReferentiallyTransparent
-          case Cast(value, _, check) => read(value) && !check
+        // JS initializes parameters and declares scoped locals with `let` before executing the body.
+        // Reading either can be skipped, even for a mutable binding. A free binding can be an ES
+        // import that throws until its exporter initializes it.
+        def canSkipRead(local: LocalVarSymbol): Bool = !p.main.freeVars(local)
+        
+        def readPath(path: Path, exactlyOnce: Bool): Bool = path match
+          case Value.SimpleRef(local: LocalVarSymbol) =>
+            val binding = pending.get(local) match
+              case S(source) if exactlyOnce || canSkipRead(source) =>
+                copies(local) = source
+                source
+              case _ => local
+            canSkipRead(binding)
+          case CastPath(value, _, check) => readPath(value, exactlyOnce) && !check
           case sel: Select =>
             // Checked selections repeat the qualifier after a potential getter.
-            if !(checkSelections && sel.sanitize) then read(sel.qual)
+            if !(checkSelections && sel.sanitize) then readPath(sel.qual, exactlyOnce)
             false
           case DynSelect(qual, key, kind) =>
-            if read(qual) && kind != DynSelectKind.ArrayIdx then read(key) // Array indexing looks up .at first.
+            if readPath(qual, exactlyOnce) && kind != DynSelectKind.ArrayIdx then
+              readPath(key, exactlyOnce) // Array indexing looks up .at first.
             false
+          case _ => path.isReferentiallyTransparent
+        
+        // Visit operands in JS evaluation order. A true result allows the scan to continue to the right.
+        def read(r: Result): Bool = r match
+          case path: Path => readPath(path, exactlyOnce = true)
+          case Cast(value, _, check) => read(value) && !check
           case Call(fun, argss) =>
             val op = fun match
               case Value.SimpleRef(sym: BuiltinSymbol) => S(sym.nme)
               case Select(_, id) if argss.head.sizeIs == 2 && argss.tail.isEmpty => ctx.builtins.getBuiltinOp(id.name)
               case _ => N
-            // Operator syntax omits the callee. Short-circuit operands and later argument lists
-            // are reached only after a branch or a call.
-            val eager = op match
-              case S("&&" | "||") => argss.head.sizeIs == 2 && read(argss.head.head.value)
+            // Operator syntax omits the callee. Later argument lists follow a call that can rebind locals.
+            val canContinue = op match
+              case S("&&" | "||") => argss.head match
+                case lhs :: rhs :: Nil => read(lhs.value) && readPath(rhs.value, exactlyOnce = false)
+                case _ => false
               case _ => (op.isDefined || read(fun)) && readArgs(argss.head)
-            eager && r.isReferentiallyTransparent
+            canContinue && r.isReferentiallyTransparent
           case Instantiate(_, cls, argss) =>
             if read(cls) then argss.headOption.foreach(readArgs)
             false
@@ -368,12 +380,12 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
             scan(rest)
           case _: End => ()
           case Assign(lhs, rhs, rest) =>
-            val transparent = pending.nonEmpty && read(rhs)
+            val canContinue = pending.nonEmpty && read(rhs)
             applyResult(rhs) // A nested function body starts with its own set of pending copies.
             // Initializing even an immutable binding can change a value forwarded before initialization.
             lhs match
               case local: LocalVarSymbol if local.mut || sources(local) => clearPending()
-              case _ if !transparent => clearPending()
+              case _ if !canContinue => clearPending()
               case _ =>
             (lhs, rhs) match
               // Count the assignment and the read, including references in other branches and closures.
@@ -390,6 +402,22 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
             scan(rest)
           case Define(fd: FunDefn, rest) if fd.owner.isEmpty =>
             applyFunDefn(fd)
+            scan(rest)
+          case Match(scrut: Value, arms, dflt, rest) if pending.nonEmpty && arms.nonEmpty
+              && arms.forall(_._1.isInstanceOf[Case.Lit]) =>
+            // Literal tests compare the scrutinee without calling user code. Only the selected arm
+            // executes, so it can inherit copies of ordinary locals. Writes in one arm cannot
+            // invalidate copies in a sibling, and no copies from an arm flow through the join.
+            if !readPath(scrut, exactlyOnce = arms.tail.isEmpty) then clearPending()
+            val branchCopies = pending.filter((_, source) => canSkipRead(source))
+            val branchSources = branchCopies.valuesIterator.toSet
+            def branch(body: Block): Unit =
+              pending = branchCopies
+              sources = branchSources
+              scan(body)
+            arms.foreach((_, body) => branch(body))
+            dflt.foreach(branch)
+            clearPending()
             scan(rest)
           case b =>
             if pending.nonEmpty then b match

@@ -1,0 +1,10 @@
+#lang(0.3.x)
+
+import "../js/ShortCircuitProbe.mjs" as Foreign
+
+private fun andValue(flag: Bool, value) = flag && value
+private fun orValue(flag: Bool, value) = flag || value
+
+module ShortCircuitImport with
+  fun conjunction(flag: Bool) = andValue(flag, Foreign)
+  fun disjunction(flag: Bool) = orValue(flag, Foreign)
