@@ -138,17 +138,24 @@ set current = 41
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [41, null]
 
-// Array indexing looks up the JavaScript method .at before evaluating its argument.
+// A dynamic receiver gives checked indexing no array contract.
 :sjs
+:e
 fun readIndex(xs: dyn) = xs.[current]
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun readIndex(xs: dyn) = xs.[current]
+//│ ║        	                         ^^^^^^^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let readIndex; readIndex = function readIndex(xs) { let tmp5; tmp5 = current; return xs.at(tmp5) };
+//│ let readIndex; readIndex = function readIndex(xs) { return xs.at(current) };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-:expect 41
+// The worksheet can run the diagnosed function. Its at getter resets current before the argument read.
+:expect null
 set current = 41
 readIndex(globalThis.eval("reset => ({ get at() { reset(); return i => i } })")(resetReceiver))
-//│ = 41
+//│ = null
 
 // Even when the child getter returns the same object each time, the checked read calls it once.
 fun readNestedTag(holder: {fun child: dyn}) = holder.child.tag
@@ -162,9 +169,16 @@ globalThis.eval("""read => {
 }""")(readNestedTag)
 //│ = [7, 1]
 
-// Both declared getters run in source order before the array operation looks up .at.
+// A getter returning dyn also gives checked indexing no array contract.
+:e
 fun readFieldIndex(holder: {fun xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun readFieldIndex(holder: {fun xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+//│ ║        	                                                                   ^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
 
+// Both declared getters run in source order before the array operation looks up .at.
 :expect ["xs", "index", "at", 4]
 globalThis.eval("""read => {
   const log = []
@@ -176,9 +190,16 @@ globalThis.eval("""read => {
 }""")(readFieldIndex)
 //│ = ["xs", "index", "at", 4]
 
-// JavaScript looks up .at before evaluating the stable field key.index on the call.
+// A stable index field does not establish the type of the receiver.
+:e
 fun readStableIndex(xs: dyn, key: {index: Int}) = xs.[key.index]
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun readStableIndex(xs: dyn, key: {index: Int}) = xs.[key.index]
+//│ ║        	                                                  ^^^^^^^^^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
 
+// JavaScript looks up .at before evaluating the stable field key.index on the call.
 :expect "at"
 globalThis.eval("""read => {
   const xs = {get at() { throw new Error("at") }}
@@ -187,9 +208,16 @@ globalThis.eval("""read => {
 }""")(readStableIndex)
 //│ = "at"
 
-// The index getter runs before the call evaluates the stable field holder.xs.
+// A stable receiver field of type dyn has the same restriction.
+:e
 fun readFromField(holder: {xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun readFromField(holder: {xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+//│ ║        	                                                              ^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
 
+// The index getter runs before the call evaluates the stable field holder.xs.
 :expect 1
 globalThis.eval("""read => {
   let count = 0
@@ -312,3 +340,49 @@ fun inSelectedArm(saved, flag: Bool, update: () -> Bool) =
 import "../../js/ShortCircuitProbe.mjs" as ShortCircuitProbe
 ShortCircuitProbe
 //│ = [true, true, 0]
+
+// The array method lookup cannot rebind the index, so the generated call reads current directly.
+:sjs
+fun readArrayIndex(xs: Array[Int]) = xs.[current]
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readArrayIndex;
+//│ readArrayIndex = function readArrayIndex(xs) { return xs.at(current) /* as! Int */ };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect 42
+set current = -1
+readArrayIndex([10, 42])
+//│ = 42
+
+// Unchecked array indexing asserts a proper at method. Dynamic property access uses the key itself.
+:expect [42, 7]
+fun readUncheckedIndices(xs: dyn) = [xs![-1], xs.(-1)]
+readUncheckedIndices(globalThis.eval("({at(i) { return i === -1 ? 42 : 0 }, '-1': 7})"))
+//│ = [42, 7]
+
+// The checked receiver requirement also applies to writes.
+:e
+fun writeDynamicIndex(xs: dyn) = set xs.[0] = 1
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun writeDynamicIndex(xs: dyn) = set xs.[0] = 1
+//│ ║        	                                     ^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
+
+// The receiver must be an array on every branch, even when the result is only compared.
+:e
+fun matchesFirst(xs: Array[Int] | dyn) = xs.[0] === 42
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+1: 	fun matchesFirst(xs: Array[Int] | dyn) = xs.[0] === 42
+//│ ║        	                                         ^^^^^
+//│ ╟── Dynamic value does not support checked array indexing.
+//│ ╙── Use '.(index)' for a dynamic property access.
+
+// A dynamic element type places no restriction on indexing the array itself.
+:expect true
+fun matchesDynamicElement(xs: Array[dyn]) = xs.[0] === 42
+matchesDynamicElement([42])
+//│ = true
+
+// Nothing supplies no receiver shapes, so there is no incompatible shape to report.
+fun unreachableIndex(xs: Nothing) = xs.[0]

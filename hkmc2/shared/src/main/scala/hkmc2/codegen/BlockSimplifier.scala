@@ -1262,13 +1262,6 @@ class BlockSimplifier
 
     private def rewritePath(v: Path)(k: Path => Block): Block =
       v match
-      case idx @ DynSelect(qual, key, DynSelectKind.ArrayIdx) if config.target.isInstanceOf[CompilationTarget.JS] =>
-        applyPath(qual): qual2 =>
-          // JavaScript looks up .at before reading the key. Its getter can rebind the source
-          // of a saved index. The receiver itself is evaluated before that lookup.
-          forgetCopies()
-          applyPath(key): key2 =>
-            k(if (qual2 is qual) && (key2 is key) then idx else idx.copy(qual = qual2, fld = key2)(idx.toLoc))
       case Value.SimpleRef(loc: LocalVar) if !inDryRun && !capturedVars(loc) =>
         
         val rs = accessAssignedResults(loc)

@@ -3027,23 +3027,14 @@ class NewResolver:
 
   /** A checked index `prefix.[idx]` reads an element of an array. The index is
     * evaluated at runtime, so every element is a candidate, as for a spread.
-    * Unlike a dynamic access `prefix![idx]`, it does not authorize dynamic
-    * operations on the result: only a dynamic array has dynamic elements.
+    * Each resolved receiver shape must be an array, including arrays with dynamic elements.
     * Like other selections, it passes on the probe of its prefix (see NamespaceProbe).
     */
   private def listenArrayIndex(sel: DynSel, prefix: Term)(listener: Listener)(using ResolutionContext): Unit =
     listenTermViewsOrProbe(prefix)(receiver =>
-      if !listenArrayElements(receiver)(listener) then receiver match
-        case Marked(_: DynShape, _) => listener(receiver)
-        case Marked(unknown: UnknownValueShape, marks) =>
-          UnknownValueShape(sel, unknown.fromPublicInterface)(unknown.provenance.via(msg"This array index has no known element shape." -> sel.toLoc))
-            .exit(marks) match
-              case value: TermShape => listener(value)
-              case NoShape => ()
-        case _ =>
-          if rctx.state.arrayIndexErrors.add(sel) then
-            resolError(sel, receiver.diagnostic(msg"${receiver.describe.capitalize} does not support checked array indexing.") :::
-              (msg"Use '![...]' for a dynamic access." -> N) :: Nil)
+      if !listenArrayElements(receiver)(listener) && rctx.state.arrayIndexErrors.add(sel) then
+        resolError(sel, receiver.diagnostic(msg"${receiver.describe.capitalize} does not support checked array indexing.") :::
+          (msg"Use '.(index)' for a dynamic property access." -> N) :: Nil)
     , listener)
 
   private[semantics] def arrayElementType(array: NominalInstanceView): Opt[TypeArgument] =

@@ -86,12 +86,24 @@ fun mutate_local_element() =
 
 
 // * Mutating an aliased field/element is an effect.
+:e
 fun mutate_alias_field(obj: {mut value: Int}) =
   let local = obj
   set local.value = 42
 fun mutate_alias_element(xs) =
   let local = xs
   set local.[0] = 42
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+6: 	  set local.[0] = 42
+//│ ║        	      ^^^^^^^^
+//│ ╟── Value of unknown shape does not support checked array indexing.
+//│ ╟── Parameter 'xs' admits values of unknown shape.
+//│ ║  l.+4: 	fun mutate_alias_element(xs) =
+//│ ║        	                         ^^
+//│ ╟── 'mutate_alias_element' is exposed by this compilation unit.
+//│ ║  l.+4: 	fun mutate_alias_element(xs) =
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Use '.(index)' for a dynamic property access.
 //│ flow-analysis > >>> effect-analysis results >>>
 //│ flow-analysis > function mutate_alias_element⁰#0 @ <root> -> UnsafeEta
 //│ flow-analysis > function mutate_alias_field⁰#0 @ <root> -> UnsafeEta
@@ -191,15 +203,40 @@ fun observe_local_element() =
 
 
 // * Observing an aliased field/element is an effect.
+:e
 fun observe_alias_field(obj: {value: Int}) =
   let local = obj
   local.value
 fun observe_alias_element(xs) =
   let local = xs
   local.[0]
+//│ ╔══[COMPILATION ERROR] Resolution error in array index
+//│ ║  l.+6: 	  local.[0]
+//│ ║        	  ^^^^^^^^
+//│ ╟── Value of unknown shape does not support checked array indexing.
+//│ ╟── Parameter 'xs' admits values of unknown shape.
+//│ ║  l.+4: 	fun observe_alias_element(xs) =
+//│ ║        	                          ^^
+//│ ╟── 'observe_alias_element' is exposed by this compilation unit.
+//│ ║  l.+4: 	fun observe_alias_element(xs) =
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Use '.(index)' for a dynamic property access.
 //│ flow-analysis > >>> effect-analysis results >>>
 //│ flow-analysis > function observe_alias_element⁰#0 @ <root> -> UnsafeEta
 //│ flow-analysis > function observe_alias_field⁰#0 @ <root> -> UnsafeEta
+//│ flow-analysis > <<< effect-analysis results <<<
+
+
+// Reading and writing through an alias of an array parameter both reach the caller's array.
+fun mutate_array_alias(xs: Array[Int]) =
+  let local = xs
+  set local.[0] = 42
+fun observe_array_alias(xs: Array[Int]) =
+  let local = xs
+  local.[0]
+//│ flow-analysis > >>> effect-analysis results >>>
+//│ flow-analysis > function mutate_array_alias⁰#0 @ <root> -> UnsafeEta
+//│ flow-analysis > function observe_array_alias⁰#0 @ <root> -> UnsafeEta
 //│ flow-analysis > <<< effect-analysis results <<<
 
 

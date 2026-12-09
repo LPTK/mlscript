@@ -1111,24 +1111,21 @@ Here `a: expression` is a field value, not a type annotation.
 mut [1, 2, 3]        // mutable array
 
 xs.[0]               // index access (uses .at() internally)
-xs![0]               // dynamic index access
-xs.(0)               // dynamic index access
+xs![0]               // unchecked array-style index access
+xs.(0)               // dynamic property access
 set xs.[0] = v       // index assignment
 ```
 
-Under new resolution, `xs.[i]` is checked like the array's methods: `xs` must be
-an array, and the result has its element type. A dynamic access such as `xs![i]`
-is only checked at runtime, and so are operations on its result.
+Under new resolution, every possible receiver of `xs.[i]` must be an
+array. The result has the array's element type, which can itself be
+`dyn`. For a receiver of type `dyn`, use `xs.(i)` to read the property
+at key `i`, or `xs.at(i)` to call its method.
 
-On JavaScript, `xs.[i]` uses the receiver's `at` method. If computing the
-index calls a getter, that getter runs before the `at` lookup. If the `at`
-getter reassigns an index variable, the method receives its earlier value.
-
-A stable field can be read directly in the call. For `xs.[key.index]` with
-a stable `index` field, JavaScript looks up `xs.at` before reading `key.index`.
-If the `at` getter throws and JavaScript supplied `null` for `key`, the getter's
-exception takes precedence. Likewise, in `holder.xs.[getIndex()]` with a stable
-`xs` field, `getIndex()` can run before the read of `holder.xs`.
+The unchecked form `xs![i]` gives the result type `dyn`. It asserts that
+the receiver supports array-style indexing. On JavaScript this requires
+an ordinary `at` method whose lookup has no side effects. Array indexing
+counts negative read indices from the end. Dynamic property access
+uses the key as written, so `xs.(-1)` reads the property named `"-1"`.
 
 **Spread syntax:**
 ```mlscript

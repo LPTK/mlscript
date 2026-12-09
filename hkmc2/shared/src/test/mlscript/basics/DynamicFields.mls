@@ -61,7 +61,7 @@ foo.[0]
 //│ ╟── Instance of class 'Foo' does not support checked array indexing.
 //│ ║  l.XX: 	let foo = Foo(123)
 //│ ║        	          ^^^^^^^^
-//│ ╙── Use '![...]' for a dynamic access.
+//│ ╙── Use '.(index)' for a dynamic property access.
 //│ ═══[RUNTIME ERROR] TypeError: foo.at is not a function
 
 // * Array indexing syntax is only for numeric indices – this should throw
@@ -74,7 +74,7 @@ foo.["x"]
 //│ ╟── Instance of class 'Foo' does not support checked array indexing.
 //│ ║  l.XX: 	let foo = Foo(123)
 //│ ║        	          ^^^^^^^^
-//│ ╙── Use '![...]' for a dynamic access.
+//│ ╙── Use '.(index)' for a dynamic property access.
 //│ ═══[RUNTIME ERROR] TypeError: foo.at is not a function
 
 
