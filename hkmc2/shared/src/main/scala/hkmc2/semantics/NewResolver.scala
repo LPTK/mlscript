@@ -3025,18 +3025,6 @@ class NewResolver:
       case path: ExitMarks => exits(path)
     go(receiver)
 
-  /** A checked index `prefix.[idx]` reads an element of an array. The index is
-    * evaluated at runtime, so every element is a candidate, as for a spread.
-    * Each resolved receiver shape must be an array, including arrays with dynamic elements.
-    * Like other selections, it passes on the probe of its prefix (see NamespaceProbe).
-    */
-  private def listenArrayIndex(sel: DynSel, prefix: Term)(listener: Listener)(using ResolutionContext): Unit =
-    listenTermViewsOrProbe(prefix)(receiver =>
-      if !listenArrayElements(receiver)(listener) && rctx.state.arrayIndexErrors.add(sel) then
-        resolError(sel, receiver.diagnostic(msg"${receiver.describe.capitalize} does not support checked array indexing.") :::
-          (msg"Use '.(index)' for a dynamic property access." -> N) :: Nil)
-    , listener)
-
   private[semantics] def arrayElementType(array: NominalInstanceView): Opt[TypeArgument] =
     val cls = prelude.builtins.Array.defn.get
     array.ancestor(cls).flatMap(_.bindings.get(cls.tparams.head.sym))
@@ -3098,12 +3086,13 @@ class NewResolver:
           shape => receive(instantiateShape(shape, instances)),
           bound => declared(bound.instantiate(instances)))(using rctx.withInstances(instances))
 
-  /** Array patterns and rest-parameter constraints read Array's element bound.
+  /** Indexing, array patterns, and rest-parameter constraints read Array's element bound.
+    * A receiver with no known element bound contributes no candidates.
     * Spreads instead observe the iteration protocol below. Never recover array
     * elements from constructor values: arrays are mutable, and the one-number
     * constructor creates empty slots.
     */
-  private[semantics] def listenArrayElements(shape: TermShape)(listener: Listener)(using ResolutionContext): Bool =
+  private[semantics] def listenArrayElements(shape: TermShape)(listener: Listener)(using ResolutionContext): Unit =
     shape.applicationHead._1 match
       case tuple: TupleShape =>
         listenArrayElements(tuple.arrayParent)(element =>
@@ -5606,7 +5595,8 @@ class NewResolver:
     case _: SynthSel =>
       lastWords("Synthetic selections must not enter new resolution")
     case Asc(_, sign) => listenTypeInstances(sign)(listener)
-    case sel @ DynSel(prefix, _, true, true) => listenArrayIndex(sel, prefix)(listener)
+    case DynSel(prefix, _, true, true) =>
+      listenTermViewsOrProbe(prefix)(listenArrayElements(_)(listener), listener)
     // Dynamic accesses and instantiations pass on the probes of their operands, as the
     // static ones do (see NamespaceProbe).
     case DynSel(prefix, _, _, _) =>

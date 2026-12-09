@@ -2493,11 +2493,7 @@ extends Importer:
           subterm(body, interp)
     case DynAccess(obj, rhs, dynamic) =>
       rhs match
-      case Bra(bk @ (Round | Square), fld) =>
-        val sel = new Term.DynSel(subterm(obj), subterm(fld), bk is Square, !dynamic)
-        // Check the receiver even when no consumer needs the element's type, as in `xs.[i] === y`.
-        if newResolution && sel.checked then listenTerm(sel)(_ => ())
-        sel
+      case Bra(bk @ (Round | Square), fld) => Term.DynSel(subterm(obj), subterm(fld), bk is Square, !dynamic)
       case fld: Literal => Term.DynSel(subterm(obj), subterm(fld), false, false)
       case id: Ident =>
         Term.DynSel(subterm(obj), Term.Lit(StrLit(id.name)).withLocOf(id), false, false)

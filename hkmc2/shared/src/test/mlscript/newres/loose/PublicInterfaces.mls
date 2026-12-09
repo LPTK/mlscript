@@ -113,21 +113,9 @@ tupleSpread([{value: 6}])
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
-// Checked indexing reports where the unknown receiver entered the public interface.
-:e
+// The known array argument supplies the element field even though the public parameter also admits unknown shapes.
 fun indexed(xs) = xs.[0].value
 indexed([{value: 7}])
-//│ ╔══[COMPILATION ERROR] Resolution error in array index
-//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
-//│ ║        	                  ^^^^^
-//│ ╟── Value of unknown shape does not support checked array indexing.
-//│ ╟── Parameter 'xs' admits values of unknown shape.
-//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
-//│ ║        	            ^^
-//│ ╟── 'indexed' is exposed by this compilation unit.
-//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
-//│ ║        	^^^^^^^^^^^^^^^
-//│ ╙── Use '.(index)' for a dynamic property access.
 //│ = 7
 
 // Type substitution must keep the public input distinct from ordinary unknowns.

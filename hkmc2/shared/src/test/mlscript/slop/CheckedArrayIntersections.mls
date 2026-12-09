@@ -1,17 +1,9 @@
 :.
 
 // The tag refines the array. Comparing its element needs no additional member lookup.
-:fixme
 :expect true
 fun isAnswer(xs: Array[Int] & {tag: Int}) = xs.[0] === 42
 isAnswer(globalThis.eval("Object.assign([42], {tag: 1})"))
-//│ ╔══[COMPILATION ERROR] Resolution error in array index
-//│ ║  l.+1: 	fun isAnswer(xs: Array[Int] & {tag: Int}) = xs.[0] === 42
-//│ ║        	                                            ^^^^^
-//│ ╟── Intersection type does not support checked array indexing.
-//│ ║  l.+1: 	fun isAnswer(xs: Array[Int] & {tag: Int}) = xs.[0] === 42
-//│ ║        	                               ^^^^^^^^
-//│ ╙── Use '.(index)' for a dynamic property access.
 //│ = true
 
 // Both array conjuncts describe the same element, which provides both fields.
@@ -21,16 +13,14 @@ fun sum(xs: Array[{x: Int}] & Array[{y: Int}]) =
   let item = xs.[0]
   item.x + item.y
 sum([{x: 30, y: 12}])
-//│ ╔══[COMPILATION ERROR] Resolution error in array index
-//│ ║  l.+2: 	  let item = xs.[0]
-//│ ║        	             ^^^^^
-//│ ╟── Intersection type does not support checked array indexing.
-//│ ║  in ../decls/Prelude.mls
-//│ ║  l.XX: 	declare class Array[T](val length: Int) {
-//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-//│ ╙── Use '.(index)' for a dynamic property access.
 //│ ╔══[COMPILATION ERROR] This selection of member 'x' has no resolved target
 //│ ║  l.+3: 	  item.x + item.y
 //│ ╙──      	  ^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 //│ ═══[RUNTIME ERROR] Expected: '42', got: 'undefined'
+
+// A union alternative with no array interface contributes no element candidates.
+:expect 42
+fun read(xs: Array[{value: Int}] | {tag: Int}) = xs.[0].value
+read([{value: 42}])
+//│ = 42

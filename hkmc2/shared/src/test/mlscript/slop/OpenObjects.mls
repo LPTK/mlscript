@@ -42,7 +42,7 @@ fun changeOwner() = {
   set owner = Owner(2)
   [child.direct(), read(), owner.Unit.size]
 }
-//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4754'
+//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4743'
 //│ ╟── The compilation result may be incorrect.
 //│ ╙── This is a compiler bug; please report it to the maintainers.
 

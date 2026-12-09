@@ -1116,16 +1116,16 @@ xs.(0)               // dynamic property access
 set xs.[0] = v       // index assignment
 ```
 
-Under new resolution, every possible receiver of `xs.[i]` must be an
-array. The result has the array's element type, which can itself be
-`dyn`. For a receiver of type `dyn`, use `xs.(i)` to read the property
-at key `i`, or `xs.at(i)` to call its method.
+The resolver uses the known array shapes of `xs` to resolve members on
+`xs.[i]`. Shapes with no array interface contribute no element
+information. The index operation itself is allowed in either case.
 
-The unchecked form `xs![i]` gives the result type `dyn`. It asserts that
-the receiver supports array-style indexing. On JavaScript this requires
-an ordinary `at` method whose lookup has no side effects. Array indexing
-counts negative read indices from the end. Dynamic property access
-uses the key as written, so `xs.(-1)` reads the property named `"-1"`.
+The unchecked form `xs![i]` gives the result type `dyn`. Both forms
+of array indexing assume that the receiver supports the operation.
+On JavaScript a read requires an ordinary `at` method whose lookup has
+no side effects. Array indexing counts negative read indices from the end.
+Dynamic property access uses the key as written, so `xs.(-1)` reads the
+property named `"-1"`.
 
 **Spread syntax:**
 ```mlscript
