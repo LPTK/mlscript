@@ -774,9 +774,9 @@ object Elaborator:
     def compilationUnitConfig: Opt[Config] =
       _compilationUnit.map(_.config)
     val globalThisSymbol = TopLevelSymbol("globalThis")
-    /** Names JavaScript's `Function.prototype.call` in the calls that lowering generates to apply a saved
-      * method to its receiver: `method.call(receiver, ...args)`. Function-to-class conversion recognizes
-      * these calls by this symbol. A source selection of `call` does not carry it.
+    /** Identifies the final selection in a compiler-generated `Function.prototype.call.call`.
+      * Function-to-class conversion uses it to recover the saved callee and its calling convention.
+      * A source selection of `call` has its own resolution.
       */
     lazy val receiverCallSymbol = TermSymbol(syntax.Fun, N, Ident("call"), erasure = N)
     private var cachedRuntimeSymbols: Opt[RuntimeSymbols] = N

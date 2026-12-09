@@ -654,8 +654,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     *
     * The call keeps the selection, as in `receiver.m(args)`, when reading the member after the statements
     * that prepare the arguments yields the same function and no observable difference. Otherwise the member
-    * is saved first and applied with JavaScript's `call`:
-    * `method = receiver.m; <arguments>; method.call(receiver, args)`.
+    * is saved first and invoked with the built-in `Function.prototype.call.call(method, receiver, ...args)`.
     *
     * Each argument list is applied as its own call: a host function can run code as soon as its first
     * list is applied, including when its declaration gives the returned function more lists.
@@ -699,9 +698,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
           case _ => continue(call)
       receiver match
         case N => finish(Call(fun, as ne_:: Nil)(meta, loc))
-        // The saved function lost its receiver with its selection. JavaScript's `call` supplies one
-        // without packing the arguments, whose spreads it accepts like any other call.
-        case S(obj) => finish(Call(fun.sel(State.receiverCallSymbol), (obj.asArg :: as) ne_:: Nil)(meta, loc))
+        case S(obj) => finish(Call(Call.jsReceiverCallTarget, (fun.asArg :: obj.asArg :: as) ne_:: Nil)(meta, loc))
     def applyFirst(fun: Path, obj: Opt[Path], as: Ls[Arg]): Block =
       applyList(fun, obj, as, params, args.tail)
     def capture(use: (Path, Opt[Path]) => Block): Block =

@@ -47,7 +47,7 @@ class SuperClient extends SuperHost with
 //│     let callParent;
 //│     const this$SuperClient = this;
 //│     callParent = function callParent(suffix) {
-//│       return runtime.safeCall(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this$SuperClient).call(this$SuperClient, suffix))
+//│       return runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this$SuperClient), this$SuperClient, suffix))
 //│     };
 //│     return callParent
 //│   }
@@ -63,7 +63,7 @@ class SuperClient extends SuperHost with
 //│   values() {
 //│     return (function* (suffix) {
 //│       let tmp1;
-//│       tmp1 = runtime.safeCall(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this).call(this, suffix));
+//│       tmp1 = runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.SuperHost.prototype, "run", this), this, suffix));
 //│       return yield tmp1
 //│     }).bind(this)
 //│   }
@@ -79,19 +79,17 @@ let obj = new mut SuperClient
 //│ = ["AA!", "BB!"]
 //│ obj = SuperClient
 
-// A super call in a function with another receiver applies the function with `call`, which this host hides.
-:re
+// A nested super call uses the original instance even when the saved function hides its own `call`.
+:expect "BB!"
 obj.values()("!").next().value
-//│ ═══[RUNTIME ERROR] TypeError: globalThis.Reflect.get(...).call is not a function
+//│ = "BB!"
 
-:re
+:expect "BB?"
 globalThis.eval("f => f.call({tag: 'other'}, '?')")(obj.callback())
-//│ ═══[RUNTIME ERROR] TypeError: globalThis.Reflect.get(...).call is not a function
+//│ = "BB?"
 
 // Create the callback and iterator before JavaScript changes the parent of the method's prototype.
 // The replacement getter and the function it returns must each receive the original instance.
-// The callback fails on the `call` that the original host hides, which leaves `reparented` unassigned.
-:re
 let reparented = globalThis.eval("""obj => {
   const callback = obj.callback()
   const iterator = obj.values()("?")
@@ -115,21 +113,20 @@ let reparented = globalThis.eval("""obj => {
     return {direct, callback: callbackLog, generator: log}
   } finally { Object.setPrototypeOf(home, previous) }
 }""")(obj)
-//│ ═══[RUNTIME ERROR] TypeError: globalThis.Reflect.get(...).call is not a function
-//│ reparented = undefined
+//│ reparented = {direct: ["get B", "call B!"], callback: [], generator: []}
 
-:re
+:expect ["get B", "call B!"]
 reparented.direct
-//│ ═══[RUNTIME ERROR] TypeError: Cannot read properties of undefined (reading 'direct')
+//│ = ["get B", "call B!"]
 
 // Nested super calls use SuperHost.prototype, so the replacement getter's log stays empty.
-:re
+:expect []
 reparented.callback
-//│ ═══[RUNTIME ERROR] TypeError: Cannot read properties of undefined (reading 'callback')
+//│ = []
 
-:re
+:expect []
 reparented.generator
-//│ ═══[RUNTIME ERROR] TypeError: Cannot read properties of undefined (reading 'generator')
+//│ = []
 
 set globalThis.AccessorSuperHost = globalThis.eval("""(class {
   get run() {
@@ -179,7 +176,7 @@ class AccessorSuperClient extends AccessorSuperHost with
 //│     let callParent;
 //│     const this$AccessorSuperClient = this;
 //│     callParent = function callParent(suffix) {
-//│       return runtime.safeCall(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this$AccessorSuperClient).call(this$AccessorSuperClient, suffix))
+//│       return runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this$AccessorSuperClient), this$AccessorSuperClient, suffix))
 //│     };
 //│     return callParent
 //│   }
@@ -191,7 +188,7 @@ class AccessorSuperClient extends AccessorSuperHost with
 //│     let tmp15, method;
 //│     method = super.run;
 //│     tmp15 = this.change();
-//│     return runtime.safeCall(method.call(this, tmp15))
+//│     return runtime.safeCall(globalThis.Function.prototype.call.call(method, this, tmp15))
 //│   }
 //│   orderedMethod() {
 //│     let tmp15;
@@ -201,7 +198,7 @@ class AccessorSuperClient extends AccessorSuperHost with
 //│   values() {
 //│     return (function* (suffix) {
 //│       let tmp15;
-//│       tmp15 = runtime.safeCall(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this).call(this, suffix));
+//│       tmp15 = runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this), this, suffix));
 //│       return yield tmp15
 //│     }).bind(this)
 //│   }

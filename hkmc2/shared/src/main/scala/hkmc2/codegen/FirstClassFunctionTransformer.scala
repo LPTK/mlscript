@@ -28,14 +28,14 @@ class FirstClassFunctionTransformer
   private def isNativeMethod(path: Path): Opt[Bool] =
     path.targetSymbol.collect { case s: TermSymbol => s.k is syntax.Fun }
 
-  /** Matches a call that lowering generated to apply a saved host method to its receiver, of the form
-    * `method.call(receiver, ...args)`, and yields the method, the receiver, and the arguments.
+  /** Matches a generated `Function.prototype.call.call(method, receiver, ...args)`
+    * and yields the saved method, its receiver, and its source arguments.
     */
   private object GeneratedApply:
     def unapply(call: Call): Opt[(Path, Path, Ls[Arg])] = call.fun match
       case sel: Select if sel.symbol.contains(State.receiverCallSymbol) => call.argss match
-        case (Arg(N, receiver) :: args) :: Nil => S((sel.qual, receiver, args))
-        case _ => lastWords("Expected a receiver and one argument list in a generated method call")
+        case (Arg(N, method) :: Arg(N, receiver) :: args) :: Nil => S((method, receiver, args))
+        case _ => lastWords("Expected a method and receiver followed by arguments in a generated method call")
       case _ => N
 
   /** Find a structural method declaration among the possible sources of a selection.
@@ -201,7 +201,7 @@ class FirstClassFunctionTransformer
       val native = if receiver.isUndefined then S(true) else method.flatMap(isNativeMethod)
       native match
       case S(true) =>
-        // The native function keeps JavaScript's `call`, which takes the receiver first.
+        // The built-in invokes the native function with the receiver supplied by lowering.
         applyArgs(c.argss.head): operands =>
           k(if operands is c.argss.head then c else Call(c.fun, operands ne_:: Nil)(c.metadata, c.toLoc))
       case S(false) =>

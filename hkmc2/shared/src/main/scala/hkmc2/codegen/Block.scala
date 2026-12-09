@@ -39,8 +39,8 @@ A stable path yields the same value wherever the code that follows evaluates it 
 Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
 into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
 A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
-lookup, lowering saves the method before evaluating the arguments, then applies it to its receiver
-with JavaScript's `call` (see `Lowering.lowerReceiverCall`).
+lookup, lowering saves the method before evaluating the arguments, then invokes it with its receiver
+using `Function.prototype.call.call(method, receiver, ...args)` (see `Lowering.lowerReceiverCall`).
 A direct member call can follow local closure definitions and referentially transparent argument setup.
 A member that a declaration gives a parameter list is a method: its selection is stable and stays on its call.
 A record type declares one with unparenthesized arrows, as in `at: Int -> A`, whereas the field of
@@ -1485,6 +1485,12 @@ case class Call(fun: Path, argss: NELs[Ls[Arg]])(val metadata: CallMetadata, val
     (fun, argss, metadata).hashCode
 
 object Call:
+  /** The JavaScript built-in that invokes a saved function with an explicit receiver and positional arguments.
+    * Selecting `call` on the built-in itself preserves JavaScript's callable check even when the saved
+    * value has its own `call` property.
+    */
+  def jsReceiverCallTarget(using State): Path =
+    State.globalThisSymbol.asThis.selSN("Function").selSN("prototype").selSN("call").sel(State.receiverCallSymbol)
   
   def raw(fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Call =
     new Call(fun, argss)(metadata, toLoc)

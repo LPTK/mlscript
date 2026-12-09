@@ -9,7 +9,7 @@ staged module ReceiverCode with
 //│ >   let {tmp, method}
 //│ >   method = obj.run
 //│ >   tmp = obj.swap()
-//│ >   method.call(obj, tmp)
+//│ >   globalThis.Function.prototype.call.call(method, obj, tmp)
 
 // The argument replaces the selected method. The original method reads its receiver; its own 'call'
 // property cannot be used to invoke it. The outer argument runs after the original method returns.
@@ -37,14 +37,20 @@ fun makeHost() = globalThis.eval("""({
   }
 })""")
 
-// A call that saves the function of an unresolved member applies it with the function's `call`,
-// which this host hides.
-:re
+// Saving the getter's result preserves both the original function and its receiver, even with f.call = null.
+:expect "original:gsrl"
 fun dynamicCall(obj: dyn) = obj.run(obj.swap())(obj.later())
 dynamicCall(makeHost())
-//│ ═══[RUNTIME ERROR] TypeError: method.call is not a function
+//│ = "original:gsrl"
 
+// Saving a dynamic callee must preserve JavaScript's callable check. This record's own method
+// would return 42 if the generated call dispatched through its `call` property.
 :re
+fun invokeDynamic(obj: dyn, effect: () -> Int) = obj.run(effect())
+invokeDynamic({run: {call: (r, x) => x + 1}}, () => 41)
+//│ ═══[RUNTIME ERROR] TypeError: globalThis.Function.prototype.call.call is not a function
+
+:expect "original:okgsrl"
 fun computedCall(obj: dyn, key: Str) =
   fun receiver() =
     set obj.log = obj.log + "o"
@@ -54,7 +60,7 @@ fun computedCall(obj: dyn, key: Str) =
     key
   receiver().(lookupKey())(obj.swap())(obj.later())
 computedCall(makeHost(), "run")
-//│ ═══[RUNTIME ERROR] TypeError: method1.call is not a function
+//│ = "original:okgsrl"
 
 // The record type declares `run` as a method, so the call reads it where it applies it, after the argument.
 // This host breaks the declaration: the argument replaces the method, and the call applies the replacement.
@@ -115,7 +121,7 @@ fieldValueCall(makeCallableHost())
 //│   let tmp1, method, callPrefix, tmp2;
 //│   set method = obj.run⁰;
 //│   set tmp1 = obj.swap⁰();
-//│   set callPrefix = method.call⁰(obj, tmp1);
+//│   set callPrefix = globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, obj, tmp1);
 //│   set tmp2 = obj.later⁰();
 //│   return (callPrefix(tmp2) as! Str⁰)
 //│ };
@@ -162,7 +168,7 @@ methodCall(globalThis.eval("""({
 //│   set callResult = callPrefix(tmp2);
 //│   return (callResult as!! Str⁰)
 //│ };
-//│ set tmp = globalThis⁰.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
+//│ set tmp = globalThis¹.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
 //│ return methodCall¹((tmp as! MethodHost⁰))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = "srl"
@@ -186,7 +192,7 @@ keyedCall(globalThis.eval("key => ({[key](x) { return x + 1 }, prepare() { retur
 //│   set tmp1 = host.prepare⁰();
 //│   return host.[HostKeys⁰.read⁰](tmp1)
 //│ };
-//│ set callPrefix = globalThis⁰.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
+//│ set callPrefix = globalThis¹.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
 //│ set tmp = callPrefix(HostKeys⁰.read⁰);
 //│ return keyedCall¹((tmp as! KeyedHost⁰))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -323,7 +329,7 @@ fieldValueArguments({run: x => x * 2, n: 1, mut m: 2})
 //│   set tmp1 = r.n¹;
 //│   set tmp2 = r.m¹;
 //│   set tmp3 = +⁰(tmp1, tmp2);
-//│   return (method.call⁰(r, tmp3) as! Int⁰)
+//│   return (globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, r, tmp3) as! Int⁰)
 //│ };
 //│ @private
 //│ define run1 as fun run⁷(x) {

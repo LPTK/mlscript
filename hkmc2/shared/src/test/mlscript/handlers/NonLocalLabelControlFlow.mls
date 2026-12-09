@@ -110,7 +110,7 @@ continueFromNestedFunctionWithEffects()
 //│           true =>
 //│             set method = nonLocalHandler$root.break﹖;
 //│             set tmp2 = scope0$cap.i$0⁰;
-//│             set runtime⁰.resumeValue﹖ = method.call⁰(nonLocalHandler$root, tmp2);
+//│             set runtime⁰.resumeValue﹖ = globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, nonLocalHandler$root, tmp2);
 //│             match runtime⁰.curEffect﹖
 //│               null =>
 //│                 set pc = 2;

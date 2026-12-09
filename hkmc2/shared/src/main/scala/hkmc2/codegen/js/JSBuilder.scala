@@ -383,9 +383,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case c @ Call(fun, argss) =>
       val (base, rest) = fun match
         case sel: SuperSelect if !hasLexicalSuper(sel) =>
-          // Reflect.get returns the function without its receiver, which `call` supplies.
-          val args = (result(sel.qual) :: argss.head.map(argument)).mkDocument(", ")
-          (doc"${result(sel)}.call($args)", argss.tail)
+          // Reflect.get returns a detached value. Invoke it with the same receiver the getter saw.
+          val args = (result(sel) :: result(sel.qual) :: argss.head.map(argument)).mkDocument(", ")
+          (doc"${result(Call.jsReceiverCallTarget)}($args)", argss.tail)
         case _ => (subexpression(fun), argss)
       val calls = rest.foldLeft(base): (acc, args) =>
         val argsDoc = args.map(argument).mkDocument(", ")

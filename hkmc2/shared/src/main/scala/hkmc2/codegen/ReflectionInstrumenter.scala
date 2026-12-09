@@ -190,6 +190,8 @@ class ReflectionInstrumenter(using State, Raise, Ctx) extends BlockTransformer(n
         case _: SuperSelect =>
           raise(ErrorReport(msg"Super selection is not supported in staged modules." -> p.toLoc :: Nil))
           End()
+        case Value.This(_: TopLevelSymbol) =>
+          blockCtor("GlobalThis", Nil, "global")(k)
         case _: Value.This =>
           raise(ErrorReport(msg"Value.This not supported in staged module." -> p.toLoc :: Nil))
           End()

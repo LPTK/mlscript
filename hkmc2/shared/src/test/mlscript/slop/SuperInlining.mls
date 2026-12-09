@@ -126,7 +126,7 @@ class SuperCallback extends SuperParent(40) with
 //│     let addTo1;
 //│     const this$SuperCallback = this;
 //│     addTo1 = function addTo(x1) {
-//│       return globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback).call(this$SuperCallback, x1)
+//│       return globalThis.Function.prototype.call.call(globalThis.Reflect.get(SuperParent1.class.prototype, "add", this$SuperCallback), this$SuperCallback, x1)
 //│     };
 //│     return addTo1
 //│   }
