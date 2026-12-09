@@ -988,9 +988,8 @@ class BlockSimplifier
       case store @ AssignDynField(lhs, key, kind, rhs, rest) =>
         applyPath(lhs): lhs2 =>
           applyPath(key): key2 =>
-            if !primitiveKey(key2) then forgetCopies()
             applyResult(rhs): rhs2 =>
-              forgetCopies()
+              forgetCopies() // A computed store converts the key and invokes any setter after reading the RHS.
               val rest2 = applyBlock(rest)
               if (lhs2 is lhs) && (key2 is key) && (rhs2 is rhs) && (rest2 is rest) then store
               else AssignDynField(lhs2, key2, kind, rhs2, rest2)

@@ -127,3 +127,21 @@ readAcrossCall(41)
 set current = 41
 [usePartial(() => set current = 100), current]
 //│ = [42, 100]
+
+// A computed store reads its RHS before JavaScript converts the key. The conversion can rebind current.
+:sjs
+fun storeCurrent(obj: dyn, key: dyn) = set obj.(key) = current
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let storeCurrent;
+//│ storeCurrent = function storeCurrent(obj, key) { obj[key] = current; return runtime.Unit };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect [41, 42]
+set current = 41
+let obj = globalThis.eval("({})")
+let key = globalThis.eval("update => ({toString() { update(); return 'slot' }})")(() => set current = 42)
+storeCurrent(obj, key)
+[obj.slot, current]
+//│ = [41, 42]
+//│ key = {toString: fun toString}
+//│ obj = {slot: 41}
