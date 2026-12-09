@@ -34,6 +34,7 @@ val pos = RuntimeJS.pos
 val isInt = RuntimeJS.isInt
 val isNum = RuntimeJS.isNum
 val intOfBigInt = RuntimeJS.intOfBigInt
+val intDiv = RuntimeJS.intDiv
 
 
 fun unreachable = throw Error("unreachable")

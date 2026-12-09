@@ -202,6 +202,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     Runtime.isInt = RuntimeJS.isInt;
     Runtime.isNum = RuntimeJS.isNum;
     Runtime.intOfBigInt = RuntimeJS.intOfBigInt;
+    Runtime.intDiv = RuntimeJS.intDiv;
     Runtime.bitand = RuntimeJS.bitand;
     Runtime.bitnot = RuntimeJS.bitnot;
     Runtime.bitor = RuntimeJS.bitor;

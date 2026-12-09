@@ -410,6 +410,8 @@ object Elaborator:
                 case _ => throw new NoSuchElementException(s"builtin nested module ${parent.nme}.$nme")
           .getOrElse(throw new NoSuchElementException(s"builtin nested module ${parent.nme}.$nme"))
 
+      object IntModule extends VirtualModule(assumeBuiltinMod("Int")):
+        val div = assumeObject("div")
       object SymbolModule extends VirtualModule(assumeBuiltinMod("Symbol")):
         val `for` = assumeObject("for")
         val iterator = assumeObject("iterator")

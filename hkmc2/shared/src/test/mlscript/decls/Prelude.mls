@@ -265,6 +265,12 @@ declare class Num {
   fun toFixed(...digits): Str
 }
 declare class Int extends Num
+declare module Int {
+  // The quotient of `dividend` by `divisor` rounded toward zero, so that `dividend` is
+  // `Int.div(dividend, divisor) * divisor + dividend % divisor`. It throws on JS, and traps on Wasm, for a zero
+  // `divisor` or an operand that is not an `Int`.
+  fun div(dividend: Int, divisor: Int): Int
+}
 declare class Str {
   @annotations.jsSymbol(Symbol.iterator) fun iterator(): IterableIterator[Str]
   val length: Int

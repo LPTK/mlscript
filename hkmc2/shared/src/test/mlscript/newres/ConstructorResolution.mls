@@ -113,7 +113,10 @@ fun unknown(x) = if x is _ as MissingConstructor then 1 else 0
 unknown(0)
 //│ ╔══[COMPILATION ERROR] Name not found: MissingConstructor
 //│ ║  l.+1: 	fun unknown(x) = if x is _ as MissingConstructor then 1 else 0
-//│ ╙──      	                              ^^^^^^^^^^^^^^^^^^
+//│ ║        	                              ^^^^^^^^^^^^^^^^^^
+//│ ╟── Its scrutinee can be this instance of class 'Int', but the companion module 'Int' of class 'Int' has no accessible member 'MissingConstructor'.
+//│ ║  l.+2: 	unknown(0)
+//│ ╙──      	        ^
 //│ = 0
 
 

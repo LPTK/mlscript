@@ -446,6 +446,16 @@ fun mod_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat)
   else if rhs is 0 then nan()
   else intOfMagnitude(isNegative(lhs), magnitudeDivide(magnitudeOf(lhs), magnitudeOf(rhs), true))
 
+// The quotient of two `Int`s rounded toward zero, which `Int.div` denotes. It traps for a zero divisor, in
+// `wasm.i32.div_s` or in the short division of `magnitudeDivide`, and for operands that are not `Int`s.
+fun intDiv(dividend: Int | BoxedInt, divisor: Int | BoxedInt): Int | BoxedInt =
+  if dividend is Int31 and divisor is Int31 then
+    // The quotient of two 31-bit operands fits in 32 bits.
+    intOfInt32(wasm.i32.div_s(wasm.i31.get_s(dividend), wasm.i31.get_s(divisor)))
+  else
+    let negative = if wasm.ref.eq(isNegative(dividend), isNegative(divisor)) is Int32(1) then false else true
+    intOfMagnitude(negative, magnitudeDivide(magnitudeOf(dividend), magnitudeOf(divisor), false))
+
 // Two `Int`s are equal when they are the same `i31ref`, or two `BoxedInt`s of the same sign and magnitude, and two
 // `BoxedFloat`s are equal when their `Float64`s are, so NaN differs from itself. An `Int` and a `BoxedFloat` differ.
 // Other values are equal when they are the same reference. A host value, which is not an `eqref`, traps.

@@ -121,6 +121,9 @@ final case class FileCompilation(
   * @param operators
   *   The function implementing each builtin operator, keyed by its name in [[WasmRuntimeSymbols.binaryOperators]] and
   *   [[WasmRuntimeSymbols.unaryOperators]].
+  * @param intrinsics
+  *   The function implementing each runtime intrinsic, a function that the runtime of each target defines (such as
+  *   `intDiv`, which `Int.div` denotes), keyed by its name in [[WasmRuntimeSymbols.intrinsicNames]].
   * @param unit
   *   The object that represents the unit value `()`, the builtin object `()` of the prelude.
   * @param boxedInt
@@ -141,6 +144,7 @@ final case class FileCompilation(
   */
 final case class WasmRuntimeSymbols(
     operators: Map[Str, BlockMemberSymbol],
+    intrinsics: Map[Str, BlockMemberSymbol],
     unit: ModuleOrObjectSymbol,
     boxedInt: ClassSymbol,
     boxedFloat: ClassSymbol,
@@ -174,6 +178,9 @@ object WasmRuntimeSymbols:
     "!" -> "not_impl",
   )
 
+  /** The runtime intrinsics that the Wasm runtime implements, under their names. */
+  val intrinsicNames: Ls[Str] = "intDiv" :: Nil
+
   /** Finds the definitions of the runtime in its elaborated top-level block `blk`. The runtime is part of the standard
     * library, so a missing definition is an internal error.
     */
@@ -190,6 +197,7 @@ object WasmRuntimeSymbols:
     val operators = (binaryOperators.valuesIterator ++ unaryOperators.valuesIterator).map(n => n -> function(n)).toMap
     WasmRuntimeSymbols(
       operators,
+      intrinsics = intrinsicNames.iterator.map(n => n -> function(n)).toMap,
       unit = member("Unit").asObj.getOrElse(lastWords("The Wasm runtime member 'Unit' is not an object.")),
       boxedInt = member("BoxedInt").asCls.getOrElse(lastWords("The Wasm runtime member 'BoxedInt' is not a class.")),
       boxedFloat =

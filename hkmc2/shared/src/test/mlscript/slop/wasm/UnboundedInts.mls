@@ -205,6 +205,51 @@ positive("text")
 //│ = NaN
 
 
+// `Int.div` gives the exact quotient of `Int`s, rounded toward zero, for `i31ref` operands and boxed ones.
+fun quotient(a, b) = Int.div(a, b)
+quotient(7, 2) * 1000 + quotient(-7, 2) * 100 + quotient(7, -2) * 10 + quotient(-7, -2)
+//│ Wasm result:
+//│ = 2673
+
+
+Int.div(-1073741824, -1)
+//│ Wasm result:
+//│ = 1073741824
+
+
+Int.div(-100000000000000000000, 7)
+//│ Wasm result:
+//│ = -14285714285714285714n
+
+
+Int.div(123456789012345678901234567890, -98765432109876543210)
+//│ Wasm result:
+//│ = -1249999988
+
+
+Int.div(5, 100000000000000000000)
+//│ Wasm result:
+//│ = 0
+
+
+:re
+Int.div(1, 0)
+//│ Wasm result:
+//│ ═══[RUNTIME ERROR] RuntimeError: divide by zero
+
+
+:re
+Int.div(100000000000000000000, 0)
+//│ Wasm result:
+//│ ═══[RUNTIME ERROR] RuntimeError: divide by zero
+
+
+:re
+Int.div(7 / 2, 1)
+//│ Wasm result:
+//│ ═══[RUNTIME ERROR] RuntimeError: illegal cast
+
+
 fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
 fact(30)
 //│ Wasm result:

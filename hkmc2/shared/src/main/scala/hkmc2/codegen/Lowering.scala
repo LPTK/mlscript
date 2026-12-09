@@ -171,7 +171,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
     val blt = ctx.builtins
     Set(blt.source.bms, blt.js.bms, blt.wasm.bms, blt.debug.bms, blt.annotations.bms)
   private enum SpecialBuiltin:
-    case RuntimeIntrinsic(runtimeName: Str)
+    // * A function that the runtime of each target defines under the name `runtimeName`. `isMlsFun` holds when the
+    // * function follows the calling convention of MLscript functions and performs no effects, so that its calls need
+    // * neither `runtime.safeCall` nor effect checks.
+    case RuntimeIntrinsic(runtimeName: Str, isMlsFun: Bool)
     // * The path denoting the intrinsic is not carried here: it is rebuilt from the symbol's own owner chain at the
     // * use site, so a copy of it would only be a second thing to keep right.
     case WasmIntrinsic
@@ -180,11 +183,12 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
   private lazy val specialBuiltinSymbols: Map[BlockMemberSymbol, SpecialBuiltin] =
     val blt = ctx.builtins
     Map(
-      blt.js.bitand -> SpecialBuiltin.RuntimeIntrinsic("bitand"),
-      blt.js.bitnot -> SpecialBuiltin.RuntimeIntrinsic("bitnot"),
-      blt.js.bitor -> SpecialBuiltin.RuntimeIntrinsic("bitor"),
-      blt.js.shl -> SpecialBuiltin.RuntimeIntrinsic("shl"),
-      blt.js.try_catch -> SpecialBuiltin.RuntimeIntrinsic("try_catch"),
+      blt.js.bitand -> SpecialBuiltin.RuntimeIntrinsic("bitand", isMlsFun = false),
+      blt.js.bitnot -> SpecialBuiltin.RuntimeIntrinsic("bitnot", isMlsFun = false),
+      blt.js.bitor -> SpecialBuiltin.RuntimeIntrinsic("bitor", isMlsFun = false),
+      blt.js.shl -> SpecialBuiltin.RuntimeIntrinsic("shl", isMlsFun = false),
+      blt.js.try_catch -> SpecialBuiltin.RuntimeIntrinsic("try_catch", isMlsFun = false),
+      blt.IntModule.div -> SpecialBuiltin.RuntimeIntrinsic("intDiv", isMlsFun = true),
       blt.debug.printStack -> SpecialBuiltin.DebugPrintStack,
       blt.scope.locally -> SpecialBuiltin.ScopeLocally,
       blt.wasm.plus_impl -> SpecialBuiltin.WasmIntrinsic,
@@ -1432,8 +1436,17 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
         sym.asBlkMember match
         case S(ms) =>
           specialBuiltinSymbols.get(ms) match
-          case S(SpecialBuiltin.RuntimeIntrinsic(runtimeName)) =>
-            return conclude(State.runtimeSymbol.asSimpleRef.selN(Tree.Ident(runtimeName)))
+          case S(SpecialBuiltin.RuntimeIntrinsic(runtimeName, intrinsicIsMlsFun)) =>
+            val intrinsic = State.runtimeSymbol.asSimpleRef.selN(Tree.Ident(runtimeName))
+            // * The path of the intrinsic has no symbol, so `lowerMultiCall` would not know its parameter list, and
+            // * would call it as a function that does not follow the calling convention of MLscript functions and may
+            // * perform effects.
+            allArgs match
+              case args :: Nil if intrinsicIsMlsFun =>
+                return lowerArgs(args, Nil): as =>
+                  val metadata = CallMetadata(isMlsFun = true, mayRaiseEffects = false, annots)
+                  k(Call(intrinsic, as ne_:: Nil)(metadata, t.toLoc))
+              case _ => return conclude(intrinsic)
           case S(SpecialBuiltin.WasmIntrinsic) =>
             def wasmIntrinsicSubterm(owner: Opt[InnerSymbol]): Path = owner match
               case S(mod: ModuleOrObjectSymbol) =>

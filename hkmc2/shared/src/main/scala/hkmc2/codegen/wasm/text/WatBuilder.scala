@@ -1974,6 +1974,12 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         errExpr(Ls(msg"Super calls with multiple parameter lists are not supported by WASM" -> c.toLoc))
       else lowerClassMethodCall(sel.qual, sel.symbol, argss.head, virtual = false).mergeAsBlock_!
 
+    // A selection from the runtime denotes a runtime intrinsic, such as the `intDiv` that `Int.div` denotes.
+    case c @ Call(Select(Value.SimpleRef(sym), syntax.Tree.Ident(name)), args :: Nil) if sym is State.runtimeSymbol =>
+      linking.runtime.intrinsics.get(name) match
+        case S(fun) => callRuntimeIntrinsic(fun, args, c)
+        case N => errExpr(Ls(msg"This runtime operation is not supported by the WebAssembly backend" -> c.toLoc))
+
     case sel: SuperSelect =>
       if sel.symbol.defn.exists(_.physicalParams.isEmpty) then
         lowerClassMethodCall(sel.qual, sel.symbol, Nil, virtual = false).mergeAsBlock_!
@@ -2022,16 +2028,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   Ls(msg"Wasm intrinsic '$intrName' is declared but not implemented" -> c.toLoc),
                   extraInfo = S(c.toString),
                 )
-              case S(fun) =>
-                val funcIdx = runtimeFunc(fun)
-                val funcTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(funcIdx).typeIdx)
-                val sig = funcTypeInfo.asFunctionType_!.sigType
-                if sig.params.length =/= args.length then
-                  errExpr(
-                    Ls(msg"Wasm intrinsic '$intrName' called with incorrect arity (${args.length})" -> c.toLoc),
-                    extraInfo = S(c.toString),
-                  )
-                else call(funcIdx, adaptCallArgs(args, funcTypeInfo, N, c.toLoc), sig.results)
+              case S(fun) => callRuntimeIntrinsic(fun, args, c)
         case N =>
           fun match
             case Value.MemberRef(l, disamb) =>
@@ -2317,6 +2314,23 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     */
   private def runtimeFunc(fun: BlockMemberSymbol): FuncIdx =
     ctx.getFunc(fun).getOrElse(lastWords(s"The Wasm runtime function `${fun.nme}` is not available"))
+
+  /** Calls the runtime function `fun` that implements an intrinsic, such as an operator, with the arguments `args` of
+    * the intrinsic call `c`, adapted to its parameter types. A number of arguments that differs from the number of
+    * parameters of `fun` is reported at `c`.
+    */
+  private def callRuntimeIntrinsic(fun: BlockMemberSymbol, args: Ls[Arg], c: Call)
+      (using Ctx, FunctionCtx, Raise): Expr =
+    val funcIdx = runtimeFunc(fun)
+    val funcTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(funcIdx).typeIdx)
+    val sig = funcTypeInfo.asFunctionType_!.sigType
+    if sig.params.length =/= args.length then
+      errExpr(
+        Ls(msg"This builtin function takes ${sig.params.length.toString} arguments, not ${args.length.toString}" ->
+          c.toLoc),
+        extraInfo = S(c.toString),
+      )
+    else call(funcIdx, adaptCallArgs(args, funcTypeInfo, N, c.toLoc), sig.results)
 
   /** Calls the runtime function `fun` with the compiled `operands`, cast to its parameter types. */
   private def callRuntime(fun: BlockMemberSymbol, operands: Seq[Expr], loc: Opt[Loc])(using Raise): Expr =

@@ -111,6 +111,21 @@ const RuntimeJS = {
       default: return lhs % rhs;
     }
   },
+  // The quotient of two `Int`s rounded toward zero (`Int.div`). It throws for a zero divisor, as BigInts do, and for
+  // operands that are not `Int`s.
+  intDiv(dividend, divisor) {
+    if (typeof dividend === "number" && typeof divisor === "number" && isSafeInteger(dividend) &&
+        isSafeInteger(divisor)) {
+      if (divisor === 0) throw new RangeError("Division by zero");
+      // `dividend - dividend % divisor` is a multiple of `divisor` no larger than `dividend` in magnitude, so it and
+      // the quotient are safe integers, which the operations on numbers compute exactly. Adding zero turns the
+      // negative zero that a negative `divisor` gives for a zero quotient into zero, which is the `Int`.
+      return (dividend - dividend % divisor) / divisor + 0;
+    }
+    if (!RuntimeJS.isInt(dividend) || !RuntimeJS.isInt(divisor))
+      throw new TypeError("`Int.div` was applied to a value that is not an `Int`");
+    return intOfBigInt(toBigInt(dividend) / toBigInt(divisor));
+  },
   // Unary plus is the identity on `Int`s and `Num`s.
   pos(value) {
     rejectString(value);
