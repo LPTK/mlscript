@@ -674,17 +674,11 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       def finish(call: Result): Block =
         def continue(value: Result): Block = rest match
           case Nil => k(value)
-          case next :: tail =>
-            def applyNext(prefix: Path): Block =
-              // Each declared list after the first applies a native function returned by the preceding call.
-              // Function-to-class conversion must keep that native convention for these detached calls.
-              val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
-              lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
-            value match
-              case prefix: Path => stablePath(prefix)(applyNext)
-              case call =>
-                val prefix = loweringCtx.registerTempSymbol(N, erasedType = call.erasedType, "callPrefix")
-                Assign(prefix, call, applyNext(prefix.asSimpleRef))
+          case next :: tail => stablePath(value): prefix =>
+            // Each declared list after the first applies a native function returned by the preceding call.
+            // Function-to-class conversion must keep that native convention for these detached calls.
+            val recv = Option.when(config.funcToCls && remaining.nonEmpty)(Value.Lit(Tree.UnitLit(false))(loc))
+            lowerArgs(next, expected(remaining, next))(applyList(prefix, recv, _, remaining, tail))
         // A declared result that the call's own type fits, such as `Any`, adds nothing to that type.
         def narrows(known: ErasedValueType): Bool =
           !ErasedType.needsCast(call.erasedType_!.canonicalize, known.canonicalize).contains(false)

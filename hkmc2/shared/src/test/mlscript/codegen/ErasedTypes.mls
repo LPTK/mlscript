@@ -1018,9 +1018,9 @@ declare fun curried(x: Int)(y: Int): Int
 fun useCurried() = useInt(curried(1)(2))
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define useCurried⁰ as fun useCurried¹(): Int⁰ {
-//│   let callPrefix: Function⁰, callResult: ?;
-//│   set callPrefix = globalThis⁰.curried²(1);
-//│   set callResult = callPrefix(2);
+//│   let tmp: Function⁰, callResult: ?;
+//│   set tmp = globalThis⁰.curried²(1);
+//│   set callResult = tmp(2);
 //│   return useInt¹((callResult as!! Int⁰))
 //│ };
 //│ end

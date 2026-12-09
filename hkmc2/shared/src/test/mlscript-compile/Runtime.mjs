@@ -277,9 +277,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return runtime.safeCall(xs.slice(i, tmp9))
       }
       static lazySlice(xs, i, j) {
-        let callPrefix;
-        callPrefix = runtime.safeCall(LazyArray.dropLeftRight(i, j));
-        return runtime.safeCall(callPrefix(xs))
+        let tmp8;
+        tmp8 = runtime.safeCall(LazyArray.dropLeftRight(i, j));
+        return runtime.safeCall(tmp8(xs))
       }
       static lazyConcat(...args) {
         return runtime.safeCall(LazyArray.__concat(...args))

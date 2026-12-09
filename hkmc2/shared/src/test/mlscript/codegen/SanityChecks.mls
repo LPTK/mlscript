@@ -119,7 +119,7 @@ data class Cls(x, y) with
   fun f(z, p)(q, s) = x + y + z + p + q + s
 unchecked(Cls(1, 2)).f(3, 4)(5)
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
-//│ let Cls5, tmp2, callPrefix;
+//│ let Cls5, tmp2, tmp3;
 //│ Cls5 = function Cls(x, y) {
 //│   return globalThis.Object.freeze(new Cls.class(x, y));
 //│ };
@@ -135,20 +135,20 @@ unchecked(Cls(1, 2)).f(3, 4)(5)
 //│   f(z, p) {
 //│     runtime.checkArgs("f", 2, arguments.length);
 //│     return (q, s) => {
-//│       let tmp3, tmp4, tmp5, tmp6;
-//│       tmp3 = this.x + this.y;
-//│       tmp4 = tmp3 + z;
-//│       tmp5 = tmp4 + p;
-//│       tmp6 = tmp5 + q;
-//│       return tmp6 + s
+//│       let tmp4, tmp5, tmp6, tmp7;
+//│       tmp4 = this.x + this.y;
+//│       tmp5 = tmp4 + z;
+//│       tmp6 = tmp5 + p;
+//│       tmp7 = tmp6 + q;
+//│       return tmp7 + s
 //│     }
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Cls", ["x", "y"]];
 //│ });
 //│ tmp2 = runtime.checkCall(Cls5(1, 2));
-//│ callPrefix = runtime.safeCall(tmp2.f(3, 4));
-//│ block$res13 = runtime.safeCall(callPrefix(5));
+//│ tmp3 = runtime.safeCall(tmp2.f(3, 4));
+//│ block$res13 = runtime.safeCall(tmp3(5));
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = NaN
 
@@ -182,9 +182,9 @@ if unchecked(M.A(1)).y is
   x and x == 1 then x
   else 0
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
-//│ let scrut, scrut1, tmp3;
-//│ tmp3 = runtime.checkCall(M1.A(1));
-//│ scrut = runtime.checkSelect(tmp3.y, "y", tmp3);
+//│ let scrut, scrut1, tmp4;
+//│ tmp4 = runtime.checkCall(M1.A(1));
+//│ scrut = runtime.checkSelect(tmp4.y, "y", tmp4);
 //│ scrut1 = runtime.checkCall(Predef.equals(scrut, 1));
 //│ if (scrut1 === true) { block$res18 = scrut; } else { block$res18 = 0; }
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -218,7 +218,7 @@ unchecked(M.A(2)).y > 1
 // :ssjs
 :re
 unchecked(M.A(1)).g(0)
-//│ ═══[RUNTIME ERROR] TypeError: tmp12.g is not a function
+//│ ═══[RUNTIME ERROR] TypeError: tmp13.g is not a function
 
 
 
@@ -246,9 +246,9 @@ fun w(txt) =
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let w;
 //│ w = function w(txt) {
-//│   let tmp14;
-//│   tmp14 = globalThis.fs;
-//│   return runtime.safeCall(tmp14.writeFileSync(outFilePath, txt))
+//│   let tmp15;
+//│   tmp15 = globalThis.fs;
+//│   return runtime.safeCall(tmp15.writeFileSync(outFilePath, txt))
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 

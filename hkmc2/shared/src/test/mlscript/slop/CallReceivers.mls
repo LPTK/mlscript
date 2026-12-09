@@ -118,12 +118,12 @@ fieldValueCall(makeCallableHost())
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp;
 //│ define fieldValueCall⁰ as fun fieldValueCall¹(obj) {
-//│   let tmp1, method, callPrefix, tmp2;
+//│   let tmp1, method, tmp2, tmp3;
 //│   set method = obj.run⁰;
 //│   set tmp1 = obj.swap⁰();
-//│   set callPrefix = globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, obj, tmp1);
-//│   set tmp2 = obj.later⁰();
-//│   return (callPrefix(tmp2) as! Str⁰)
+//│   set tmp2 = globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, obj, tmp1);
+//│   set tmp3 = obj.later⁰();
+//│   return (tmp2(tmp3) as! Str⁰)
 //│ };
 //│ set tmp = makeCallableHost⁰();
 //│ return fieldValueCall¹(tmp)
@@ -161,11 +161,11 @@ methodCall(globalThis.eval("""({
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp;
 //│ define methodCall⁰ as fun methodCall¹(obj) {
-//│   let tmp1, callPrefix, tmp2, callResult;
+//│   let tmp1, tmp2, tmp3, callResult;
 //│   set tmp1 = obj.swap¹();
-//│   set callPrefix = obj.run¹(tmp1);
-//│   set tmp2 = obj.later¹();
-//│   set callResult = callPrefix(tmp2);
+//│   set tmp2 = obj.run¹(tmp1);
+//│   set tmp3 = obj.later¹();
+//│   set callResult = tmp2(tmp3);
 //│   return (callResult as!! Str⁰)
 //│ };
 //│ set tmp = globalThis¹.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
@@ -186,15 +186,15 @@ declare class KeyedHost with
 fun keyedCall(host: KeyedHost) = host.read(host.prepare())
 keyedCall(globalThis.eval("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})")(HostKeys.read))
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let callPrefix, tmp;
+//│ let tmp, tmp1;
 //│ define keyedCall⁰ as fun keyedCall¹(host) {
-//│   let tmp1;
-//│   set tmp1 = host.prepare⁰();
-//│   return host.[HostKeys⁰.read⁰](tmp1)
+//│   let tmp2;
+//│   set tmp2 = host.prepare⁰();
+//│   return host.[HostKeys⁰.read⁰](tmp2)
 //│ };
-//│ set callPrefix = globalThis¹.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
-//│ set tmp = callPrefix(HostKeys⁰.read⁰);
-//│ return keyedCall¹((tmp as! KeyedHost⁰))
+//│ set tmp = globalThis¹.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
+//│ set tmp1 = tmp(HostKeys⁰.read⁰);
+//│ return keyedCall¹((tmp1 as! KeyedHost⁰))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
 
