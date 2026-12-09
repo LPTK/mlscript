@@ -314,8 +314,11 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
           pending = Map.empty
           sources = Set.empty
         
-        // Visit the guaranteed reads in JS evaluation order. A transparent operand allows the
-        // scan to continue to its right. Use the substituted source when checking a folded read.
+        // To fold `tmp = x`, JavaScript must evaluate the use of `tmp` exactly once whenever execution
+        // reaches the assignment. For example, `[0, tmp]` always reads `tmp`. In `flag && tmp`,
+        // a falsy flag would skip the read of `x` after substitution.
+        // Return true when this operand is referentially transparent so the scan can continue to its
+        // right. For a folded read, check the source binding because it may be mutable.
         def read(r: Result): Bool = r match
           case Value.SimpleRef(tmp: TempSymbol) if pending.contains(tmp) =>
             val source = pending(tmp)
