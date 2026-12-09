@@ -1219,11 +1219,13 @@ sealed abstract class Result extends Located:
     case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) =>
       def operands(accepts: Path => Bool): Bool =
         args.forall(a => a.spread.isEmpty && a.value.isReferentiallyTransparent && accepts(a.value))
-      // JavaScript computes these operators on numbers, strings and Booleans without running code or failing.
-      // An object operand runs its conversion methods (`valueOf`, `toString`). BigInt operands can throw:
-      // when dividing by zero, and when mixed with numbers.
+      // Object operands can run conversion methods. BigInt operations can throw on mixed operands
+      // or division by zero. Binary + can exceed the engine's string length limit during concatenation.
       def primitive(operand: Path): Bool =
-        ErasedType.primitiveClassOf(operand).exists(_ isnt BuiltinOperatorResults.PrimitiveClass.BigInt)
+        ErasedType.primitiveClassOf(operand).exists:
+          case BuiltinOperatorResults.PrimitiveClass.BigInt => false
+          case BuiltinOperatorResults.PrimitiveClass.Str => !op.binary || op.nme =/= "+"
+          case _ => true
       op.nme match
         // These operators inspect their operands without converting them.
         case "===" | "!==" | "!" | "typeof" | "&&" | "||" | "," => operands(_ => true)

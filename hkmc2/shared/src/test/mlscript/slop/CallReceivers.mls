@@ -261,7 +261,8 @@ fun coerceAfterLookup(host: dyn) = host.run(host + 1)
 coerceAfterLookup(globalThis.eval("({n: 0, get run() { this.n = 41; return x => x }, valueOf() { return this.n }})"))
 //│ = 42
 
-// Arithmetic on numbers, strings and Booleans runs no code and reads no state, so it can precede the lookup.
+// Numeric arithmetic and comparisons can precede the lookup. String concatenation can throw,
+// so the lookup precedes the concatenation even when both operands are strings.
 :sir
 :expect [5, "a!", true]
 fun typedArithmetic(host: dyn, a: Int, b: Num, s: Str) = [host.run(a + b * 2), host.run(s + "!"), host.run(a < b)]
@@ -269,12 +270,13 @@ typedArithmetic({run: x => x}, 1, 2, "a")
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let run, tmp, run1;
 //│ define typedArithmetic⁰ as fun typedArithmetic¹(host, a, b, s) {
-//│   let tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
+//│   let tmp1, tmp2, tmp3, tmp4, method, tmp5, tmp6, tmp7;
 //│   set tmp1 = *⁰(b, 2);
 //│   set tmp2 = +⁰(a, tmp1);
 //│   set tmp3 = host.run﹖(tmp2);
+//│   set method = host.run﹖;
 //│   set tmp4 = +⁰(s, "!");
-//│   set tmp5 = host.run﹖(tmp4);
+//│   set tmp5 = globalThis¹.Function﹖.prototype﹖.call﹖.call⁰(method, host, tmp4);
 //│   set tmp6 = <⁰(a, b);
 //│   set tmp7 = host.run﹖(tmp6);
 //│   return [tmp3, tmp5, tmp7]

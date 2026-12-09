@@ -4,7 +4,6 @@ fun invokeWithConcat(host: dyn, s: Str) = host.run(s + s)
 
 // Build a string whose doubled length exceeds this JS engine's limit. Both the concatenation
 // and the method lookup would throw, so the caught exception identifies which ran first.
-:fixme
 :expect "lookup"
 globalThis.eval("""invoke => {
   let s = "x"
@@ -12,5 +11,4 @@ globalThis.eval("""invoke => {
   const host = {get run() { throw new Error("lookup") }}
   try { invoke(host, s) } catch (e) { return e.message }
 }""")(invokeWithConcat)
-//│ ═══[RUNTIME ERROR] Expected: '"lookup"', got: '"Invalid string length"'
-//│ = "Invalid string length"
+//│ = "lookup"
