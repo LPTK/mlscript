@@ -1,0 +1,96 @@
+:.
+
+// The callback replaces the concrete record's function through an alias. A getter signature lets
+// callers rely on the original lookup even when the object supplies an ordinary mutable data field.
+fun withReplacement(invoke: ({mut run: (Int -> Str)}, () -> Int) -> Str) =
+  let obj = {mut run: x => "old"}
+  fun change() =
+    set obj.run = x => "new"
+    0
+  invoke(obj, change)
+
+fun viaGetter(obj: {fun run: (Int -> Str)}, change: () -> Int) = obj.run(change())
+
+:expect "old"
+withReplacement(viaGetter)
+//│ = "old"
+
+// Structural annotations are trusted. Passing the mutable field through any of these stable
+// interfaces breaks its contract, so the delayed lookup observes the replacement.
+fun viaMethod(obj: {run: Int -> Str}, change: () -> Int) = obj.run(change())
+fun viaVal(obj: {val run: (Int -> Str)}, change: () -> Int) = obj.run(change())
+fun viaShorthand(obj: {run: (Int -> Str)}, change: () -> Int) = obj.run(change())
+
+:expect ["new", "new", "new"]
+[withReplacement(viaMethod), withReplacement(viaVal), withReplacement(viaShorthand)]
+//│ = ["new", "new", "new"]
+
+// A union can promise stability only when both arms do. An intersection guarantees every
+// declaration, including the stable one. The alias violates that intersection's contract.
+type Getter = {fun run: (Int -> Str)}
+type Fixed = {val run: (Int -> Str)}
+fun viaUnion(obj: Getter | Fixed, change: () -> Int) = obj.run(change())
+fun viaIntersection(obj: Getter & Fixed, change: () -> Int) = obj.run(change())
+
+:expect ["old", "new"]
+[withReplacement(viaUnion), withReplacement(viaIntersection)]
+//│ = ["old", "new"]
+
+// A getter need not hold a function. Every read may execute user code.
+fun readTwice(obj: {fun n: Int}) = [obj.n, obj.n]
+
+:expect [1, 2]
+readTwice(globalThis.eval("({i: 0, get n() { return ++this.i }})"))
+//│ = [1, 2]
+
+// A field name introduces no binding in a sibling field's type.
+type Count = Int
+fun readCount(obj: {val Count: Str, val n: Count}) = obj.n
+
+:expect 42
+readCount({Count: "units", n: 42})
+//│ = 42
+
+// An explicit method has a parameter list. A val holds a value, so its function type needs parentheses.
+fun invokeMethod(obj: {fun run: Int -> Int}) = obj.run(2)
+
+:expect 42
+invokeMethod({run: x => x + 40})
+//│ = 42
+
+fun invokeNamed(obj: {fun run(n: Int): Int}) = obj.run(2)
+
+:expect 42
+invokeNamed({run: x => x + 40})
+//│ = 42
+
+:e
+type InvalidVal = {val run: Int -> Int}
+//│ ╔══[COMPILATION ERROR] A val field cannot have parameter lists
+//│ ║  l.+1: 	type InvalidVal = {val run: Int -> Int}
+//│ ║        	                            ^^^^^^^^^^
+//│ ╙── A parenthesized function type declares a val field that holds a function.
+
+// A JavaScript array can grow while it is viewed through the read-only Indexable interface.
+fun readLengths(xs: Indexable[Int], grow: () -> Int) = [xs.length, grow(), xs.length]
+
+:expect [1, 2, 2]
+let xs = mut [1]
+readLengths(xs, () => xs.push(2))
+//│ = [1, 2, 2]
+//│ xs = [1, 2]
+
+// An iterator may update and return the same result object from successive calls.
+fun readSteps(it: Iterator[Int]) =
+  let first = it.next()
+  [first.value, first.done, it.next().value, first.done]
+
+:expect [1, false, 2, true]
+let result = {mut value: 0, mut done: false}
+readSteps({next: () =>
+  set result.value = result.value + 1
+  set result.done = result.value == 2
+  result
+})
+//│ = [1, false, 2, true]
+//│ result = {value: 2, done: true}

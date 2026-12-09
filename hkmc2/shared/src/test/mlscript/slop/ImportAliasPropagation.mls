@@ -1,7 +1,7 @@
 :.
 
 // Inlining a getter that returns an imported variable leaves an alias of that variable at each call.
-// An imported variable holds one value while the program runs, so the uses of the alias read it directly.
+// Runtime exports the same object throughout execution. Its declared method and stable field can be read directly.
 :soir
 import "../../mlscript-compile/Runtime.mjs"
 fun runtime: {mkEffect: (handler: Any, handlerFun: Function | Bool | null) -> Any, FatalEffect: Object} = Runtime
@@ -11,11 +11,7 @@ fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
 //│ define runtime⁰ as fun runtime¹() {
 //│   return Runtime
 //│ };
-//│ define raise⁰ as fun raise¹() {
-//│   let tmp;
-//│   set tmp = Runtime.FatalEffect⁰;
-//│   return Runtime.mkEffect⁰(tmp, null)
-//│ };
+//│ define raise⁰ as fun raise¹() { return Runtime.mkEffect⁰(Runtime.FatalEffect⁰, null) };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -24,11 +20,10 @@ fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
 fun raiseLater() = runtime.mkEffect(runtime.FatalEffect, null)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define raiseLater⁰ as fun raiseLater¹() {
-//│   let tmp, inlinedVal, inlinedVal1;
+//│   let inlinedVal, inlinedVal1;
 //│   set inlinedVal = Runtime;
 //│   set inlinedVal1 = Runtime;
-//│   set tmp = inlinedVal1.FatalEffect⁰;
-//│   return inlinedVal.mkEffect⁰(tmp, null)
+//│   return inlinedVal.mkEffect⁰(inlinedVal1.FatalEffect⁰, null)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

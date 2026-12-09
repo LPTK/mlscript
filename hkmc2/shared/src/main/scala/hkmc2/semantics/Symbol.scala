@@ -590,7 +590,7 @@ class ClassCtorSymbol(
     super.mayRaiseEffects || config.checkInstantiateEffect
 
 /** The definition symbol of a record field: a property of the records that a record literal creates, or of the
-  * records that a record type describes. `mutable` tells whether the field can be assigned through such a record,
+  * records that a record type describes. `access` tells whether the field is stable, computed, or assignable,
   * and `origin` how the record or the record type comes to have the field.
   *
   * A spread copies a field without converting its value. The copy shares the original field's representation,
@@ -599,9 +599,11 @@ class ClassCtorSymbol(
   * so its erasure is the intersection of their erasures. A selection that reads one of several fields has
   * the join of their erasures, through a target that is no field itself (see RecordFieldAlternativesSymbol).
   */
-final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: RecordFieldSymbol.Origin)(using State)
+final class RecordFieldSymbol(id: Tree.Ident, val access: RecordFieldSymbol.Access, val origin: RecordFieldSymbol.Origin)(using State)
     extends TermSymbol(syntax.RecordField, N, id):
-  import RecordFieldSymbol.Origin
+  import RecordFieldSymbol.{Access, Origin}
+  def mutable: Bool = access == Access.Mutable
+  def isStable: Bool = access == Access.Stable
   def member: BlockMemberSymbol = defn.get.bsym
   /** The fields that this one derives from, if resolution created it. */
   def origins: Ls[RecordFieldSymbol] = origin match
@@ -612,22 +614,6 @@ final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: Rec
   def root: RecordFieldSymbol = origin match
     case Origin.Copied(field) => field.root
     case Origin.Declared | _: Origin.Merged => this
-  /** Whether this field is a method: an immutable field whose record type spells out its parameter lists with
-    * unparenthesized arrows, as in `at: Int -> A` (see TermDefinition). Such a field holds the same function
-    * for as long as its record exists, and reading it runs no code.
-    *
-    * The parentheses of `at: (Int -> A)` declare a field that holds a function value. Like any other value,
-    * a host object can compute it in an accessor, and code that sees the same record with a mutable field
-    * can replace it.
-    *
-    * A copy of a method is one unless its record is mutable. A field merged from the declarations of an
-    * intersection is a method if one of them declares a method and none makes it mutable: a record of the
-    * intersection satisfies each declaration.
-    */
-  def isMethod: Bool = !mutable && (origin match
-    case Origin.Declared => defn.exists(_.signatureParams.nonEmpty)
-    case Origin.Copied(field) => field.isMethod
-    case Origin.Merged(fields) => fields.exists(_.isMethod))
   override protected def ownsErasureSlot: Bool = origin == Origin.Declared
   override def isErasureReady: Bool = origin match
     case Origin.Declared => super.isErasureReady
@@ -644,6 +630,15 @@ final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: Rec
     fieldErasure(super.irErasure)(_.erasedType)
 
 object RecordFieldSymbol:
+  /** The guarantees a record makes about a property. A stable field yields the same value without
+    * running code. This includes a method whose type spells out parameter lists (`at: Int -> A`)
+    * and a field holding a function value (`at: (Int -> A)`). A getter such as `fun at: (Int -> A)`
+    * may run code and return a new function on each read. A mutable field admits writes. */
+  enum Access:
+    case Stable, Getter, Mutable
+  object Access:
+    def data(mutable: Bool): Access = if mutable then Mutable else Stable
+  
   /** How a record or a record type comes to have a field. */
   enum Origin:
     /** A record literal or a record type declares the field. */
@@ -668,8 +663,8 @@ object RecordFieldSymbol:
 final class RecordFieldAlternativesSymbol(val fields: Ls[RecordFieldSymbol])(using State)
     extends TermSymbol(syntax.RecordField, N, new Tree.Ident(fields.head.nme)):
   require(fields.sizeIs >= 2, "Alternatives stand for several fields")
-  /** Whether the selection reads a method whichever of the `fields` the record has (see RecordFieldSymbol.isMethod). */
-  def isMethod: Bool = fields.forall(_.isMethod)
+  /** A read can move past an effect only if every candidate field promises a stable value. */
+  def isStable: Bool = fields.forall(_.isStable)
   override protected def ownsErasureSlot: Bool = false
   override def isErasureReady: Bool = fields.forall(_.isErasureReady)
   // Unknown is one of the joined representations: it has no common representation with an unboxed primitive.

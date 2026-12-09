@@ -52,8 +52,7 @@ final class Erasure(root: Statement, report: Raise, sharedLocals: Set[LocalVarSy
     case sym: VarSymbol => !sym.mut || !unstableLocals(sym)
 
   /** Whether a reference to `sym`, or its selection from a stable prefix, always yields the same value.
-    * Classes, modules, objects, patterns, functions with parameter lists, the method fields of record types
-    * (see RecordFieldSymbol.isMethod), and immutable values do.
+    * Classes, modules, objects, patterns, functions with parameter lists, stable record fields, and immutable values do.
     *
     * An assignment can still reach an immutable value: `@unsafe set` skips the check, and so does a write
     * through a receiver that also has a mutable candidate for the field. Such an
@@ -61,13 +60,12 @@ final class Erasure(root: Statement, report: Raise, sharedLocals: Set[LocalVarSy
     * like reading a variable before its initialization.
     *
     * `let` bindings and `mut val`s can be reassigned, a getter runs on each access, foreign code can modify the
-    * fields of foreign (`declare`d) definitions, and a read-only record field that holds a value can alias
-    * a mutable one.
+    * fields of foreign (`declare`d) definitions.
     */
   def isStableMember(sym: DefinitionSymbol[?]): Bool = sym match
     case _: (ClassLikeSymbol | PatternSymbol) => true
-    case field: RecordFieldSymbol => field.isMethod
-    case alternatives: RecordFieldAlternativesSymbol => alternatives.isMethod
+    case field: RecordFieldSymbol => field.isStable
+    case alternatives: RecordFieldAlternativesSymbol => alternatives.isStable
     case sym: TermSymbol => sym.k match
       case syntax.ImmutVal => sym.defn.forall(!Inheritance.isExternal(_))
       case syntax.Ins | syntax.ParamBind => true

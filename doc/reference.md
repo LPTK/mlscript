@@ -1947,11 +1947,18 @@ type CursorView = { mut position: in Int out (Int | Str), label: Str }
 ```
 
 `CursorView` accepts an `Int` on writes to `position` and exposes `Int | Str` on reads.
-Its `label` field supplies a read-only `Str`.
+Its `label` field promises a stable `Str`. In a structural record type,
+`{label: Str}` is shorthand for `{val label: Str}`. Reading a stable field runs no code
+and yields the same value throughout the record's lifetime. Use `{fun label: Str}`
+for a getter that may run code or return a different value on each read. A mutable
+data field can be read through a getter interface. The resolver currently trusts
+stability declarations, including when a mutable record passes through a stable interface.
 
 As in function signatures, a field type that spells out parameter lists declares a method:
 `{ next: () -> Int }` has a method `next` with an empty parameter list, whereas
-`{ next: (() -> Int) }` has a field holding a function value. A mutable field cannot be a method,
+`{ next: (() -> Int) }` holds a stable function value. In `{ fun next: (() -> Int) }`,
+each read calls a getter that returns a function. Both `{ fun next: () -> Int }` and
+`{ fun next(): Int }` declare a method. A mutable field cannot be a method,
 so its function type must be parenthesized, as in `{ mut f: (Int -> Int) }`.
 With `#config(funcToCls: true)`, selecting a structural method such as `next` is a compilation
 error when the receiver could supply either a class method or a field holding a function.

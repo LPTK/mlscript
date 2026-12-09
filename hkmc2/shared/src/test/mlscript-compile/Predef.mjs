@@ -374,9 +374,7 @@ runtime1 = function () {
     return runtime.safeCall(runtime.enterHandleBlock(handler, body))
   }
   static raiseUnhandledEffect() {
-    let tmp;
-    tmp = runtime.FatalEffect;
-    return runtime.safeCall(runtime.mkEffect(tmp, null))
+    return runtime.safeCall(runtime.mkEffect(runtime.FatalEffect, null))
   }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Predef"];

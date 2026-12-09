@@ -111,7 +111,7 @@ declare class Map[K, V] {
   fun forEach(f: (V, drop K, drop Map[K, V]) -> Any): ()
 }
 
-type Iterator[out T] = { next: () -> ({ value: T, done: Bool }) }
+type Iterator[out T] = { next: () -> ({ fun value: T, fun done: Bool }) }
 type Iterable[out A] = {@annotations.jsSymbol(Symbol.iterator) iterator: () -> Iterator[A]}
 type IterableIterator[out A] = Iterator[A] & Iterable[A]
 
@@ -642,6 +642,6 @@ declare open class HTMLElement {
 
 // Shared read interfaces for arrays, strings, and lazy views. Element types are
 // covariant, so using these interfaces does not widen an invariant collection.
-type Indexable[out A] = {length: Int, at: Int -> A, slice: (Int?, Int?) -> Indexable[A]}
+type Indexable[out A] = {fun length: Int, at: Int -> A, slice: (Int?, Int?) -> Indexable[A]}
 type IterableIndexable[out A] = Indexable[A] & Iterable[A]
 

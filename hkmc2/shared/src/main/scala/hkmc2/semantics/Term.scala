@@ -714,40 +714,43 @@ final case class RcdField(field: Term, rhs: Term, sym: BlockMemberSymbol)
   val tsym: RecordFieldSymbol = sym.tsym match
     case S(tsym: RecordFieldSymbol) => tsym
     case _ => lastWords(s"Record field '${sym.nme}' has no field symbol")
+  def modifierPrefix: Str =
+    if mut then "mut " else if tsym.access == RecordFieldSymbol.Access.Getter then "fun " else ""
   require(tsym.owner.isEmpty && tsym.defn.exists(_.sym is sym))
   field match
     case Term.Lit(Tree.StrLit(name)) => require(sym.nme == name)
     case _ => ()
 
 object RcdField:
+  import RecordFieldSymbol.Access
   /** Construct a generated value field of an immutable record, whose symbol does not participate in source erasure. */
   def apply(field: Term, rhs: Term)(using State): RcdField =
     make(field, rhs, signature = N, signatureParams = Nil, initializer = S(rhs), source = false, mut = false,
-      mutable = false, symbol = N, declaresVariable = false)
+      access = Access.Stable, symbol = N, declaresVariable = false)
   /** Construct a field that a record literal declares with the value `rhs`. It is written with `mut` if `mut`,
     * and its record is written with `mut` if `mutableRecord`. When `declaresVariable` holds, `rhs` refers to
     * the variable that the field declares (see RcdField). */
   def source(field: Term, rhs: Term, mut: Bool, mutableRecord: Bool, declaresVariable: Bool)(using State): RcdField =
     make(field, rhs, signature = N, signatureParams = Nil, initializer = S(rhs), source = true, mut = mut,
-      mutable = mut || mutableRecord, symbol = N, declaresVariable = declaresVariable)
+      access = Access.data(mut || mutableRecord), symbol = N, declaresVariable = declaresVariable)
   /** Declare a structural field with the given type or bounds. Its term symbol carries the
     * read type for erasure. The field retains the written bounds for reads and assignments.
     * A method field has the parameter lists `signatureParams`, which its type spells out
-    * (see TermDefinition). `mut` and `mutableRecord` are those of `source`. */
-  def signature(field: Term, bounds: Term, signatureParams: Ls[ParamList], mut: Bool, mutableRecord: Bool,
+    * (see TermDefinition). `mut` records the written field modifier and `access` the read and write contract. */
+  def signature(field: Term, bounds: Term, signatureParams: Ls[ParamList], mut: Bool, access: Access,
       symbol: Opt[SymbolKey])(using State, Ctx): RcdField =
     val readType = bounds match
       case Term.WildcardTy(_, output) =>
         output.getOrElse(ctx.builtins.Any.ref(new Tree.Ident("Any").withLocOf(bounds)))
       case tpe => tpe
     make(field, bounds, signature = S(readType), signatureParams = signatureParams, initializer = N, source = true,
-      mut = mut, mutable = mut || mutableRecord, symbol = symbol, declaresVariable = false)
+      mut = mut, access = access, symbol = symbol, declaresVariable = false)
   /** Create the field that `spread` copies from `origin`. The field name retains its declaration site.
     * The spread identifies the copy in the receiving record, whose mutability determines whether it can be assigned.
     * Resolution reads its initial value through the field's `root`, so its definition has no body. */
   def copied(origin: RcdField, mutableRecord: Bool, spread: RcdSpread)(using State): RcdField =
     val definition = origin.tsym.defn.get
-    val tsym = derivedSymbol(origin.sym.nme, RecordFieldSymbol.Origin.Copied(origin.tsym)(spread.toLoc), mutableRecord,
+    val tsym = derivedSymbol(origin.sym.nme, RecordFieldSymbol.Origin.Copied(origin.tsym)(spread.toLoc), Access.data(mutableRecord),
       definition.sign, definition.annotations, origin.tsym.toLoc)
     RcdField(origin.field, origin.rhs, tsym.member)(false, origin.key, origin.declaresVariable)
   /** Create the shared property of record types that declare the same runtime key. Its bounds come from
@@ -757,14 +760,18 @@ object RcdField:
     val (name, annotations) = key match
       case name: Str => (name, Nil)
       case key: SymbolKey => (key.name, Annot.JsSymbol(key)(key.term.toLoc) :: Nil)
-    derivedSymbol(name, RecordFieldSymbol.Origin.Merged(declarations), declarations.exists(_.mutable),
+    // Any writable component permits assignments. Without one, a stable component guarantees
+    // that every read of the shared property yields the same value.
+    val access = if declarations.exists(_.mutable) then Access.Mutable
+      else if declarations.exists(_.isStable) then Access.Stable else Access.Getter
+    derivedSymbol(name, RecordFieldSymbol.Origin.Merged(declarations), access,
       N, annotations, source.toLoc)
-  private def derivedSymbol(name: Str, origin: RecordFieldSymbol.Origin, mutable: Bool,
+  private def derivedSymbol(name: Str, origin: RecordFieldSymbol.Origin, access: Access,
       signature: Opt[Term], annotations: Ls[Annot], loc: Opt[Loc])(using State): RecordFieldSymbol =
     val id = new Tree.Ident(name)
     id.withLoc(loc)
     val sym = new BlockMemberSymbol(name, Nil)
-    val tsym = new RecordFieldSymbol(id, mutable, origin)
+    val tsym = new RecordFieldSymbol(id, access, origin)
     sym.tsym = S(tsym)
     tsym.defn = S(TermDefinition(RecordField, sym, tsym, Nil, Nil, N, signature, N, TermDefFlags.empty,
       Modulefulness.none, annotations, N)(loc, loc, N))
@@ -775,19 +782,19 @@ object RcdField:
     * takes its declared read type from `signature`, the parameter lists of a method field from
     * `signatureParams`, and its body from `initializer` independently.
     * `source` indicates that source erasure will assign the symbol's representation.
-    * `mut` tells whether the field is written with `mut`, and `mutable` whether it can be assigned.
+    * `mut` tells whether the field is written with `mut`, and `access` how the property can be accessed.
     * `symbol` supplies the property key for an `@jsSymbol` field.
     * `declaresVariable` tells whether `rhs` refers to the variable that the field declares (see RcdField).
     */
   private def make(field: Term, rhs: Term, signature: Opt[Term], signatureParams: Ls[ParamList], initializer: Opt[Term],
-      source: Bool, mut: Bool, mutable: Bool, symbol: Opt[SymbolKey], declaresVariable: Bool)(using State): RcdField =
+      source: Bool, mut: Bool, access: Access, symbol: Opt[SymbolKey], declaresVariable: Bool)(using State): RcdField =
     val name = field match
       case Term.Lit(Tree.StrLit(name)) => name
       case _ => "computed field"
     val id = new Tree.Ident(name)
     id.withLocOf(field)
     val sym = new BlockMemberSymbol(name, Nil)
-    val tsym = new RecordFieldSymbol(id, mutable, RecordFieldSymbol.Origin.Declared)
+    val tsym = new RecordFieldSymbol(id, access, RecordFieldSymbol.Origin.Declared)
     // Source erasure skips symbols whose erasure is already initialized. Fields outside
     // that pass need an initialized, unknown representation before consumers can query it.
     if !source then tsym.initializeErasure(N)

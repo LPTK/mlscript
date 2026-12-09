@@ -109,26 +109,25 @@ fun makeCallableHost() = globalThis.eval("""({
 [dynamicCall(makeCallableHost()), computedCall(makeCallableHost(), "run")]
 //│ = ["original:gsrl", "original:okgsrl"]
 
-// The parentheses declare a field that holds a function value, which is read before the argument.
+// The parentheses declare a stable function value. This host violates that contract by replacing it.
 :sir
-:expect "original:gsrl"
+:expect "replacement"
 fun fieldValueCall(obj: {run: (Int -> Str -> Str), swap: () -> Int, later: () -> Str}) =
   obj.run(obj.swap())(obj.later())
 fieldValueCall(makeCallableHost())
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp;
 //│ define fieldValueCall⁰ as fun fieldValueCall¹(obj) {
-//│   let tmp1, method, tmp2, tmp3;
-//│   set method = obj.run⁰;
+//│   let tmp1, tmp2, tmp3;
 //│   set tmp1 = obj.swap⁰();
-//│   set tmp2 = globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, obj, tmp1);
+//│   set tmp2 = obj.run⁰(tmp1);
 //│   set tmp3 = obj.later⁰();
 //│   return (tmp2(tmp3) as! Str⁰)
 //│ };
 //│ set tmp = makeCallableHost⁰();
 //│ return fieldValueCall¹(tmp)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
-//│ = "original:gsrl"
+//│ = "replacement"
 
 // A declared value can be an accessor, which runs before the arguments.
 declare class AccessorHost with
@@ -168,7 +167,7 @@ methodCall(globalThis.eval("""({
 //│   set callResult = tmp2(tmp3);
 //│   return (callResult as!! Str⁰)
 //│ };
-//│ set tmp = globalThis¹.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
+//│ set tmp = globalThis⁰.eval﹖("({\n  log: \"\",\n  run(x) { this.log += \"r\"; return y => y },\n  swap() { this.log += \"s\"; return 0 },\n  later() { this.log += \"l\"; return this.log }\n})");
 //│ return methodCall¹((tmp as! MethodHost⁰))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = "srl"
@@ -192,7 +191,7 @@ keyedCall(globalThis.eval("key => ({[key](x) { return x + 1 }, prepare() { retur
 //│   set tmp2 = host.prepare⁰();
 //│   return host.[HostKeys⁰.read⁰](tmp2)
 //│ };
-//│ set tmp = globalThis¹.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
+//│ set tmp = globalThis⁰.eval﹖("key => ({[key](x) { return x + 1 }, prepare() { return 41 }})");
 //│ set tmp1 = tmp(HostKeys⁰.read⁰);
 //│ return keyedCall¹((tmp1 as! KeyedHost⁰))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -298,11 +297,10 @@ fieldArguments({run: x => x * 2, n: 1, mut m: 2})
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let run, n, m, tmp, run1;
 //│ define fieldArguments⁰ as fun fieldArguments¹(r) {
-//│   let tmp1, tmp2, tmp3;
-//│   set tmp1 = r.n⁰;
-//│   set tmp2 = r.m⁰;
-//│   set tmp3 = +⁰(tmp1, tmp2);
-//│   return r.run⁴(tmp3)
+//│   let tmp1, tmp2;
+//│   set tmp1 = r.m⁰;
+//│   set tmp2 = +⁰(r.n⁰, tmp1);
+//│   return r.run⁴(tmp2)
 //│ };
 //│ @private
 //│ define run1 as fun run⁵(x) {
@@ -316,7 +314,7 @@ fieldArguments({run: x => x * 2, n: 1, mut m: 2})
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 6
 
-// A field that holds a function value is read before a mutable field, which an accessor could assign.
+// The stable function value can be selected after reading the mutable argument field.
 :sir
 :expect 6
 fun fieldValueArguments(r: {run: (Int -> Int), n: Int, mut m: Int}) = r.run(r.n + r.m)
@@ -324,12 +322,10 @@ fieldValueArguments({run: x => x * 2, n: 1, mut m: 2})
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let run, n, m, tmp, run1;
 //│ define fieldValueArguments⁰ as fun fieldValueArguments¹(r) {
-//│   let tmp1, tmp2, tmp3, method;
-//│   set method = r.run⁶;
-//│   set tmp1 = r.n¹;
-//│   set tmp2 = r.m¹;
-//│   set tmp3 = +⁰(tmp1, tmp2);
-//│   return (globalThis⁰.Function﹖.prototype﹖.call﹖.call⁰(method, r, tmp3) as! Int⁰)
+//│   let tmp1, tmp2;
+//│   set tmp1 = r.m¹;
+//│   set tmp2 = +⁰(r.n¹, tmp1);
+//│   return (r.run⁶(tmp2) as! Int⁰)
 //│ };
 //│ @private
 //│ define run1 as fun run⁷(x) {
