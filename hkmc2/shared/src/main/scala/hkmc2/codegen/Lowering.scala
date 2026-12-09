@@ -89,6 +89,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   val newResolution: Bool = config.language.useNewResolution
   val strictResolution: Bool = config.language.strictResolution
   val eagerResolution: Bool = config.language.eagerResolution
+  private val targetsJS = config.target.isInstanceOf[CompilationTarget.JS]
   
   /** Whether a reference cannot be compiled: either an error was reported for it, or it targets a definition
     * marked as erroneous, such as one of the definitions of a name rejected by Elaborator.
@@ -637,7 +638,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   def lowerMultiCall(fr: Path, isMlsFun: Bool, annotations: Ls[Annot], args: Ls[Term], loc: Opt[Loc])(k: Result => Block)(using LoweringCtx): Block =
     val receiver = foreignReceiver(fr)
     receiver match
-      case S(obj) if config.target.isInstanceOf[CompilationTarget.JS] =>
+      case S(obj) if targetsJS =>
         return lowerReceiverCall(fr, obj, args.ne_!, annotations, loc)(k)
       case _ => ()
     val isConstructor = fr.targetSymbol.exists:
@@ -1056,7 +1057,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       case _ =>
         assert(target.flatMap(_.asTrm).flatMap(_.defn).flatMap(MemberKey.symbol).isEmpty,
           "A symbol-keyed selection requires its resolved access path")
-        k(Select(prefix, name)(target, loc)(sanitize))
+        val checked = sanitize && config.sanityChecks.isDefined && targetsJS
+        def select(obj: Path) = k(Select(obj, name)(target, loc)(checked))
+        // The check reads the field and then inspects the same receiver for a method marker.
+        if checked then evaluatedOperand(prefix)(select) else select(prefix)
 
   // * TODO: in the future, store lists of targets in IR Select nodes (rather than an option);
   // * then, there will be no need to have both parameters `target` and `candidates` here.
@@ -2209,9 +2213,17 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       loweringCtx.collectScopedSym(lamSym)
       val lamDef = FunDefn.withFreshSymbol(N, lamSym, params :: Nil, lam.bodyType, body)(configOverride = N, annotations = lam.annot)
       Define(lamDef, k(lamDef.asPath))
-    case r =>
-      val l = loweringCtx.registerTempSymbol(N, erasedType = r.erasedType)
-      Assign(l, r, k(l.asSimpleRef))
+    case r => bindTemp(r)(k)
+
+  /** Materializes a stable operand whose evaluation can run code or fail. A backend operation
+    * can then use it more than once or after a property lookup without repeating or delaying that work. */
+  private def evaluatedOperand(path: Path)(k: Path => Block)(using LoweringCtx): Block =
+    if path.isInstanceOf[Value.SimpleRef] || path.isReferentiallyTransparent then k(path)
+    else bindTemp(path)(k)
+
+  private def bindTemp(r: Result)(k: Path => Block)(using LoweringCtx): Block =
+    val l = loweringCtx.registerTempSymbol(N, erasedType = r.erasedType)
+    Assign(l, r, k(l.asSimpleRef))
 
   /** Lowers the flow of the lowered result `r` into a slot of erased type `expected`, where `k` builds the code
     * that stores the value it receives into that slot.

@@ -1250,8 +1250,12 @@ class BlockSimplifier
     
     
     override def applyPath(v: Path)(k: Path => Block): Block =
+      v match
       // Native super can supply the receiver and base implicitly.
-      if v.isInstanceOf[SuperSelect] then forgetCopies()
+      case _: SuperSelect => forgetCopies()
+      // Checked JS reads the qualifier again after a possible getter has run.
+      case sel: Select if sel.sanitize => forgetCopies()
+      case _ =>
       rewritePath(v): v2 =>
         finishOperand(v2)
         k(v2)

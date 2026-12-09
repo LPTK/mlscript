@@ -34,12 +34,13 @@ This gives `Rendering.render(l.value)` its native evaluation order. In
 `[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
 because the call can rebind the export before the array is built.
 
-The JavaScript emitter preserves the IR's operand order when expanding an
-operation. For example, the checked form of `obj.tag` passes both the field
-value and the receiver to `runtime.checkSelect`. It evaluates an unstable
-receiver once so the getter cannot change which object is checked. Array
-indexing evaluates an unstable index before looking up the JavaScript
-method `.at`, whose getter could change the index.
+For a checked `obj.tag`, `runtime.checkSelect(tmp.tag, "tag", tmp)` uses
+the same receiver for the field read and the subsequent method-marker check.
+Lowering evaluates a compound receiver once. Copy propagation keeps the
+temporary if the getter could reassign the original binding. The selection
+carries its definition's check setting through inlining. Array indexing
+evaluates an unstable index before looking up the JavaScript method `.at`,
+whose getter could change the index.
 
 For `super.run(arg)`, the IR records the original receiver and the parent
 where lookup starts. The JS emitter uses native `super` when both operands

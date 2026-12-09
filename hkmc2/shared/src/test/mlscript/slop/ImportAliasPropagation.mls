@@ -68,19 +68,21 @@ fun readTag(make: dyn) =
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
-//│   let tmp;
+//│   let tmp, tmp1;
 //│   tmp = runtime.safeCall(make(resetReceiver));
 //│   current = tmp;
-//│   return current.tag
+//│   tmp1 = current;
+//│   return tmp1.tag
 //│ };
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
 //│   runtime.checkArgs("readTag", 1, arguments.length);
-//│   let tmp;
+//│   let tmp, tmp1;
 //│   tmp = runtime.safeCall(make(resetReceiver));
 //│   current = tmp;
-//│   return ((receiver) => runtime.checkSelect(receiver.tag, "tag", receiver))(current)
+//│   tmp1 = current;
+//│   return runtime.checkSelect(tmp1.tag, "tag", tmp1)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -97,13 +99,13 @@ withTransparentPrefix(1)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let withTransparentPrefix;
 //│ withTransparentPrefix = function withTransparentPrefix(n) {
-//│   let tmp2, tmp3;
-//│   tmp2 = current;
-//│   tmp3 = n + 1;
+//│   let tmp3, tmp4;
+//│   tmp3 = current;
+//│   tmp4 = n + 1;
 //│   return globalThis.Object.freeze([
 //│     0,
-//│     tmp2,
-//│     tmp3
+//│     tmp3,
+//│     tmp4
 //│   ])
 //│ };
 //│ current = 41;
@@ -118,21 +120,21 @@ withTransparentPrefix(1)
 set current = 41
 [withEffectfulPrefix(resetReceiver).1, current]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let withEffectfulPrefix, tmp2, tmp3;
+//│ let withEffectfulPrefix, tmp3, tmp4;
 //│ withEffectfulPrefix = function withEffectfulPrefix(reset) {
-//│   let tmp4, tmp5;
-//│   tmp4 = current;
-//│   tmp5 = runtime.safeCall(reset());
+//│   let tmp5, tmp6;
+//│   tmp5 = current;
+//│   tmp6 = runtime.safeCall(reset());
 //│   return globalThis.Object.freeze([
 //│     0,
-//│     tmp4,
-//│     tmp5
+//│     tmp5,
+//│     tmp6
 //│   ])
 //│ };
 //│ current = 41;
-//│ tmp2 = withEffectfulPrefix(resetReceiver);
-//│ tmp3 = tmp2.at(1);
-//│ return globalThis.Object.freeze([ tmp3, current ])
+//│ tmp3 = withEffectfulPrefix(resetReceiver);
+//│ tmp4 = tmp3.at(1);
+//│ return globalThis.Object.freeze([ tmp4, current ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [41, null]
 
@@ -147,6 +149,32 @@ fun readIndex(xs: dyn) = xs.[current]
 set current = 41
 readIndex(globalThis.eval("reset => ({ get at() { reset(); return i => i } })")(resetReceiver))
 //│ = 41
+
+// Even when the child getter returns the same object each time, the checked read calls it once.
+fun readNestedTag(holder: {fun child: dyn}) = holder.child.tag
+
+:expect [7, 1]
+globalThis.eval("""read => {
+  let count = 0
+  const child = {tag: 7}
+  const value = read({get child() { ++count; return child }})
+  return [value, count]
+}""")(readNestedTag)
+//│ = [7, 1]
+
+// Without selection checks, the field reads the receiver only once.
+:noSanityCheck
+:sjs
+@annotations.inline fun readUncheckedTag() = current.tag
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readUncheckedTag; readUncheckedTag = function readUncheckedTag() { return current.tag };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// Inlining the unchecked read into a checked caller preserves its field-access behavior.
+:expect 7
+set current = globalThis.eval("({tag: 7, get tag$__checkNotMethod() { throw new Error('checked') }})")
+readUncheckedTag()
+//│ = 7
 
 // A constant right-hand side can still rebind the source of a pending copy.
 :expect [41, 42]

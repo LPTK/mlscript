@@ -429,17 +429,12 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       val name = symbolicSuffixBase(id.name).getOrElse(id.name)
       val fieldDoc = field.getOrElse(fieldSelect(name))
       val qualJS = resultQual(qual)
-      def sel(q: Document) = doc"${q}${fieldDoc}${dotClass}"
+      val sel = doc"${qualJS}${fieldDoc}${dotClass}"
       if checkCurrentSelection then
         // * We are careful to access `x.f` before `x.f$__checkNotMethod` in case `x` is, eg, `undefined` and
         // * the access should throw an error like `TypeError: Cannot read property 'f' of undefined`.
-        def checked(q: Document) = doc"$runtimeVar.checkSelect(${sel(q)}, ${makeStringLiteral(id.name)}, $q)"
-        if canDelayOperand(qual) then checked(qualJS)
-        else
-          // The getter can rebind the qualifier before checkSelect uses it to check the method marker.
-          val q = scope.nest.allocateName(TempSymbol(N, N, mut = false, "receiver"))
-          doc"(($q) => ${checked(q)})($qualJS)"
-      else sel(qualJS)
+        doc"$runtimeVar.checkSelect($sel, ${makeStringLiteral(id.name)}, $qualJS)"
+      else sel
     case DynSelect(qual, fld, kind) => kind match
       case DynSelectKind.ArrayIdx =>
         if canDelayOperand(fld) then doc"${resultQual(qual)}.at(${result(fld)})"
