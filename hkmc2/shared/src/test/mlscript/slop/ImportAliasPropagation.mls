@@ -122,3 +122,24 @@ readUncheckedTag()
 :expect true
 optionalTagAbsent(globalThis.eval("({})"))
 //│ = true
+
+// Unchecked array indexing asserts a proper at method. Dynamic property access uses the key itself.
+:expect [42, 7]
+fun readUncheckedIndices(xs: dyn) = [xs![-1], xs.(-1)]
+readUncheckedIndices(globalThis.eval("({at(i) { return i === -1 ? 42 : 0 }, '-1': 7})"))
+//│ = [42, 7]
+
+// A dynamic receiver supplies no element constraint for a write.
+fun writeDynamicIndex(xs: dyn) = set xs.[0] = 1
+
+// Comparing the result does not require an element interface.
+fun matchesFirst(xs: Array[Int] | dyn) = xs.[0] === 42
+
+// A dynamic element type places no restriction on indexing the array itself.
+:expect true
+fun matchesDynamicElement(xs: Array[dyn]) = xs.[0] === 42
+matchesDynamicElement([42])
+//│ = true
+
+// Nothing supplies no receiver shapes.
+fun unreachableIndex(xs: Nothing) = xs.[0]

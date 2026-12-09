@@ -203,6 +203,19 @@ fun observe_alias_element(xs) =
 //│ flow-analysis > <<< effect-analysis results <<<
 
 
+// Reading and writing through an alias of an array parameter both reach the caller's array.
+fun mutate_array_alias(xs: Array[Int]) =
+  let local = xs
+  set local.[0] = 42
+fun observe_array_alias(xs: Array[Int]) =
+  let local = xs
+  local.[0]
+//│ flow-analysis > >>> effect-analysis results >>>
+//│ flow-analysis > function mutate_array_alias⁰#0 @ <root> -> UnsafeEta
+//│ flow-analysis > function observe_array_alias⁰#0 @ <root> -> UnsafeEta
+//│ flow-analysis > <<< effect-analysis results <<<
+
+
 // * Some edge cases...
 // * Spreading a tuple or record is an effect because it is equivalent to accesses.
 // TODO: the same refinement as above

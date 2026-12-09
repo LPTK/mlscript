@@ -1111,14 +1111,24 @@ Here `a: expression` is a field value, not a type annotation.
 mut [1, 2, 3]        // mutable array
 
 xs.[0]               // index access (uses .at() internally)
-xs![0]               // dynamic index access
-xs.(0)               // dynamic index access
+xs![0]               // unchecked array-style index access
+xs.(0)               // dynamic property access
 set xs.[0] = v       // index assignment
 ```
 
-Under new resolution, `xs.[i]` is checked like the array's methods: `xs` must be
-an array, and the result has its element type. A dynamic access such as `xs![i]`
-is only checked at runtime, and so are operations on its result.
+The resolver follows the same array type arguments as a generic parameter
+`xs: Array[T]`. For `Array[A] & Array[B]`, reads can resolve members from
+both element interfaces, and writes accept `A | B`. A known non-array
+shape contributes no elements. A receiver of unknown shape can supply an
+unknown element. Neither prevents indexing itself. A tuple literal supplies its
+element shapes even when it contains a lazy spread.
+
+The unchecked form `xs![i]` gives the result type `dyn`. Both forms
+of array indexing assume that the receiver supports the operation.
+On JavaScript a read requires an ordinary `at` method whose lookup has
+no side effects. Array indexing counts negative read indices from the end.
+Dynamic property access uses the key as written, so `xs.(-1)` reads the
+property named `"-1"`.
 
 **Spread syntax:**
 ```mlscript
