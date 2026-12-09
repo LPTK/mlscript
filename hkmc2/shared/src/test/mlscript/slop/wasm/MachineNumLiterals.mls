@@ -197,11 +197,21 @@ toInt31(Int31(-3))
 //│ Wasm result:
 //│ = -3
 
-:e
+// The `value` of a float is a `Num`, which is an `Int` when it is a safe integer.
 fun toNum(x: Float64) = x.value
-//│ ╔══[COMPILATION ERROR] Converting a Float64 value to `Num` is not implemented yet
-//│ ║  l.+1: 	fun toNum(x: Float64) = x.value
-//│ ╙──      	                        ^^^^^^^
+toNum(Float64(-1e300)) + 1
+//│ Wasm result:
+//│ = -1e+300
+
+fun toNum32(x: Float32) = x.value
+toNum32(Float32(0.5)) + 1
+//│ Wasm result:
+//│ = 1.5
+
+fun isInt(x: Float64) = x.value is Int
+isInt(Float64(2.0))
+//│ Wasm result:
+//│ = 1
 
 // Field reads are pure, so the compiler removes a conversion whose result is unused, along with its trap.
 fun unused(x: Int32) =

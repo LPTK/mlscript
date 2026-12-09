@@ -56,11 +56,10 @@ object BuiltinOperatorResults:
       case "," => S(Operand(1) :: Nil)
       // Lowering short-circuits these operators: they yield their second operand or a Boolean.
       case "&&" | "||" => S(Of(Bool) :: Operand(1) :: Nil)
-      // JavaScript concatenates as soon as either operand is a string.
+      // `+` concatenates two strings, and throws when only one of its operands is a string.
       case "+" if lhs.contains(Str) || rhs.contains(Str) => S(Of(Str) :: Nil)
-      // Division and remainder can produce fractions or NaN, so only these preserve Int. Like the operator
-      // signatures of InvalML's prelude, this ignores that results beyond the largest finite number overflow to
-      // Infinity, which is not an Int: checked casts of these results to Int are elided.
+      // `Int`s are unbounded, so these operators are exact on them. Division and remainder can produce fractions or
+      // NaN, so only these preserve `Int`s.
       case "+" | "-" | "*" if lhs.contains(Int) && rhs.contains(Int) => S(Of(Int) :: Nil)
       case op if arithmetic(op) && numeric(lhs) && numeric(rhs) => S(Of(Num) :: Nil)
       // Mixing BigInt and Num operands throws.

@@ -3,6 +3,8 @@
 // An `Int` is unbounded on Wasm. It is an `i31ref` when it fits in 31 bits, in the range [-2^30, 2^30), and an
 // instance of the runtime's `BoxedInt` class otherwise (see `RuntimeWasmCore.mls`).
 // The host receives an `Int` as a number when it is a safe integer, and as a `BigInt` otherwise.
+// A `Num` that is not an `Int` is an instance of the runtime's `BoxedFloat` class, which holds a `Float64` that is not
+// a safe integer, and which the host receives as a number.
 // A `Bool` is an `i31ref` too, which the host receives as 0 or 1.
 
 
@@ -139,41 +141,53 @@ positive("text")
 //│ = 121932631137021795226185032733622923332237463801111263526900n
 
 
-121932631137021795226185032733622923332237463801111263526900 / 987654321098765432109876543210
-//│ Wasm result:
-//│ = 123456789012345678901234567890n
-
-
 123456789012345678901234567890 - 123456789012345678901234567891
 //│ Wasm result:
 //│ = -1
 
 
-// Division truncates its quotient towards zero, and the remainder has the sign of the dividend, both for
-// `i31ref` operands and for boxed ones, with single-digit and multi-digit divisors.
+// Division gives a `Num`, as on JS: the quotient is an `Int` when it is a safe integer, and a boxed `Float64`
+// otherwise (see `BoxedFloat` in `RuntimeWasmCore.mls`), which the host receives as a number.
 -7 / 2
 //│ Wasm result:
-//│ = -3
+//│ = -3.5
 
 
+-6 / 3
+//│ Wasm result:
+//│ = -2
+
+
+121932631137021795226185032733622923332237463801111263526900 / 987654321098765432109876543210
+//│ Wasm result:
+//│ = 1.2345678901234568e+29
+
+
+1073741824 / 0
+//│ Wasm result:
+//│ = Infinity
+
+
+-1 / 0
+//│ Wasm result:
+//│ = -Infinity
+
+
+0 / 0
+//│ Wasm result:
+//│ = NaN
+
+
+// The remainder is exact and has the sign of the dividend, both for `i31ref` operands and for boxed ones, with
+// single-digit and multi-digit divisors. It is NaN when the divisor is zero.
 -7 % 2
 //│ Wasm result:
 //│ = -1
 
 
--18446744073709551621 / 4294967296
-//│ Wasm result:
-//│ = -4294967296
-
-
 -18446744073709551621 % 4294967296
 //│ Wasm result:
 //│ = -5
-
-
--123456789012345678901234567890 / -98765432109876543210
-//│ Wasm result:
-//│ = 1249999988
 
 
 -123456789012345678901234567890 % -98765432109876543210
@@ -186,16 +200,9 @@ positive("text")
 //│ = 60185185207253086410n
 
 
-:re
-1073741824 / 0
-//│ Wasm result:
-//│ ═══[RUNTIME ERROR] RuntimeError: divide by zero
-
-
-:re
 1073741824 % 0
 //│ Wasm result:
-//│ ═══[RUNTIME ERROR] RuntimeError: divide by zero
+//│ = NaN
 
 
 fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
@@ -245,6 +252,16 @@ classify(1073741823 + 1) * 10000 + classify(-1073741824 - 1) * 1000 + classify(1
 //│ = 12334
 
 
+// A literal outside the `i31ref` range can match after an `Int31` pattern fails.
+fun classify(x) = if x is
+  Int31 then 1
+  1073741824 then 2
+  else 3
+classify(1073741824) * 10 + classify(5)
+//│ Wasm result:
+//│ = 21
+
+
 // The size of an integer does not affect whether it matches Object.
 :noInline
 :expect 0
@@ -259,6 +276,198 @@ isObject(1073741823) + isObject(1073741824)
 wasm.i31.get_s(1073741824)
 //│ Wasm result:
 //│ ═══[RUNTIME ERROR] RuntimeError: illegal cast
+
+
+
+// * Numbers that are not `Int`s
+
+// A decimal literal denotes its nearest `Float64`, which is an `Int` when it is a safe integer, as on JS.
+1.5
+//│ Wasm result:
+//│ = 1.5
+
+
+fun bit(b) = if b then 1 else 0
+bit(2.0 is Int) * 10 + bit(9007199254740992.0 is Int)
+//│ Wasm result:
+//│ = 10
+
+
+// The operators compute on `Float64`s when an operand is a boxed `Float64`, and give an `Int` back when the result
+// is a safe integer.
+0.1 + 0.2
+//│ Wasm result:
+//│ = 0.30000000000000004
+
+
+fun bit(b) = if b then 1 else 0
+bit(7 / 2 * 2 is Int) * 10 + bit(1.5 - 0.5 is Int)
+//│ Wasm result:
+//│ = 11
+
+
+-(7 / 2)
+//│ Wasm result:
+//│ = -3.5
+
+
+// Each operator accepts each combination of `i31ref`, boxed `Int`, and boxed `Float64` operands.
+1073741824 + 0.5
+//│ Wasm result:
+//│ = 1073741824.5
+
+
+0.5 - 1073741825
+//│ Wasm result:
+//│ = -1073741824.5
+
+
+1.5 * 1073741824
+//│ Wasm result:
+//│ = 1610612736
+
+
+1073741825 / 0.5
+//│ Wasm result:
+//│ = 2147483650
+
+
+7.5 % 2
+//│ Wasm result:
+//│ = 1.5
+
+
++0.5
+//│ Wasm result:
+//│ = 0.5
+
+
+fun bit(b) = if b then 1 else 0
+bit(0.5 < 1) * 100000 + bit(1 <= 0.5) * 10000 + bit(0.5 > 0.25) * 1000 + bit(0.5 >= 0.5) * 100
+  + bit(0.5 !== 0.5) * 10 + bit(0.5 === 0.5)
+//│ Wasm result:
+//│ = 101101
+
+
+fun bit(b) = if b then 1 else 0
+bit(1073741824 < 1073741824.5) * 1000 + bit(1073741825 <= 1073741824.5) * 100
+  + bit(-1073741825 > -1073741825.5) * 10 + bit(0.5 !== 1)
+//│ Wasm result:
+//│ = 1011
+
+
+// `Num`s that are not `Int`s flow through mutable variables, `Num` parameters, fields, and tuples.
+let sum = 0
+let i = 0
+while i < 4 do
+  set sum += 0.5
+  set i += 1
+sum
+//│ Wasm result:
+//│ = 2
+
+
+class Point(val x: Num)
+fun add(p: Num, q: Num): Num = p + q
+add(Point(1.5).x, 1073741824) + [0.25, 0.5].1
+//│ Wasm result:
+//│ = 1073741826
+
+
+// A boxed `Int` operand is rounded to its nearest `Float64`, with ties to even, as JS rounds a `BigInt` that it
+// converts to a number.
+9007199254740993 + 0.5
+//│ Wasm result:
+//│ = 9007199254740992
+
+
+fun bit(b) = if b then 1 else 0
+bit((18446744073709551616 + 2048) / 1 === 18446744073709551616 / 1) * 100
+  + bit((18446744073709551616 + 2049) / 1 === 18446744073709555712 / 1) * 10
+  + bit((79228162514264337593543950336 + 8796093022208 + 1) / 1 === 79228162514264355185729994752 / 1)
+//│ Wasm result:
+//│ = 111
+
+
+// The remainder of `Float64`s is exact.
+1e300 % 7
+//│ Wasm result:
+//│ = 1
+
+
+-5.5 % 2
+//│ Wasm result:
+//│ = -1.5
+
+
+// The comparisons of a boxed `Int` with a boxed `Float64` are exact, even when the `Int` rounds to that `Float64` or
+// to an infinity.
+fun bit(b) = if b then 1 else 0
+bit(9007199254740993 > 9007199254740992.0) * 1000 + bit(9223372036854775809 > 9223372036854775808.0) * 100
+  + bit(1000000000000000000000000000000 < 1e30) * 10 + bit(1000000000000000000000000000000 === 1e30)
+//│ Wasm result:
+//│ = 1110
+
+
+fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
+fun bit(b) = if b then 1 else 0
+let infinity = 1 / 0
+bit(fact(200) < infinity) * 100 + bit(-fact(200) > -infinity) * 10 + bit(fact(200) === infinity)
+//│ Wasm result:
+//│ = 110
+
+
+// NaN is not equal to itself, and its comparisons fail.
+fun bit(b) = if b then 1 else 0
+let nan = 0 / 0
+bit(nan === nan) * 1000 + bit(nan < 1) * 100 + bit(nan >= 1) * 10 + bit(7 / 2 === 3.5)
+//│ Wasm result:
+//│ = 1
+
+
+// A boxed `Float64` is a `Num` but not an `Int`, and it is not an `Object`.
+fun classify(x) = if x is
+  Int then 1
+  Num then 2
+  else 3
+classify(7 / 2) * 100 + classify(4 / 2) * 10 + classify("a")
+//│ Wasm result:
+//│ = 213
+
+
+:noInline
+:expect 0
+fun isObject(x: Any) = if x is Object then 1 else 0
+isObject(7 / 2)
+//│ Wasm result:
+//│ = 0
+
+
+// A decimal literal pattern matches the `Num` that the literal denotes, which is an `Int` when it is a safe integer.
+fun classify(x) = if x is
+  0.5 then 1
+  2.0 then 2
+  1e300 then 3
+  Int then 4
+  else 5
+classify(1 / 2) * 10000 + classify(2) * 1000 + classify(1e300) * 100 + classify(3) * 10 + classify(0.25)
+//│ Wasm result:
+//│ = 12345
+
+
+:expect 1
+fun twoIsInt(x) = if x is 2.0 and x is Int then 1 else 0
+twoIsInt(2)
+//│ Wasm result:
+//│ = 1
+
+
+// `Int` and decimal literals that denote the same number are equal.
+fun bit(b) = if b then 1 else 0
+let two = 2
+bit(2.0 === 2) * 100 + bit(0.1 === 0.10000000000000001) * 10 + bit(two === 2.0)
+//│ Wasm result:
+//│ = 111
 
 
 

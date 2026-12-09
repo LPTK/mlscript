@@ -256,6 +256,8 @@ object Instructions:
     def abs(value: Expr): FoldedInstr = unaryArith("abs")(value)
     def neg(value: Expr): FoldedInstr = unaryArith("neg")(value)
     def sqrt(value: Expr): FoldedInstr = unaryArith("sqrt")(value)
+    /** Creates this family's `trunc` instruction, which rounds its operand towards zero to an integral value. */
+    def trunc(value: Expr): FoldedInstr = unaryArith("trunc")(value)
 
     def lt(lhs: Expr, rhs: Expr): FoldedInstr = comparison("lt")(lhs, rhs)
     def le(lhs: Expr, rhs: Expr): FoldedInstr = comparison("le")(lhs, rhs)
@@ -304,6 +306,11 @@ object Instructions:
 
     /** Creates an `i64.extend_i32_u` instruction, which zero-extends an `i32` to an `i64`. */
     def extend_i32_u(value: Expr): FoldedInstr = conversion("extend_i32_u")(value)
+
+    /** Creates an `i64.trunc_f64_s` instruction, which truncates an `f64` towards zero to a signed `i64`, and traps
+      * when the result is not representable.
+      */
+    def trunc_f64_s(value: Expr): FoldedInstr = conversion("trunc_f64_s")(value)
   end i64
 
   object f32 extends FloatInstrs(F32Type):
@@ -320,6 +327,15 @@ object Instructions:
 
     /** Creates an `f64.reinterpret_i64` instruction, which reads the bits of an `i64` as an `f64`. */
     def reinterpret_i64(value: Expr): FoldedInstr = conversion("reinterpret_i64")(value)
+
+    /** Creates an `f64.convert_i64_s` instruction, which rounds a signed `i64` to the nearest `f64`. */
+    def convert_i64_s(value: Expr): FoldedInstr = conversion("convert_i64_s")(value)
+
+    /** Creates an `f64.convert_i64_u` instruction, which rounds an unsigned `i64` to the nearest `f64`. */
+    def convert_i64_u(value: Expr): FoldedInstr = conversion("convert_i64_u")(value)
+
+    /** Creates an `f64.promote_f32` instruction, which converts an `f32` to the `f64` of the same value. */
+    def promote_f32(value: Expr): FoldedInstr = conversion("promote_f32")(value)
   end f64
 
   object array:

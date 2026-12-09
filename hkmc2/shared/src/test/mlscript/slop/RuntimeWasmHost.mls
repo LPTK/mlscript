@@ -9,12 +9,13 @@ import "../../mlscript-compile/wasm/modules/NoDefault.mjs"
 // These are the raw host operations passed by generated ES-module stubs. The
 // boxed native call deliberately avoids MLscript's foreign undefined-to-Unit conversion.
 // The test module also stands for the runtime module: it exports the runtime's exception tag, and a host interface
-// that finds no boxed integer (see `RuntimeWasmCore.mls`).
+// that finds no boxed number (see `RuntimeWasmCore.mls`).
 let native = globalThis.eval("({ apply: (fn, receiver, args) => ({ value: Reflect.apply(fn, receiver, args) }) })")
 let instance = RuntimeWasm.compileWat("""
   (module
     (tag $error (export "mlx_exn") (param externref))
     (func (export "hostIntSign") (param anyref) (result i32) (i32.const 0))
+    (func (export "hostIsFloat") (param anyref) (result i32) (i32.const 0))
     (func (export "empty"))
     (func (export "identity") (param externref) (result externref) (local.get 0))
     (func (export "raise") (param externref) (throw $error (local.get 0)))

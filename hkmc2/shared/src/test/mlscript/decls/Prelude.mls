@@ -587,6 +587,7 @@ declare module wasm {
       ge_u(i1: Int64, i2: Int64): Int32
       extend_i32_s(i: Int32): Int64
       extend_i32_u(i: Int32): Int64
+      trunc_f64_s(f: Float64): Int64
   }
   module f32 {
     fun
@@ -620,6 +621,7 @@ declare module wasm {
       abs(f: Float64): Float64
       neg(f: Float64): Float64
       sqrt(f: Float64): Float64
+      trunc(f: Float64): Float64
       eq(f1: Float64, f2: Float64): Int32
       ne(f1: Float64, f2: Float64): Int32
       lt(f1: Float64, f2: Float64): Int32
@@ -627,6 +629,8 @@ declare module wasm {
       gt(f1: Float64, f2: Float64): Int32
       ge(f1: Float64, f2: Float64): Int32
       reinterpret_i64(i: Int64): Float64
+      convert_i64_s(i: Int64): Float64
+      convert_i64_u(i: Int64): Float64
   }
   module ref {
     fun

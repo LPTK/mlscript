@@ -624,6 +624,7 @@ object Ctx:
     "i64.ge_u" -> (args => i64.ge_u(args(0).asOp, args(1).asOp)),
     "i64.extend_i32_s" -> (args => i64.extend_i32_s(args(0).asOp)),
     "i64.extend_i32_u" -> (args => i64.extend_i32_u(args(0).asOp)),
+    "i64.trunc_f64_s" -> (args => i64.trunc_f64_s(args(0).asOp)),
 
     "f32.const" -> (args => f32.const(args(0).asImmF32)),
     "f32.add" -> (args => f32.add(args(0).asOp, args(1).asOp)),
@@ -653,6 +654,7 @@ object Ctx:
     "f64.abs" -> (args => f64.abs(args(0).asOp)),
     "f64.neg" -> (args => f64.neg(args(0).asOp)),
     "f64.sqrt" -> (args => f64.sqrt(args(0).asOp)),
+    "f64.trunc" -> (args => f64.trunc(args(0).asOp)),
     "f64.eq" -> (args => f64.eq(args(0).asOp, args(1).asOp)),
     "f64.ne" -> (args => f64.ne(args(0).asOp, args(1).asOp)),
     "f64.lt" -> (args => f64.lt(args(0).asOp, args(1).asOp)),
@@ -660,6 +662,8 @@ object Ctx:
     "f64.gt" -> (args => f64.gt(args(0).asOp, args(1).asOp)),
     "f64.ge" -> (args => f64.ge(args(0).asOp, args(1).asOp)),
     "f64.reinterpret_i64" -> (args => f64.reinterpret_i64(args(0).asOp)),
+    "f64.convert_i64_s" -> (args => f64.convert_i64_s(args(0).asOp)),
+    "f64.convert_i64_u" -> (args => f64.convert_i64_u(args(0).asOp)),
 
     "ref.i31" -> (args => ref.i31(args(0).asOp)),
     "ref.eq" -> (args => ref.eq(args(0).asEqRef, args(1).asEqRef)),

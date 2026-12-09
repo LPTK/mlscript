@@ -262,86 +262,251 @@ fun compareInts(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int32 =
     let comparison = magnitudeCompare(magnitudeOf(lhs), magnitudeOf(rhs))
     if negativeL then wasm.i32.sub(Int32(0), comparison) else comparison
 
-// Traps with the error of an integer division by zero, as `wasm.i32.div_s` does in the fast paths of `div_impl` and
-// `mod_impl`.
-fun divisionByZero(): Int | BoxedInt = wasm.ref.i31(wasm.i32.div_s(Int32(1), Int32(0)))
+
+// * Numbers that are not `Int`s
+//
+// A `Num` that is not an `Int` is a `BoxedFloat`, whose `Float64` is not a safe integer: it is not integral, or its
+// magnitude is beyond 2^53 - 1, or it is not finite. An integral `Float64` within the safe integers is an `Int`, as
+// in JS, so each `Num` has a single representation. The arithmetic operators compute on `Float64`s when one of their
+// operands is a `BoxedFloat`, converting an `Int` operand to its nearest `Float64`, as JS does.
+
+class BoxedFloat(val value: Float64)
+
+// The `Num` of `value`: an `Int` if `value` is a safe integer, and a `BoxedFloat` otherwise.
+fun numOfFloat(value: Float64): Int | BoxedInt | BoxedFloat =
+  let integral = wasm.f64.eq(wasm.f64.trunc(value), value)
+  let safe = wasm.f64.le(wasm.f64.abs(value), wasm.f64.const(9007199254740991))
+  if integral is Int32(1) and safe is Int32(1) then intOfInt64(wasm.i64.trunc_f64_s(value))
+  else new BoxedFloat(value)
+
+// The NaN `Num`.
+fun nan(): BoxedFloat = new BoxedFloat(wasm.f64.div(wasm.f64.const(0), wasm.f64.const(0)))
+
+// The `Float64` nearest to the number of magnitude `magnitude`, with ties rounded to even, as JS rounds a BigInt that
+// it converts to a number.
+fun floatOfMagnitude(magnitude: Int32Array): Float64 =
+  let length = magnitudeLength(magnitude)
+  if wasm.i32.le_s(length, Int32(2)) is Int32(1) then
+    wasm.f64.convert_i64_u(wasm.i64.id"or"(wasm.i64.shl(digit(magnitude, Int32(1)), Int64(32)), digit(magnitude, Int32(0))))
+  else
+    let rest = wasm.i32.sub(length, Int32(3))
+    let high = digit(magnitude, wasm.i32.add(rest, Int32(2)))
+    let middle = digit(magnitude, wasm.i32.add(rest, Int32(1)))
+    let low = digit(magnitude, rest)
+    // The number of bits of `high`, which is not zero.
+    let bits = Int64(0)
+    while wasm.i64.ne(wasm.i64.shr_u(high, bits), Int64(0)) is Int32(1) do
+      set bits = wasm.i64.add(bits, Int64(1))
+    // The 64 leading bits of the three leading digits, which are the number divided by 2^bits times 2^(32 * rest)
+    // and rounded down. The other bits only decide the rounding of a tie, so a set last bit stands for them when they
+    // are not all zero.
+    let leading = wasm.i64.id"or"(
+      wasm.i64.id"or"(wasm.i64.shl(high, wasm.i64.sub(Int64(64), bits)), wasm.i64.shl(middle, wasm.i64.sub(Int64(32), bits))),
+      wasm.i64.shr_u(low, bits))
+    let inexact = wasm.i64.ne(wasm.i64.id"and"(low, wasm.i64.sub(wasm.i64.shl(Int64(1), bits), Int64(1))), Int64(0))
+    let i = Int32(0)
+    while inexact is Int32(0) and wasm.i32.lt_s(i, rest) is Int32(1) do
+      if magnitude.[i] is Int32(0) then () else set inexact = Int32(1)
+      set i = wasm.i32.add(i, Int32(1))
+    // Multiplying by powers of two is exact until the result overflows to infinity.
+    let result = wasm.f64.mul(
+      wasm.f64.convert_i64_u(wasm.i64.id"or"(leading, wasm.i64.extend_i32_u(inexact))),
+      wasm.f64.convert_i64_u(wasm.i64.shl(Int64(1), bits)))
+    let j = Int32(0)
+    while wasm.i32.lt_s(j, rest) is Int32(1) do
+      set result = wasm.f64.mul(result, wasm.f64.const(4294967296))
+      set j = wasm.i32.add(j, Int32(1))
+    result
+
+// The `Float64` nearest to the `Int` `value`.
+fun floatOfInt(value: Int | BoxedInt): Float64 =
+  if value is BoxedInt(negative, magnitude) then
+    let result = floatOfMagnitude(magnitude)
+    if negative then wasm.f64.neg(result) else result
+  else wasm.f64.convert_i64_s(wasm.i64.extend_i32_s(wasm.i31.get_s(value)))
+
+// The `Float64` nearest to the `Num` `value`.
+fun floatOf(value: Int | BoxedInt | BoxedFloat): Float64 =
+  if value is BoxedFloat(float) then float else floatOfInt(value)
+
+// The `Int` of `value`, which must be integral and finite.
+fun intOfIntegralFloat(value: Float64): Int | BoxedInt =
+  let magnitude = wasm.f64.abs(value)
+  if wasm.f64.lt(magnitude, wasm.f64.const(9223372036854775808)) is Int32(1) then
+    intOfInt64(wasm.i64.trunc_f64_s(value))
+  else
+    // At least 2^63, `magnitude` is its significand, with its implicit leading bit, times 2^shift, where `shift` is its
+    // exponent minus 52, which is at least 11.
+    let bits = wasm.i64.reinterpret_f64(magnitude)
+    let significand = wasm.i64.id"or"(wasm.i64.id"and"(bits, Int64(4503599627370495)), Int64(4503599627370496))
+    let shift = wasm.i32.wrap_i64(wasm.i64.sub(wasm.i64.shr_u(bits, Int64(52)), Int64(1075)))
+    let power = zeros(wasm.i32.add(wasm.i32.shr_u(shift, Int32(5)), Int32(1)))
+    // `wasm.i32.shl` takes its shift count modulo 32.
+    set power.[wasm.i32.shr_u(shift, Int32(5))] = wasm.i32.shl(Int32(1), shift)
+    let negative = bool(wasm.f64.lt(value, wasm.f64.const(0)))
+    intOfMagnitude(negative, magnitudeMultiply(magnitudeOf(intOfInt64(significand)), power))
+
+// Whether one of the `Num`s `lhs` and `rhs` is a `BoxedFloat`, so that an operator computes on `Float64`s.
+fun hasFloat(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Bool =
+  if lhs is BoxedFloat then true else if rhs is BoxedFloat then true else false
+
+// -1, 0, or 1, as the `Int` `value` is less than, equal to, or greater than `float`, which is integral or infinite.
+fun compareIntWithFloat(value: Int | BoxedInt, float: Float64): Int32 =
+  if wasm.f64.lt(wasm.f64.abs(float), wasm.f64.div(wasm.f64.const(1), wasm.f64.const(0))) is Int32(1) then
+    compareInts(value, intOfIntegralFloat(float))
+  else if wasm.f64.gt(float, wasm.f64.const(0)) is Int32(1) then Int32(-1)
+  else Int32(1)
+
+// -1, 0, or 1, as the `Num` `lhs` is less than, equal to, or greater than the `Num` `rhs`, and 2 when one of them is
+// NaN. One of them must be a `BoxedFloat`. As in JS, the comparison is exact.
+fun compareNums(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int32 =
+  let x = floatOf(lhs)
+  let y = floatOf(rhs)
+  // Rounding preserves the order of numbers, so `lhs` and `rhs` are ordered as `x` and `y` when these differ. When
+  // they are equal and one of them is a `BoxedInt`, the other is a `BoxedFloat` that is integral or infinite, and
+  // the `BoxedInt` may differ from its rounded `Float64`, so it is compared with that `BoxedFloat` exactly.
+  if wasm.f64.lt(x, y) is Int32(1) then Int32(-1)
+  else if wasm.f64.gt(x, y) is Int32(1) then Int32(1)
+  else if wasm.f64.eq(x, y) is Int32(0) then Int32(2)
+  else if lhs is BoxedInt then compareIntWithFloat(lhs, y)
+  else if rhs is BoxedInt then wasm.i32.sub(Int32(0), compareIntWithFloat(rhs, x))
+  else Int32(0)
+
+// The remainder of `x` by `y`, which has the sign of `x`, computed exactly as in JS. It is NaN when `x` is NaN or
+// infinite, or when `y` is NaN or zero.
+fun floatRemainder(x: Float64, y: Float64): Float64 =
+  let dividend = wasm.f64.abs(x)
+  let divisor = wasm.f64.abs(y)
+  let infinity = wasm.f64.div(wasm.f64.const(1), wasm.f64.const(0))
+  // The comparisons with NaN fail.
+  if wasm.f64.lt(dividend, infinity) is Int32(0) then wasm.f64.div(wasm.f64.const(0), wasm.f64.const(0))
+  else if wasm.f64.gt(divisor, wasm.f64.const(0)) is Int32(0) then wasm.f64.div(wasm.f64.const(0), wasm.f64.const(0))
+  else if wasm.f64.lt(dividend, divisor) is Int32(1) then x
+  else
+    // `step` is `divisor` times a power of two, from the largest one that keeps it at most `dividend`, so that `rest`
+    // stays below twice `step`. Subtracting `step` from a `rest` that is at least `step` is then exact.
+    let rest = dividend
+    let step = divisor
+    while wasm.f64.le(wasm.f64.mul(step, wasm.f64.const(2)), rest) is Int32(1) do
+      set step = wasm.f64.mul(step, wasm.f64.const(2))
+    while wasm.f64.ge(step, divisor) is Int32(1) do
+      if wasm.f64.ge(rest, step) is Int32(1) do set rest = wasm.f64.sub(rest, step)
+      set step = wasm.f64.mul(step, wasm.f64.const(0.5))
+    if wasm.f64.lt(x, wasm.f64.const(0)) is Int32(1) then wasm.f64.neg(rest) else rest
 
 
 // * Builtin operators
 //
 // The fast path of each arithmetic operator handles two `i31ref` operands with an `Int32` operation, which cannot
-// overflow on operands of 31 bits, and its result is boxed if it falls outside the range of `i31ref`s.
+// overflow on operands of 31 bits, and its result is boxed if it falls outside the range of `i31ref`s. The operators
+// compute exactly on other `Int`s, and on `Float64`s when an operand is a `BoxedFloat`.
+//
+// Compiled code and the host call the operators and the functions of the host interface, and the resolver does not
+// see these calls: this file exposes no module named after it, so the resolver infers the representations of the
+// variables of a function only from the calls in this file. A pattern variable that destructures an unboxed field
+// of an untyped parameter would then have no representation that can hold the field, so these functions read the
+// `Float64` of a `BoxedFloat` with `floatOf`, or from a parameter of type `BoxedFloat`.
 
-fun plus_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int | BoxedInt =
+fun plus_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
   if lhs is Int31 and rhs is Int31 then intOfInt32(wasm.i32.add(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then numOfFloat(wasm.f64.add(floatOf(lhs), floatOf(rhs)))
   else addSigned(isNegative(lhs), magnitudeOf(lhs), isNegative(rhs), magnitudeOf(rhs))
 
-fun minus_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int | BoxedInt =
+fun minus_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
   if lhs is Int31 and rhs is Int31 then intOfInt32(wasm.i32.sub(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then numOfFloat(wasm.f64.sub(floatOf(lhs), floatOf(rhs)))
   else addSigned(isNegative(lhs), magnitudeOf(lhs), (if isNegative(rhs) then false else true), magnitudeOf(rhs))
 
-fun times_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int | BoxedInt =
+fun times_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
   if lhs is Int31 and rhs is Int31 then
     intOfInt64(wasm.i64.mul(wasm.i64.extend_i32_s(wasm.i31.get_s(lhs)), wasm.i64.extend_i32_s(wasm.i31.get_s(rhs))))
+  else if hasFloat(lhs, rhs) then numOfFloat(wasm.f64.mul(floatOf(lhs), floatOf(rhs)))
   else
     let negative = if wasm.ref.eq(isNegative(lhs), isNegative(rhs)) is Int32(1) then false else true
     intOfMagnitude(negative, magnitudeMultiply(magnitudeOf(lhs), magnitudeOf(rhs)))
 
-// Division truncates its quotient towards zero, as `wasm.i32.div_s` does.
-fun div_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int | BoxedInt =
-  if lhs is Int31 and rhs is Int31 then intOfInt32(wasm.i32.div_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
-  else if rhs is 0 then divisionByZero()
-  else
-    let negative = if wasm.ref.eq(isNegative(lhs), isNegative(rhs)) is Int32(1) then false else true
-    intOfMagnitude(negative, magnitudeDivide(magnitudeOf(lhs), magnitudeOf(rhs), false))
+// Division gives the `Num` of the quotient of the `Float64`s of its operands, as in JS: an `Int` when the quotient is
+// a safe integer, and a `BoxedFloat` otherwise.
+fun div_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
+  if lhs is Int31 and rhs is Int31 then
+    let dividend = wasm.i31.get_s(lhs)
+    let divisor = wasm.i31.get_s(rhs)
+    // The exact quotient of two `i31ref`s is their integer quotient, which their `Float64`s also give.
+    if divisor is Int32(0) then numOfFloat(wasm.f64.div(floatOf(lhs), floatOf(rhs)))
+    else if wasm.i32.rem_s(dividend, divisor) is Int32(0) then intOfInt32(wasm.i32.div_s(dividend, divisor))
+    else numOfFloat(wasm.f64.div(floatOf(lhs), floatOf(rhs)))
+  else numOfFloat(wasm.f64.div(floatOf(lhs), floatOf(rhs)))
 
-// The remainder has the sign of the dividend, as with `wasm.i32.rem_s`.
-fun mod_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Int | BoxedInt =
-  if lhs is Int31 and rhs is Int31 then intOfInt32(wasm.i32.rem_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
-  else if rhs is 0 then divisionByZero()
+// The remainder has the sign of the dividend, as with `wasm.i32.rem_s`. It is exact, and NaN for a zero divisor, as
+// in JS.
+fun mod_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
+  if lhs is Int31 and rhs is Int31 then
+    if rhs is 0 then nan() else intOfInt32(wasm.i32.rem_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then numOfFloat(floatRemainder(floatOf(lhs), floatOf(rhs)))
+  else if rhs is 0 then nan()
   else intOfMagnitude(isNegative(lhs), magnitudeDivide(magnitudeOf(lhs), magnitudeOf(rhs), true))
 
-// Two `Int`s are equal when they are the same `i31ref`, or two `BoxedInt`s of the same sign and magnitude.
+// Two `Int`s are equal when they are the same `i31ref`, or two `BoxedInt`s of the same sign and magnitude, and two
+// `BoxedFloat`s are equal when their `Float64`s are, so NaN differs from itself. An `Int` and a `BoxedFloat` differ.
 // Other values are equal when they are the same reference. A host value, which is not an `eqref`, traps.
 fun eq_impl(lhs, rhs): Bool =
   if lhs is BoxedInt(negativeL, magnitudeL) and rhs is BoxedInt(negativeR, magnitudeR) then
     if wasm.ref.eq(negativeL, negativeR) is Int32(1) and magnitudeCompare(magnitudeL, magnitudeR) is Int32(0)
     then true
     else false
+  else if lhs is BoxedFloat and rhs is BoxedFloat then bool(wasm.f64.eq(floatOf(lhs), floatOf(rhs)))
   else bool(wasm.ref.eq(lhs, rhs))
 
 fun neq_impl(lhs, rhs): Bool = if eq_impl(lhs, rhs) then false else true
 
-fun lt_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Bool =
+// The comparisons fail when an operand is NaN, for which `compareNums` gives 2.
+
+fun lt_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Bool =
   if lhs is Int31 and rhs is Int31 then bool(wasm.i32.lt_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then bool(wasm.i32.eq(compareNums(lhs, rhs), Int32(-1)))
   else bool(wasm.i32.lt_s(compareInts(lhs, rhs), Int32(0)))
 
-fun le_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Bool =
+fun le_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Bool =
   if lhs is Int31 and rhs is Int31 then bool(wasm.i32.le_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then bool(wasm.i32.le_s(compareNums(lhs, rhs), Int32(0)))
   else bool(wasm.i32.le_s(compareInts(lhs, rhs), Int32(0)))
 
-fun gt_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Bool =
+fun gt_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Bool =
   if lhs is Int31 and rhs is Int31 then bool(wasm.i32.gt_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then bool(wasm.i32.eq(compareNums(lhs, rhs), Int32(1)))
   else bool(wasm.i32.gt_s(compareInts(lhs, rhs), Int32(0)))
 
-fun ge_impl(lhs: Int | BoxedInt, rhs: Int | BoxedInt): Bool =
+fun ge_impl(lhs: Int | BoxedInt | BoxedFloat, rhs: Int | BoxedInt | BoxedFloat): Bool =
   if lhs is Int31 and rhs is Int31 then bool(wasm.i32.ge_s(wasm.i31.get_s(lhs), wasm.i31.get_s(rhs)))
+  else if hasFloat(lhs, rhs) then
+    let comparison = compareNums(lhs, rhs)
+    if comparison is Int32(0) then true else if comparison is Int32(1) then true else false
   else bool(wasm.i32.ge_s(compareInts(lhs, rhs), Int32(0)))
 
-fun neg_impl(value: Int | BoxedInt): Int | BoxedInt =
+fun neg_impl(value: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
   if value is BoxedInt(negative, magnitude) then intOfMagnitude((if negative then false else true), magnitude)
+  else if value is BoxedFloat(float) then new BoxedFloat(wasm.f64.neg(float))
   else intOfInt32(wasm.i32.sub(Int32(0), wasm.i31.get_s(value)))
 
-fun pos_impl(value: Int | BoxedInt): Int | BoxedInt =
+fun pos_impl(value: Int | BoxedInt | BoxedFloat): Int | BoxedInt | BoxedFloat =
   // The operator accepts a dynamic operand. Extracting the i31 payload traps on null and other references.
-  if value is BoxedInt then value else wasm.ref.i31(wasm.i31.get_s(value))
+  if value is BoxedInt then value
+  else if value is BoxedFloat then value
+  else wasm.ref.i31(wasm.i31.get_s(value))
 
 fun not_impl(value: Bool): Bool = if value then false else true
 
 
 // * Host interface
 //
-// The host converts the `BoxedInt`s that Wasm code passes to it with these functions, which take any value.
+// The host converts the `BoxedInt`s and `BoxedFloat`s that Wasm code passes to it with these functions, which take any
+// value.
+
+// 1 if `value` is a `BoxedFloat`, and 0 otherwise.
+fun hostIsFloat(value): Int32 = if value is BoxedFloat then Int32(1) else Int32(0)
+
+// The `Float64` of `value`, which must be a `BoxedFloat`.
+fun hostFloat(value: BoxedFloat): Float64 = value.value
 
 // 0 if `value` is not a `BoxedInt`, and otherwise -1 or 1, as it is negative or positive.
 fun hostIntSign(value): Int32 =

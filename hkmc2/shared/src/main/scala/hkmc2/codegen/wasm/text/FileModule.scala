@@ -115,7 +115,8 @@ final case class FileCompilation(
   *
   * An `Int` is an `i31ref` when it fits in 31 bits, and an instance of the runtime class `boxedInt` otherwise. The
   * runtime only creates instances of `boxedInt` for values outside the `i31ref` range, so each `Int` has a single
-  * representation: code can compare two `Int`s that are not both boxed by comparing their references.
+  * representation: code can compare two `Int`s that are not both boxed by comparing their references. A `Num` that is
+  * not an `Int` is an instance of the runtime class `boxedFloat`, which holds a `Float64` that is not a safe integer.
   *
   * @param operators
   *   The function implementing each builtin operator, keyed by its name in [[WasmRuntimeSymbols.binaryOperators]] and
@@ -124,6 +125,8 @@ final case class FileCompilation(
   *   The object that represents the unit value `()`, the builtin object `()` of the prelude.
   * @param boxedInt
   *   The class of the `Int`s outside the `i31ref` range.
+  * @param boxedFloat
+  *   The class of the `Num`s that are not `Int`s.
   * @param checkInt
   *   The function that returns its argument when an `Int` slot can hold it, and traps otherwise.
   * @param intOfMagnitude
@@ -133,15 +136,19 @@ final case class FileCompilation(
   *   The function that converts an `Int32` to an `Int`.
   * @param intOfInt64
   *   The function that converts an `Int64` to an `Int`.
+  * @param numOfFloat
+  *   The function that converts a `Float64` to a `Num`, which is an `Int` when the `Float64` is a safe integer.
   */
 final case class WasmRuntimeSymbols(
     operators: Map[Str, BlockMemberSymbol],
     unit: ModuleOrObjectSymbol,
     boxedInt: ClassSymbol,
+    boxedFloat: ClassSymbol,
     checkInt: BlockMemberSymbol,
     intOfMagnitude: BlockMemberSymbol,
     intOfInt32: BlockMemberSymbol,
     intOfInt64: BlockMemberSymbol,
+    numOfFloat: BlockMemberSymbol,
 )
 
 object WasmRuntimeSymbols:
@@ -185,10 +192,13 @@ object WasmRuntimeSymbols:
       operators,
       unit = member("Unit").asObj.getOrElse(lastWords("The Wasm runtime member 'Unit' is not an object.")),
       boxedInt = member("BoxedInt").asCls.getOrElse(lastWords("The Wasm runtime member 'BoxedInt' is not a class.")),
+      boxedFloat =
+        member("BoxedFloat").asCls.getOrElse(lastWords("The Wasm runtime member 'BoxedFloat' is not a class.")),
       checkInt = function("checkInt"),
       intOfMagnitude = function("intOfMagnitude"),
       intOfInt32 = function("intOfInt32"),
       intOfInt64 = function("intOfInt64"),
+      numOfFloat = function("numOfFloat"),
     )
 
 /** One export namespace, independent of internal WAT scopes and state-local UIDs. */

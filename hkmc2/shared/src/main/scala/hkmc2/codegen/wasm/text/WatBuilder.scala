@@ -1441,16 +1441,17 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
 
   /** Reads the number that `qual` denotes, of the fixed-size number type `tpe`, as the type of the single field of the
     * type's class (see [[MachineNumFieldRead]]). The runtime converts an `Int32` or an `Int64` to an `i31ref` when it
-    * fits in 31 bits, and to a boxed integer otherwise. The bit pattern of a `UInt32` or a `UInt64` is the same Wasm
-    * value.
+    * fits in 31 bits, and to a boxed integer otherwise, and a `Float32` or a `Float64` to an `Int` when it is a safe
+    * integer, and to a boxed `Float64` otherwise. The bit pattern of a `UInt32` or a `UInt64` is the same Wasm value.
     */
   private def machineNumField(tpe: MachineNumType, qual: Path, loc: Opt[Loc])(using FunctionCtx, Raise): Expr =
     tpe match
     case MachineNumType.Int31 | MachineNumType.UInt32 | MachineNumType.UInt64 => result(qual)
     case MachineNumType.Int32 => callRuntime(linking.runtime.intOfInt32, Seq(result(qual)), loc)
     case MachineNumType.Int64 => callRuntime(linking.runtime.intOfInt64, Seq(result(qual)), loc)
-    case MachineNumType.Float32 | MachineNumType.Float64 =>
-      errExpr(Ls(msg"Converting a ${tpe.name} value to `Num` is not implemented yet" -> loc))
+    // * Promoting an `f32` to an `f64` is exact.
+    case MachineNumType.Float32 => callRuntime(linking.runtime.numOfFloat, Seq(f64.promote_f32(result(qual))), loc)
+    case MachineNumType.Float64 => callRuntime(linking.runtime.numOfFloat, Seq(result(qual)), loc)
 
   /** Tests a stable scrutinee against the signed i32 value of a boxed integer or Boolean literal.
     * A non-integer reference fails the pattern. Casting it or extracting the payload of null would trap.
@@ -1477,14 +1478,12 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     case MachineNum.Float32(value) => f32.eq(scrut, f32.const(value))
     case MachineNum.Float64(value) => f64.eq(scrut, f64.const(value))
 
-  /** Whether the `Int` `value` is represented as an `i31ref`, that is, whether it fits in 31 bits. */
-  private def fitsInI31(value: BigInt): Bool = value >= -(1 << 30) && value < (1 << 30)
 
   /** Compiles the `Int` literal `value`: an `i31ref` if it fits in 31 bits, and otherwise a boxed integer that the
     * runtime creates from the literal's sign and its magnitude's unsigned 32-bit digits, least significant first.
     */
   private def intLiteral(value: BigInt, loc: Opt[Loc])(using Raise): Expr =
-    if fitsInI31(value) then ref.i31(i32.const(value.toInt))
+    if MachineNumType.fitsInInt31(value) then ref.i31(i32.const(value.toInt))
     else
       val digitMask = (BigInt(1) << 32) - 1
       // * `toInt` keeps the low 32 bits of a digit, which is the `i32` that holds it as an unsigned number.
@@ -1494,6 +1493,14 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         Seq(ref.i31(i32.const(if value < 0 then 1 else 0)), array.new_fixed(ctx.int32ArrayType, digits.toVector)),
         loc,
       )
+
+  /** The `Num` of the decimal literal `value`, which denotes its nearest `Float64`, as in JS. It is an `Int` when that
+    * `Float64` is a safe integer (see [[syntax.Literal.decimalInt]]), and a boxed `Float64` otherwise (see
+    * [[WasmRuntimeSymbols]]).
+    */
+  private def decLiteral(value: BigDecimal, loc: Opt[Loc])(using Raise): Expr = syntax.Literal.decimalInt(value) match
+    case S(int) => intLiteral(int, loc)
+    case N => callRuntime(linking.runtime.numOfFloat, Seq(f64.const(value.toDouble)), loc)
 
   /** Whether the static type of `path` is a subclass of `cls`. */
   private def hasClass(path: Path, cls: ClassSymbol): Bool = ctx.elabCtx.givenIn:
@@ -1591,19 +1598,30 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       case _ => errExpr(Ls(
         msg"Only `new ${cls.nme}(length)` with an `Int` length is supported by the WebAssembly backend" -> loc))
 
-  /** Tests the RTTI of a value already known to have the common object header. The runtime's closed
-    * `BoxedInt` class has no subclasses, so its RTTI singleton identifies every boxed integer.
+  /** The runtime's classes of boxed numbers, `BoxedInt` and `BoxedFloat`, whose source types are outside the `Object`
+    * hierarchy.
     */
-  private def hasBoxedIntTypeInfo(obj: Expr)(using Raise): Expr =
-    val target = getClassTypeInfoGlobal(linking.runtime.boxedInt).getOrElse:
-      lastWords("Missing runtime type information for the runtime's boxed integers")
-    ref.eq(readObjectTypeInfo(obj), target)
+  private def boxedNumberClasses: Ls[ClassSymbol] = linking.runtime.boxedInt :: linking.runtime.boxedFloat :: Nil
 
-  /** Tests whether the stable scrutinee `scrut` is a boxed integer. */
-  private def isBoxedInt(scrut: Expr)(using Raise): Expr =
+  /** Tests whether the stable value `obj`, already known to have the common object header, is an instance of one of
+    * the runtime's classes of boxed numbers `classes`. These classes have no subclasses, so their RTTI singletons
+    * identify their instances.
+    */
+  private def hasBoxedNumberTypeInfo(obj: Expr, classes: Ls[ClassSymbol])(using Raise): Expr =
+    classes.iterator
+      .map: cls =>
+        val target = getClassTypeInfoGlobal(cls).getOrElse:
+          lastWords(s"Missing runtime type information for the runtime's class `${cls.nme}`")
+        ref.eq(readObjectTypeInfo(obj), target)
+      .reduce(i32.or(_, _))
+
+  /** Tests whether the stable scrutinee `scrut` is an instance of one of the runtime's classes of boxed numbers
+    * `classes`.
+    */
+  private def isBoxedNumber(scrut: Expr, classes: Ls[ClassSymbol])(using Raise): Expr =
     `if`(
       condition = ref.test(scrut, baseObjectRefType(nullable = false)),
-      ifTrue = hasBoxedIntTypeInfo(scrut),
+      ifTrue = hasBoxedNumberTypeInfo(scrut, classes),
       ifFalse = S(i32.const(0)),
       resultTypes = Result(I32Type) :: Nil,
     )
@@ -1874,6 +1892,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     case Value.Lit(BoolLit(value)) =>
       ref.i31(i32.const(if value then 1 else 0))
     case Value.Lit(IntLit(value)) => intLiteral(value, r.toLoc)
+    case Value.Lit(DecLit(value)) => decLiteral(value, r.toLoc)
     case Value.Lit(MachineNumLit(num)) => num match
       case MachineNum.Int31(value) => ref.i31(i32.const(value))
       case MachineNum.Int32(value) => i32.const(value)
@@ -2699,21 +2718,28 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                 
                 cse match
                   case Case.Lit(lit) =>
+                    // * Tests a scrutinee against a number literal `literal` that is boxed, so only an instance of
+                    // * the runtime's class of boxed numbers `cls` can equal it.
+                    def matchesBoxed(cls: ClassSymbol, literal: Expr): FoldedInstr =
+                      `if`(
+                        condition = isBoxedNumber(getScrutExpr, cls :: Nil),
+                        ifTrue = boolCondition(callRuntime(
+                          linking.runtime.operators(WasmRuntimeSymbols.binaryOperators("===")),
+                          Seq(getScrutExpr, literal),
+                          lit.toLoc,
+                        )),
+                        ifFalse = S(i32.const(0)),
+                        resultTypes = Result(I32Type) :: Nil,
+                      )
+                    def matchesInt(value: BigInt): FoldedInstr =
+                      if MachineNumType.fitsInInt31(value) then matchesI31(getScrutExpr, i32.const(value.toInt))
+                      else matchesBoxed(linking.runtime.boxedInt, intLiteral(value, lit.toLoc))
                     val testExpr: FoldedInstr = lit match
                       case BoolLit(value) => matchesI31(getScrutExpr, i32.const(if value then 1 else 0))
-                      case IntLit(value) if fitsInI31(value) => matchesI31(getScrutExpr, i32.const(value.toInt))
-                      case IntLit(value) =>
-                        // * Only a boxed scrutinee can equal a literal outside the `i31ref` range.
-                        `if`(
-                          condition = isBoxedInt(getScrutExpr),
-                          ifTrue = boolCondition(callRuntime(
-                            linking.runtime.operators(WasmRuntimeSymbols.binaryOperators("===")),
-                            Seq(getScrutExpr, intLiteral(value, lit.toLoc)),
-                            lit.toLoc,
-                          )),
-                          ifFalse = S(i32.const(0)),
-                          resultTypes = Result(I32Type) :: Nil,
-                        )
+                      case IntLit(value) => matchesInt(value)
+                      case DecLit(value) => syntax.Literal.decimalInt(value) match
+                        case S(int) => matchesInt(int)
+                        case N => matchesBoxed(linking.runtime.boxedFloat, decLiteral(value, lit.toLoc))
                       case UnitLit(true) => ref.is_null(getScrutExpr)
                       case MachineNumLit(num) => machineNumEquals(getScrutExpr, num)
                       case _ =>
@@ -2732,11 +2758,11 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
 
                     if cls eq ctx.elabCtx.builtins.Object then
                       // Source objects include tuples and typed arrays. The runtime also uses the common struct
-                      // header for boxed integers, whose source type is outside the Object hierarchy.
+                      // header for boxed numbers, whose source types are outside the Object hierarchy.
                       S(`if`(
                         condition = `if`(
                           condition = isStructCompatible,
-                          ifTrue = i32.eqz(hasBoxedIntTypeInfo(getScrutExpr)),
+                          ifTrue = i32.eqz(hasBoxedNumberTypeInfo(getScrutExpr, boxedNumberClasses)),
                           ifFalse = S(isArrayCompatible),
                           resultTypes = Result(I32Type) :: Nil,
                         ),
@@ -2752,13 +2778,16 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                         ifFalse = N,
                         resultTypes = Seq.empty,
                       ))
-                    else if cls eq ctx.elabCtx.builtins.Int then
-                      // An `Int` is an `i31ref`, or a boxed integer when it does not fit in 31 bits.
+                    else if (cls eq ctx.elabCtx.builtins.Int) || (cls eq ctx.elabCtx.builtins.Num) then
+                      // An `Int` is an `i31ref`, or a boxed integer when it does not fit in 31 bits. A `Num` is an
+                      // `Int`, or a boxed `Float64` when it is not an `Int`.
+                      val boxedClasses =
+                        if cls eq ctx.elabCtx.builtins.Int then linking.runtime.boxedInt :: Nil else boxedNumberClasses
                       S(`if`(
                         condition = `if`(
                           condition = ref.test(getScrutExpr, RefType(HeapType.I31, nullable = false)),
                           ifTrue = i32.const(1),
-                          ifFalse = S(isBoxedInt(getScrutExpr)),
+                          ifFalse = S(isBoxedNumber(getScrutExpr, boxedClasses)),
                           resultTypes = Result(I32Type) :: Nil,
                         ),
                         ifTrue = ifTrue,
