@@ -1,0 +1,14 @@
+:staging
+:.
+
+:staging
+staged module ReadGlobal with
+  fun read() = globalThis
+//│ > fun ctor_() = ()
+//│ > fun read() = globalThis
+
+:staging
+:fixme
+staged module MutableTuple with
+  fun wrap(x) = mut [x]
+//│ /!!!\ Uncaught error: java.lang.AssertionError: assertion failed: mutable tuple not supported
