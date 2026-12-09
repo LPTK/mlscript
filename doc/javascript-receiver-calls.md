@@ -31,6 +31,11 @@ temporary's sole use is the first read in that statement. This gives
 `[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
 because the call can rebind the export before the array is built.
 
+For a checked field read, `runtime.checkSelect(tmp.tag, "tag", tmp)` uses the
+same receiver for the field and the method-marker check. Lowering evaluates
+an observable compound receiver once. A field read compiled with checks
+disabled stays unchecked when inlined into a checked caller.
+
 For `super.run(arg)`, the IR records the original receiver and the parent
 where lookup starts. The JS emitter uses native `super` when both operands
 match the enclosing method. In a local function or an inlined body with a

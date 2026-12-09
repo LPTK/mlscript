@@ -88,3 +88,37 @@ fun readTag(make: dyn) =
 :expect 7
 readTag(globalThis.eval("reset => ({ get tag() { reset(); return 7 } })"))
 //│ = 7
+
+// Even when the child getter returns the same object each time, the checked read calls it once.
+fun readNestedTag(holder: {fun child: dyn}) = holder.child.tag
+
+:expect [7, 1]
+globalThis.eval("""read => {
+  let count = 0
+  const child = {tag: 7}
+  const value = read({get child() { ++count; return child }})
+  return [value, count]
+}""")(readNestedTag)
+//│ = [7, 1]
+
+// Without selection checks, the field reads the receiver only once.
+:noSanityCheck
+:sjs
+@annotations.inline fun readUncheckedTag() = current.tag
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readUncheckedTag; readUncheckedTag = function readUncheckedTag() { return current.tag };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// Inlining the unchecked read into a checked caller preserves its field-access behavior.
+:expect 7
+set current = globalThis.eval("({tag: 7, get tag$__checkNotMethod() { throw new Error('checked') }})")
+readUncheckedTag()
+//│ = 7
+
+// An unchecked read can observe a missing JavaScript property as undefined after inlining.
+:noSanityCheck
+@annotations.inline fun optionalTagAbsent(value: dyn) = value.tag === unsafe.undefined
+
+:expect true
+optionalTagAbsent(globalThis.eval("({})"))
+//│ = true
