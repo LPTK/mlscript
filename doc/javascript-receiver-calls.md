@@ -40,10 +40,12 @@ Lowering evaluates a compound receiver once. Copy propagation keeps the
 temporary if the getter could reassign the original binding. The selection
 carries its definition's check setting through inlining.
 
-For `xs.[i]`, lowering evaluates the receiver and index in source order.
-If the getter for `xs.at` could reassign `i`, copy propagation keeps the
-index temporary and the emitter produces `xs.at(tmp)`. An index local
-that the getter cannot reassign can appear directly in `xs.at(i)`.
+Array reads use ordinary operand lowering. For `xs.[i]`, if the getter for
+`xs.at` could reassign `i`, copy propagation keeps the index temporary
+and the emitter produces `xs.at(tmp)`. A stable field can stay on the call
+as in `xs.at(key.index)`, where JavaScript looks up `at` first. A stable
+receiver field can likewise stay on the call. In `holder.xs.[key.index]`,
+if `index` is a getter, it runs before the read of the stable `holder.xs`.
 
 For `super.run(arg)`, the IR records the original receiver and the parent
 where lookup starts. The JS emitter uses native `super` when both operands

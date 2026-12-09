@@ -519,22 +519,21 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         res = [];
         i1 = 1;
         lbl1: while (true) {
-          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16, tmp17;
+          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
           tmp8 = debugInfo.length;
           scrut = i1 < tmp8;
           if (scrut === true) {
             tmp9 = i1 + 1;
             tmp10 = debugInfo.at(tmp9);
             arg = tmp10;
-            tmp14 = this.saved;
             tmp11 = cur + 1;
             tmp12 = debugInfo.at(i1);
             tmp13 = tmp11 + tmp12;
-            tmp15 = tmp14.at(tmp13);
-            tmp16 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp15));
-            runtime.safeCall(res.push(tmp16));
-            tmp17 = i1 + 2;
-            i1 = tmp17;
+            tmp14 = this.saved.at(tmp13);
+            tmp15 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp14));
+            runtime.safeCall(res.push(tmp15));
+            tmp16 = i1 + 2;
+            i1 = tmp16;
             continue lbl1
           }
           break;

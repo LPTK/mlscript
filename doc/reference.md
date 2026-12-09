@@ -1120,6 +1120,16 @@ Under new resolution, `xs.[i]` is checked like the array's methods: `xs` must be
 an array, and the result has its element type. A dynamic access such as `xs![i]`
 is only checked at runtime, and so are operations on its result.
 
+On JavaScript, `xs.[i]` uses the receiver's `at` method. If computing the
+index calls a getter, that getter runs before the `at` lookup. If the `at`
+getter reassigns an index variable, the method receives its earlier value.
+
+A stable field can be read directly in the call. For `xs.[key.index]` with
+a stable `index` field, JavaScript looks up `xs.at` before reading `key.index`.
+If the `at` getter throws and JavaScript supplied `null` for `key`, the getter's
+exception takes precedence. Likewise, in `holder.xs.[getIndex()]` with a stable
+`xs` field, `getIndex()` can run before the read of `holder.xs`.
+
 **Spread syntax:**
 ```mlscript
 [1, ..xs, 4]         // lazy spread — xs is expanded in the middle

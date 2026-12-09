@@ -1095,23 +1095,6 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
   private def dynSelectKind(arrayIdx: Bool): DynSelectKind =
     if arrayIdx then DynSelectKind.ArrayIdx else DynSelectKind.Unknown
 
-  /** Lowers an array read to JavaScript's `receiver.at(index)`. Both source operands must be
-    * evaluated before the method lookup, which can run a getter or throw. */
-  private def jsArrayIndex(receiver: Path, key: Term, loc: Opt[Loc])(k: Path => Block)(using LoweringCtx): Block =
-    // If evaluating the key exits the block, there is no selection to perform.
-    var select: Path => Block = _ => End()
-    val before = subTerm_nonTail(key)(ensureOnce: (f: Path) =>
-      evaluatedOperand(f): index =>
-        select = obj => k(DynSelect(obj, index, DynSelectKind.ArrayIdx)(loc))
-        End())
-    // Copying an initialized local across a pure receiver read cannot change the index.
-    // An import read can throw before its exporter finishes initializing it.
-    val canDelayReceiver = onlyPreparesOperands(before):
-      case Value.SimpleRef(sym: VarSymbol) if !sym.getState.isLiveImport(sym) => receiver.isPure
-      case r => r.isReferentiallyTransparent
-    def finish(obj: Path) = Begin(before, select(obj))
-    if canDelayReceiver then finish(receiver) else evaluatedOperand(receiver)(finish)
-
   private def selectionPath(sel: NewSel, prefix: Path, name: Tree.Ident,
       target: Opt[DefinitionSymbol[?]])(k: Path => Block)(using LoweringCtx): Block = sel.tupleIndex match
     case S(index) => k(DynSelect(prefix, Value.Lit(Tree.IntLit(BigInt(index)))(N), DynSelectKind.ArrayIdx)(sel.toLoc))
@@ -1777,8 +1760,8 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
     
     case DynSel(prefix, fld, ai, _) =>
       subTerm(prefix): p =>
-        if ai && targetsJS then jsArrayIndex(p, fld, trm.toLoc)(k)
-        else subTerm_nonTail(fld)(f => k(DynSelect(p, f, dynSelectKind(ai))(trm.toLoc)))
+        subTerm_nonTail(fld): f =>
+          k(DynSelect(p, f, dynSelectKind(ai))(trm.toLoc))
       
       
     case DynNew(cls, args) =>

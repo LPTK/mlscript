@@ -37,7 +37,8 @@ Lowering only puts stable paths in the nested positions of the IR: the arguments
 the prefixes and keys of selections, the elements of tuples and records, and the scrutinees of matches.
 A stable path yields the same value wherever the code that follows evaluates it (see `Lowering.isStable`).
 Lowering reads the other paths, such as variables assigned with `set`, live JavaScript imports, and mutable
-fields, into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
+fields, into temporaries in source order. A stable path can still throw, for example when selecting a field
+of `null`. Its failure occurs where the generated code evaluates the path.
 A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
 lookup, lowering saves the method before evaluating the arguments, then invokes it with its receiver
 using `Function.prototype.call.call(method, receiver, ...args)` (see `Lowering.lowerReceiverCall`).
