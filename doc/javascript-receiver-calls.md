@@ -25,12 +25,13 @@ requires building an argument array in the generated code. The built-in
 assumes the standard JavaScript intrinsics are intact.
 
 Lowering also snapshots mutable receiver bindings, including live JavaScript
-imports. The JS emitter can fold a copy into its sole use when the intervening
-statements and operands preserve the read. For a local `x`, it can fold
-`tmp = x` into `flag && x` or `flag || x` because skipping the read has no
-effect. An eager read of an import must stay eager because it can throw
-during cyclic module initialization. A getter, spread, or write to the
-source binding can also require a snapshot. This gives
+imports. The JS emitter can remove `tmp = x` when every use of `tmp` can
+read the captured value directly from `x`. For an ordinary local, this can
+produce `[x, x]` or a conditional read such as `flag && x`. If a call can
+reassign `x` between two uses, the temporary preserves its earlier value.
+The emitter only folds an import snapshot into a single eager read because
+an import can throw during cyclic module initialization. A getter, spread,
+or write to the source binding can also require a snapshot. This gives
 `Rendering.render(l.value)` its native evaluation order. In
 `[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
 because the call can rebind the export before the array is built.

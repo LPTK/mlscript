@@ -294,15 +294,17 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Cast(value, _, _) => throughCasts(value)
     case _ => r
 
-  /** Finds single-use copies of local bindings that JavaScript can read at the use site.
-    * Intervening evaluations must preserve the binding. A short-circuit operand may skip a read
-    * of a local variable, but must preserve an eager read of a potentially uninitialized import.
+  /** Finds temporary copies whose every use can read the original binding directly.
+    * Each use must see the captured value. Reads of ordinary locals can be repeated or skipped.
+    * A potentially uninitialized import requires a single eager read.
     */
-  private lazy val singleUseCopies: Map[Symbol, LocalVarSymbol] =
-    val occurrences = collection.mutable.Map.empty[TempSymbol, Int]
+  private lazy val foldedCopies: Map[Symbol, LocalVarSymbol] =
+    // Include writes, parameter bindings, and reads in other branches and nested functions.
+    // Each safe read accounts for one occurrence. Only the defining assignment may remain.
+    val remaining = collection.mutable.Map.empty[TempSymbol, Int]
     new BlockTraverser:
       override def applySymbol(sym: Symbol): Unit = sym match
-        case tmp: TempSymbol => occurrences(tmp) = occurrences.getOrElse(tmp, 0) + 1
+        case tmp: TempSymbol => remaining(tmp) = remaining.getOrElse(tmp, 0) + 1
         case _ =>
       applyProgram(p)
     val copies = collection.mutable.Map.empty[Symbol, LocalVarSymbol]
@@ -321,13 +323,14 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         def canSkipRead(local: LocalVarSymbol): Bool = !p.main.freeVars(local)
         
         def readPath(path: Path, exactlyOnce: Bool): Bool = path match
-          case Value.SimpleRef(local: LocalVarSymbol) =>
-            val binding = pending.get(local) match
-              case S(source) if exactlyOnce || canSkipRead(source) =>
-                copies(local) = source
-                source
-              case _ => local
-            canSkipRead(binding)
+          case Value.SimpleRef(tmp: TempSymbol) if pending.contains(tmp) =>
+            val source = pending(tmp)
+            if exactlyOnce || canSkipRead(source) then
+              remaining(tmp) -= 1
+              if remaining(tmp) == 1 then copies(tmp) = source
+              canSkipRead(source)
+            else canSkipRead(tmp)
+          case Value.SimpleRef(local: LocalVarSymbol) => canSkipRead(local)
           case CastPath(value, _, check) => readPath(value, exactlyOnce) && !check
           case sel: Select =>
             // Checked selections repeat the qualifier after a potential getter.
@@ -380,20 +383,23 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
             scan(rest)
           case _: End => ()
           case Assign(lhs, rhs, rest) =>
+            val before = pending
             val canContinue = pending.nonEmpty && read(rhs)
             applyResult(rhs) // A nested function body starts with its own set of pending copies.
             // Initializing even an immutable binding can change a value forwarded before initialization.
             lhs match
               case local: LocalVarSymbol if local.mut || sources(local) => clearPending()
               case _ if !canContinue => clearPending()
+              case tmp: TempSymbol => pending -= tmp
               case _ =>
             (lhs, rhs) match
-              // Count the assignment and the read, including references in other branches and closures.
-              case (tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol))
-                  if occurrences(tmp) == 2 && !p.main.freeVars(tmp) =>
-                val binding = copies.getOrElse(source, source)
-                pending += tmp -> binding
-                sources += binding
+              case (tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol)) if !p.main.freeVars(tmp) =>
+                // Resolve a chain at the assignment. A later write can end the equality even if an
+                // earlier use of the same temporary could read its source directly.
+                val binding = before.getOrElse(source, source)
+                if canSkipRead(binding) || remaining(tmp) == 2 then
+                  pending += tmp -> binding
+                  sources += binding
               case _ =>
             scan(rest)
           case Define(vd: ValDefn, rest) if vd.owner.isEmpty =>
@@ -486,7 +492,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
       errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
-    case Value.SimpleRef(l) => scope.lookup_!(singleUseCopies.getOrElse(l, l), r.toLoc)
+    case Value.SimpleRef(l) => scope.lookup_!(foldedCopies.getOrElse(l, l), r.toLoc)
     case Cast(value, target, check) =>
       val valueDoc = result(value)
       config.target match
@@ -676,7 +682,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
     t match
-    case Assign(tmp: TempSymbol, _, rst) if singleUseCopies.contains(tmp) =>
+    case Assign(tmp: TempSymbol, _, rst) if foldedCopies.contains(tmp) =>
       returningTerm(rst, endSemi)
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
@@ -1254,7 +1260,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       :: doc";"
   
   private def allocateScopedBindings(ss: Iterable[ScopedSymbol])(using Raise, Scope): Iterator[ScopedSymbol -> Str] =
-    ss.iterator.filterNot(singleUseCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
+    ss.iterator.filterNot(foldedCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
       whenValidatingIR:
         if scope.lookup(l).isDefined then // * It is invalid to shadow symbols in the IR
           raise:

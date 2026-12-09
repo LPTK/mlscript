@@ -1,0 +1,66 @@
+:.
+
+fun twice(x) = [x, x]
+fun either(x, flag: Bool) = if flag then [1, x] else [2, x]
+
+// Inlining captures current once. All uses see the same binding, including in either arm.
+:sjs
+let current = 0
+@annotations.noInline fun repeated() = twice(current)
+@annotations.noInline fun branched(flag: Bool) = either(current, flag)
+set current = 41
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let repeated, branched, current;
+//│ repeated = function repeated() {
+//│   return globalThis.Object.freeze([
+//│     current,
+//│     current
+//│   ])
+//│ };
+//│ branched = function branched(flag) {
+//│   if (flag === true) {
+//│     return globalThis.Object.freeze([
+//│       1,
+//│       current
+//│     ])
+//│   }
+//│   return globalThis.Object.freeze([ 2, current ]);
+//│ };
+//│ current = 0;
+//│ current = 41;
+//│ return runtime.Unit
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ current = 41
+
+:expect [[41, 41], [1, 41], [2, 41]]
+[repeated(), branched(true), branched(false)]
+//│ = [[41, 41], [1, 41], [2, 41]]
+
+// The first use precedes a callback. The second must see the value captured before the callback.
+fun around(x: Int, update: () -> Any) = {
+  let first = x + 1
+  do update()
+  [first, x]
+}
+@annotations.noInline fun acrossUpdate() = {
+  let n = 41
+  @annotations.noInline fun update() = set n = 42
+  [around(n, update), n]
+}
+
+:expect [[42, 41], 42]
+acrossUpdate()
+//│ = [[42, 41], 42]
+
+// One use returns immediately and the other runs after the source has been reassigned.
+fun readers(x: Int) = [x, () => x]
+fun afterReturn() = {
+  let n = 41
+  let pair = readers(n)
+  set n = 42
+  [pair.0, pair.1(), n]
+}
+
+:expect [41, 41, 42]
+afterReturn()
+//│ = [41, 41, 42]
