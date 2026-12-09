@@ -124,6 +124,15 @@ publicFirst([{value: 7}])
 //│ ╙──      	                                                 ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
+// A lazy spread retains its element fields, including when the tuple has a fixed prefix.
+:expect [42, 7]
+let spreadOnly = [..[{value: 42}]]
+let prefixed = [0, ..[{other: 7}]]
+[spreadOnly.[0].value, prefixed.[1].other]
+//│ = [42, 7]
+//│ prefixed = [0, [object Object]]
+//│ spreadOnly = [[object Object]]
+
 // Direct indexing and the generic parameter also resolve the same member in strict mode.
 :expect [21, 21]
 #lang(strictResolution: true)

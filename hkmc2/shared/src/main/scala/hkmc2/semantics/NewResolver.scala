@@ -3039,7 +3039,11 @@ class NewResolver:
       (found: (TypeArgument, Ls[Marks]) => ResolutionContext ?=> Unit)(using ResolutionContext): Unit =
     val cls = prelude.builtins.Array.defn.get
     def element(receiver: TermShape)(using ResolutionContext): Unit =
-      withNominalArguments(receiver, cls, forward): (argument, marks) =>
+      // A lazy tuple's runtime parent describes its iterator. Its positional layout supplies the indexed elements.
+      val indexed = receiver match
+        case Marked(tuple: TupleShape, marks) => Marked(tuple.arrayParent, marks)
+        case _ => receiver
+      withNominalArguments(indexed, cls, forward): (argument, marks) =>
         argument(cls.tparams.head).foreach(found(_, marks))
     listenTerm(prefix)(value => listenInstanceFlow(value, TypeView.Provided)(ShapeObserver(element, forward)))
 
