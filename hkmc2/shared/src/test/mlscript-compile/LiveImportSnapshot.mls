@@ -1,0 +1,9 @@
+#lang(0.3.x)
+
+import "../js/LiveDefault.mjs" as Foreign
+
+module LiveImportSnapshot with
+  fun read() =
+    let saved = Foreign
+    do Foreign.swap()
+    [saved.tag, Foreign.tag]

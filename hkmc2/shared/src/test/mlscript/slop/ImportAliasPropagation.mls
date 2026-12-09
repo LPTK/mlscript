@@ -32,3 +32,12 @@ fun raiseLater() = runtime.mkEffect(runtime.FatalEffect, null)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// The compiled client imports a live default binding. Only the second read should see the new value.
+import "../../mlscript-compile/LiveImportSnapshot.mjs"
+
+:fixme
+:expect ["original", "replacement"]
+LiveImportSnapshot.read()
+//│ ═══[RUNTIME ERROR] Expected: '["original", "replacement"]', got: '["replacement", "replacement"]'
+//│ = ["replacement", "replacement"]
