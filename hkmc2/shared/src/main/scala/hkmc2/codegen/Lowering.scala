@@ -1060,7 +1060,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
         val checked = sanitize && config.sanityChecks.isDefined && targetsJS
         def select(obj: Path) = k(Select(obj, name)(target, loc)(checked))
         // The check reads the field and then inspects the same receiver for a method marker.
-        if checked then evaluatedOperand(prefix)(select) else select(prefix)
+        // A simple reference already names that receiver. Evaluate any other observable qualifier once.
+        if checked && !prefix.isInstanceOf[Value.SimpleRef] && !prefix.isReferentiallyTransparent then
+          bindTemp(prefix)(select)
+        else select(prefix)
 
   // * TODO: in the future, store lists of targets in IR Select nodes (rather than an option);
   // * then, there will be no need to have both parameters `target` and `candidates` here.
@@ -2214,12 +2217,6 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using erasu
       val lamDef = FunDefn.withFreshSymbol(N, lamSym, params :: Nil, lam.bodyType, body)(configOverride = N, annotations = lam.annot)
       Define(lamDef, k(lamDef.asPath))
     case r => bindTemp(r)(k)
-
-  /** Materializes a stable operand whose evaluation can run code or fail. A backend operation
-    * can then use it more than once or after a property lookup without repeating or delaying that work. */
-  private def evaluatedOperand(path: Path)(k: Path => Block)(using LoweringCtx): Block =
-    if path.isInstanceOf[Value.SimpleRef] || path.isReferentiallyTransparent then k(path)
-    else bindTemp(path)(k)
 
   private def bindTemp(r: Result)(k: Path => Block)(using LoweringCtx): Block =
     val l = loweringCtx.registerTempSymbol(N, erasedType = r.erasedType)
