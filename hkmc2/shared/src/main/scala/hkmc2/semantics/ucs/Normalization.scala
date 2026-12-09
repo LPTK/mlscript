@@ -660,9 +660,14 @@ object Normalization:
     case (ClassLike(_, cs, _, _), ClassLike(symbol = blt.`Object`)) => ErasedType.isSubtypeOf(cs, blt.Object).contains(true)
     case (Tuple(n1, false), Tuple(n2, false)) if n1 === n2 => true
     case (Tuple(n1, _), Tuple(n2, true)) if n2 <= n1 => true
-    // TODO(Derppening): Do we limit IntLit to (1 << 31) - 1 for `Int31`?
-    case (Lit(Tree.IntLit(_)), ClassLike(symbol = blt.`Int` | blt.`Int31` | blt.`Num`)) => true
+    // An `Int` is an `Int31` when it fits in 31 bits, and a decimal literal denotes an `Int` when the `Float64` it
+    // denotes is a safe integer.
+    case (Lit(Tree.IntLit(value)), ClassLike(symbol = blt.`Int31`)) => syntax.MachineNumType.fitsInInt31(value)
+    case (Lit(Tree.IntLit(_)), ClassLike(symbol = blt.`Int` | blt.`Num`)) => true
     case (Lit(Tree.StrLit(_)), ClassLike(symbol = blt.`Str`)) => true
+    case (Lit(Tree.DecLit(value)), ClassLike(symbol = blt.`Int31`)) =>
+      Literal.decimalInt(value).exists(syntax.MachineNumType.fitsInInt31)
+    case (Lit(Tree.DecLit(value)), ClassLike(symbol = blt.`Int`)) => Literal.decimalInt(value).isDefined
     case (Lit(Tree.DecLit(_)), ClassLike(symbol = blt.`Num`)) => true
     case (Lit(Tree.BoolLit(_)), ClassLike(symbol = blt.`Bool`)) => true
     case (Lit(Tree.MachineNumLit(num)), ClassLike(symbol = cls)) => isSubclassOf(blt.machineNumClass(num.tpe), cls)

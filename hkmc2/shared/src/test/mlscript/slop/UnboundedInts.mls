@@ -60,6 +60,18 @@ fact(25)
 [1 is Int, big is Int, 0.5 is Int, 1e20 is Int, big is Num, 0.5 is Num, "1" is Num]
 //│ = [true, true, false, false, true, true, false]
 
+// A decimal literal denotes its nearest number, which is an `Int` when it is a safe integer: the compiler decides
+// equalities and patterns of literals by the numbers they denote.
+let two = 2
+[2.0 === 2, 0.1 === 0.10000000000000001, two === 2.0, 2.0 is Int]
+//│ = [true, true, true, true]
+//│ two = 2
+
+:expect 1
+fun twoIsInt(x) = if x is 2.0 and x is Int then 1 else 0
+twoIsInt(2)
+//│ = 1
+
 
 // `+` concatenates strings, but rejects a string with another value, and the other arithmetic operators reject
 // strings. This holds whether or not the types of the operands are known statically.

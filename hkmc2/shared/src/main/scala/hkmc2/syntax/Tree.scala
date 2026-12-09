@@ -53,15 +53,34 @@ sealed trait Literal extends AutoLocated:
   // def children: List[Located] = Nil
 
 object Literal:
+  /** The greatest safe integer, 2^53 - 1, which is `Number.MAX_SAFE_INTEGER` in JS. The safe integers are the
+    * integers of magnitude at most this one: a `Float64` represents each of them, and no other integer rounds to it.
+    */
+  val maxSafeInteger: BigInt = BigInt(9007199254740991L)
+
+  /** The `Int` that the decimal literal `value` denotes, if any. A decimal literal denotes the `Float64` nearest to
+    * it, which is a `Num`, and every backend represents a `Num` that is a safe integer as that `Int`: `2.0` denotes
+    * the `Int` 2, whereas `0.5` and `1e300` denote no `Int`.
+    */
+  def decimalInt(value: BigDecimal): Opt[BigInt] =
+    val float = value.toDouble
+    // * A safe integer is below 2^63 in magnitude, so its `Long` is exact.
+    Option.when(float.isWhole && math.abs(float) <= maxSafeInteger.toDouble)(BigInt(float.toLong))
+
   /** Whether the literals `l1` and `l2` denote the same value, or `N` when comparing them does not decide it, which is
     * the case when only one of them, or both but of different types, are literals of fixed-size number types
-    * (see [[Literal.comparesStructurally]]).
+    * (see [[Literal.comparesStructurally]]). `Int` and decimal literals compare by the numbers that they denote, as
+    * `===` compares them at run time.
     */
   def sameValue(l1: Literal, l2: Literal): Opt[Bool] = (l1, l2) match
     // Numeric comparisons equate the two signs of zero, even though substitution must preserve the sign.
     case (Tree.MachineNumLit(MachineNum.Float32(x)), Tree.MachineNumLit(MachineNum.Float32(y))) => S(x == y)
     case (Tree.MachineNumLit(MachineNum.Float64(x)), Tree.MachineNumLit(MachineNum.Float64(y))) => S(x == y)
     case (Tree.MachineNumLit(n1), Tree.MachineNumLit(n2)) => Option.when(n1.tpe == n2.tpe)(n1 == n2)
+    // Distinct decimal numerals can round to the same `Float64`, as `0.1` and `0.10000000000000001` do.
+    case (Tree.DecLit(x), Tree.DecLit(y)) => S(x.toDouble == y.toDouble)
+    case (Tree.DecLit(x), Tree.IntLit(n)) => S(decimalInt(x).contains(n))
+    case (Tree.IntLit(n), Tree.DecLit(x)) => S(decimalInt(x).contains(n))
     case _ => Option.when(l1.comparesStructurally && l2.comparesStructurally)(l1 == l2)
 
 enum SpreadKind:

@@ -67,6 +67,11 @@ enum MachineNumType:
       float(java.lang.Double.parseDouble, _.isInfinite, scala.Double.MaxValue)(MachineNum.Float64(_))
 
 
+object MachineNumType:
+  /** Whether the `Int` `value` is an `Int31`, that is, whether it is in the range of `i31ref`s, [-2^30, 2^30). */
+  def fitsInInt31(value: BigInt): Bool = value >= -(1 << 30) && value < (1 << 30)
+
+
 /** A value of one of the [[MachineNumType]]s, as denoted by a [[Tree.MachineNumLit]].
   *
   * Structural equality distinguishes the two signs of zero. Optimizers use it to substitute one value for another,

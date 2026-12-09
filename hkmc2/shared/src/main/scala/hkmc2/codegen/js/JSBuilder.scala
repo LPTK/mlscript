@@ -374,7 +374,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   /** The JS expression of literal `lit`. An `Int` literal beyond the safe integers is a BigInt. */
   private def literal(lit: syntax.Literal): Str = lit match
     case Tree.MachineNumLit(num) => machineNumLiteral(num)
-    case Tree.IntLit(value) if value > JSBuilder.maxSafeInteger || value < -JSBuilder.maxSafeInteger => s"${value}n"
+    case Tree.IntLit(value) if value > syntax.Literal.maxSafeInteger || value < -syntax.Literal.maxSafeInteger =>
+      s"${value}n"
     case _ => lit.idStr
   
   @tailrec
@@ -1229,9 +1230,6 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
 
 
 object JSBuilder:
-  
-  /** The largest integer that JS numbers represent along with all smaller integers, `Number.MAX_SAFE_INTEGER`. */
-  val maxSafeInteger: BigInt = BigInt(9007199254740991L)
   
   val builtinOpsBase: Ls[Str] = Ls(
     "+", "-", "*", "/", "%",
