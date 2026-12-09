@@ -107,6 +107,7 @@ rather than to introduce temporary workarounds that bypass bugs just to make the
 Never use `asInstanceOf` unless absolutely necessary. If you find yourself using `asInstanceOf`, it's a sign that your code may need to be refactored to be more type-safe.
 
 Never use non-local mutation unless absolutely necessary.
+Ask the user before adding any new compiler state, including a field introduced through an existing trait.
 In particular, you should always refrain from adding new global mutable state to things like the Symbol classes
 unless there is no reasonable alternative, in which case you should document in the code
 exactly where the mutable state is supposed to be defined and used.
