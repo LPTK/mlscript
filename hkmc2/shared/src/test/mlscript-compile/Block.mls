@@ -58,7 +58,8 @@ class Result with
   constructor
     Call(val _fun: Path, val args: Array[Arg])
     Instantiate(val cls: Path, val args: Array[Arg]) // assume immutable
-    Tuple(val elems: Array[Arg]) // assume immutable
+    Tuple(val elems: Array[Arg])
+    MutTuple(val elems: Array[Arg])
 
 class Path extends Result with
   constructor
@@ -136,6 +137,7 @@ fun showResult(r: Result): Str =
       else showPath(fun_) + "(" + showArgs(args) + ")"
     Instantiate(cls, args) then "new " + showPath(cls) + (if args.length != 0 then "(" + showArgs(args) + ")" else "")
     Tuple(elems) then "[" + showArgs(elems) + "]"
+    MutTuple(elems) then "mut [" + showArgs(elems) + "]"
     _ then "<unknown result>"
 
 // Case (match arm patterns)
