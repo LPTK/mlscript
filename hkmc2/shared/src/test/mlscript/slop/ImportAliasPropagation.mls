@@ -142,7 +142,7 @@ set current = 41
 :sjs
 fun readIndex(xs: dyn) = xs.[current]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let readIndex; readIndex = function readIndex(xs) { return ((xs, i) => xs.at(i))(xs, current) };
+//│ let readIndex; readIndex = function readIndex(xs) { let tmp5; tmp5 = current; return xs.at(tmp5) };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :expect 41
@@ -161,6 +161,43 @@ globalThis.eval("""read => {
   return [value, count]
 }""")(readNestedTag)
 //│ = [7, 1]
+
+// Both field operands are evaluated before the array operation looks up .at.
+fun readFieldIndex(holder: {fun xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+
+:expect ["xs", "index", "at", 4]
+globalThis.eval("""read => {
+  const log = []
+  const xs = {get at() { log.push("at"); return i => i }}
+  const holder = {get xs() { log.push("xs"); return xs }}
+  const key = {get index() { log.push("index"); return 4 }}
+  const value = read(holder, key)
+  return [...log, value]
+}""")(readFieldIndex)
+//│ = ["xs", "index", "at", 4]
+
+// A stable data field can still throw on a null receiver. Its error precedes the .at lookup.
+fun readStableIndex(xs: dyn, key: {index: Int}) = xs.[key.index]
+
+:expect true
+globalThis.eval("""read => {
+  const xs = {get at() { throw new Error("at") }}
+  try { read(xs, null) } catch (e) { return e instanceof TypeError }
+  return false
+}""")(readStableIndex)
+//│ = true
+
+// If the receiver read fails, an index getter must not have run yet.
+fun readFromField(holder: {xs: dyn}, key: {fun index: Int}) = holder.xs.[key.index]
+
+:expect 0
+globalThis.eval("""read => {
+  let count = 0
+  try { read(null, {get index() { return ++count }}) }
+  catch (e) { if (e instanceof TypeError) return count; throw e }
+  return -1
+}""")(readFromField)
+//│ = 0
 
 // Without selection checks, the field reads the receiver only once.
 :noSanityCheck

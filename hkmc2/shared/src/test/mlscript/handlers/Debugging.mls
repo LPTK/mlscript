@@ -38,15 +38,15 @@ fun f() =
 //│     let saveOffset;
 //│     pc = runtime.resumePc /* as! Int */;
 //│     saveOffset = runtime.resumeIdx /* as! Int */;
-//│     i = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
+//│     i = runtime.resumeArr.at(saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     j = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
+//│     j = runtime.resumeArr.at(saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     k = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
+//│     k = runtime.resumeArr.at(saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     scrut = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Bool */;
+//│     scrut = runtime.resumeArr.at(saveOffset) /* as! Bool */;
 //│     saveOffset = saveOffset + 1;
-//│     tmp2 = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset);
+//│     tmp2 = runtime.resumeArr.at(saveOffset);
 //│     runtime.resumePc = -1;
 //│   }
 //│   switch (pc) {

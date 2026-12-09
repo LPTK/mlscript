@@ -327,12 +327,6 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Value.SimpleRef(sym) => sym is State.wasmSymbol
     case _ => false
 
-  /** Whether a JS expansion may move or repeat this operand across a call to user code. */
-  private def canDelayOperand(pth: Path): Bool =
-    pth.isReferentiallyTransparent && pth.freeVars.forall:
-      case sym: LocalVarSymbol => !p.main.freeVars(sym)
-      case _ => true
-
   /** Native super syntax supplies both the lookup base and the receiver from the enclosing method.
     * A lifted helper can carry either operand as a parameter and must use the explicit IR operands.
     */
@@ -436,10 +430,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         doc"$runtimeVar.checkSelect($sel, ${makeStringLiteral(id.name)}, $qualJS)"
       else sel
     case DynSelect(qual, fld, kind) => kind match
-      case DynSelectKind.ArrayIdx =>
-        if canDelayOperand(fld) then doc"${resultQual(qual)}.at(${result(fld)})"
-        // The IR evaluates both operands before the index operation. Looking up .at can run a getter.
-        else doc"((xs, i) => xs.at(i))(${result(qual)}, ${result(fld)})"
+      case DynSelectKind.ArrayIdx => doc"${resultQual(qual)}.at(${result(fld)})"
       // * `resultQual` parenthesizes a literal receiver, notably a negative number such as `-1`,
       // * which would otherwise bind more loosely than the following bracket.
       case DynSelectKind.Member(_) | DynSelectKind.Unknown => doc"${resultQual(qual)}[${result(fld)}]"

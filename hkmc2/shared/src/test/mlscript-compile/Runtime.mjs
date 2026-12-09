@@ -468,7 +468,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           tmp16 = argListsLength - 1;
           scrut1 = i < tmp16;
           if (scrut1 === true) {
-            argListLength1 = ((xs, i) => xs.at(i))(this.saved, currentArgList);
+            argListLength1 = this.saved.at(currentArgList);
             tmp17 = this.saved.at(4);
             tmp18 = currentArgList + 1;
             tmp19 = currentArgList + 1;
@@ -485,7 +485,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           }
           break;
         }
-        argListLength = ((xs, i) => xs.at(i))(this.saved, currentArgList);
+        argListLength = this.saved.at(currentArgList);
         tmp9 = currentArgList + argListLength;
         tmp10 = tmp9 + 2;
         Runtime.resumeIdx = tmp10;
@@ -506,7 +506,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           tmp8 = this.saved.at(5);
           scrut = i < tmp8;
           if (scrut === true) {
-            tmp9 = ((xs, i) => xs.at(i))(this.saved, cur);
+            tmp9 = this.saved.at(cur);
             tmp10 = tmp9 + 1;
             tmp11 = cur + tmp10;
             cur = tmp11;
@@ -519,21 +519,22 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         res = [];
         i1 = 1;
         lbl1: while (true) {
-          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
+          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16, tmp17;
           tmp8 = debugInfo.length;
           scrut = i1 < tmp8;
           if (scrut === true) {
             tmp9 = i1 + 1;
             tmp10 = debugInfo.at(tmp9);
             arg = tmp10;
+            tmp14 = this.saved;
             tmp11 = cur + 1;
-            tmp12 = ((xs, i) => xs.at(i))(debugInfo, i1);
+            tmp12 = debugInfo.at(i1);
             tmp13 = tmp11 + tmp12;
-            tmp14 = this.saved.at(tmp13);
-            tmp15 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp14));
-            runtime.safeCall(res.push(tmp15));
-            tmp16 = i1 + 2;
-            i1 = tmp16;
+            tmp15 = tmp14.at(tmp13);
+            tmp16 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp15));
+            runtime.safeCall(res.push(tmp16));
+            tmp17 = i1 + 2;
+            i1 = tmp17;
             continue lbl1
           }
           break;
