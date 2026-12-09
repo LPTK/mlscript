@@ -31,22 +31,22 @@ fun f() =
 //│   "k"
 //│ ]);
 //│ f = function f() {
-//│   let i, j, k, scrut, tmp, pc;
+//│   let i, j, k, scrut, tmp2, pc;
 //│   if (runtime.resumePc === -1) {
 //│     pc = 0;
 //│   } else {
 //│     let saveOffset;
 //│     pc = runtime.resumePc /* as! Int */;
 //│     saveOffset = runtime.resumeIdx /* as! Int */;
-//│     i = runtime.resumeArr.at(saveOffset) /* as! Int */;
+//│     i = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     j = runtime.resumeArr.at(saveOffset) /* as! Int */;
+//│     j = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     k = runtime.resumeArr.at(saveOffset) /* as! Int */;
+//│     k = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
 //│     saveOffset = saveOffset + 1;
-//│     scrut = runtime.resumeArr.at(saveOffset) /* as! Bool */;
+//│     scrut = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Bool */;
 //│     saveOffset = saveOffset + 1;
-//│     tmp = runtime.resumeArr.at(saveOffset);
+//│     tmp2 = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset);
 //│     runtime.resumePc = -1;
 //│   }
 //│   switch (pc) {
@@ -58,33 +58,33 @@ fun f() =
 //│       if (runtime.curEffect === null) {
 //│         pc = 3;
 //│       } else {
-//│         runtime.unwind(f, 3, "Debugging.mls:18:6", f$debugInfo, null, 1, 0, 5, 0, 100, 2000, scrut, tmp);
+//│         runtime.unwind(f, 3, "Debugging.mls:18:6", f$debugInfo, null, 1, 0, 5, 0, 100, 2000, scrut, tmp2);
 //│         return runtime.Unit
 //│       }
 //│     case 3:
 //│       scrut = runtime.resumeValue /* as! Bool */;
 //│       if (scrut === true) {
-//│         let inlinedVal3, inlinedVal4, inlinedVal5;
-//│         inlinedVal4 = Runtime;
-//│         inlinedVal5 = Runtime;
-//│         inlinedVal3 = runtime.safeCall(inlinedVal4.mkEffect(inlinedVal5.FatalEffect, null));
-//│         runtime.resumeValue = inlinedVal3;
+//│         let inlinedVal1, tmp3, tmp4;
+//│         tmp3 = Runtime;
+//│         tmp4 = Runtime;
+//│         inlinedVal1 = runtime.safeCall(tmp3.mkEffect(tmp4.FatalEffect, null));
+//│         runtime.resumeValue = inlinedVal1;
 //│         if (runtime.curEffect === null) {
 //│           pc = 2;
 //│         } else {
-//│           runtime.unwind(f, 2, "Debugging.mls:19:14", f$debugInfo, null, 1, 0, 5, i, j, k, scrut, tmp);
+//│           runtime.unwind(f, 2, "Debugging.mls:19:14", f$debugInfo, null, 1, 0, 5, i, j, k, scrut, tmp2);
 //│           return runtime.Unit
 //│         }
 //│       } else {
 //│         return j / i
 //│       }
 //│     case 2:
-//│       tmp = runtime.resumeValue;
-//│       runtime.resumeValue = Predef.print(tmp);
+//│       tmp2 = runtime.resumeValue;
+//│       runtime.resumeValue = Predef.print(tmp2);
 //│       if (runtime.curEffect === null) {
 //│         pc = 1;
 //│       } else {
-//│         runtime.unwind(f, 1, "Debugging.mls:19:5", f$debugInfo, null, 1, 0, 5, i, j, k, scrut, tmp);
+//│         runtime.unwind(f, 1, "Debugging.mls:19:5", f$debugInfo, null, 1, 0, 5, i, j, k, scrut, tmp2);
 //│         return runtime.Unit
 //│       }
 //│     case 1:

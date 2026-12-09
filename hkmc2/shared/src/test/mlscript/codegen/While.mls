@@ -49,7 +49,7 @@ fun f = while x
   else return 42 // TODO: support `break` here
 f
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let f;
+//│ let f, inlinedVal;
 //│ f = function f() {
 //│   lbl4: while (true) {
 //│     if (x2 === true) {
@@ -60,7 +60,18 @@ f
 //│     return 42;
 //│   }
 //│ };
-//│ return f()
+//│ inlinedLbl: {
+//│   lbl4: while (true) {
+//│     if (x2 === true) {
+//│       Predef.print("Hello World");
+//│       x2 = false;
+//│       continue lbl4
+//│     }
+//│     inlinedVal = 42;
+//│     break inlinedLbl;
+//│   }
+//│ }
+//│ return inlinedVal
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > Hello World
 //│ = 42
@@ -198,14 +209,14 @@ fun f(ls) =
 //│ f6 = function f(ls) {
 //│   let ls1;
 //│   ls1 = ls;
-//│   lbl7: while (true) {
+//│   lbl9: while (true) {
 //│     let arg$Cons$0$, arg$Cons$1$;
 //│     if (ls1 instanceof Cons1.class) {
 //│       arg$Cons$0$ = ls1.hd;
 //│       arg$Cons$1$ = ls1.tl;
 //│       ls1 = arg$Cons$1$;
 //│       Predef.print(arg$Cons$0$);
-//│       continue lbl7
+//│       continue lbl9
 //│     }
 //│     break;
 //│   }
@@ -249,10 +260,10 @@ let x = 1
 :sjs
 while x is {} do()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ lbl9: while (true) {
+//│ lbl11: while (true) {
 //│   let scrut;
 //│   scrut = x3;
-//│   if (scrut instanceof globalThis.Object) { continue lbl9 }
+//│   if (scrut instanceof globalThis.Object) { continue lbl11 }
 //│   break;
 //│ }
 //│ return runtime.Unit

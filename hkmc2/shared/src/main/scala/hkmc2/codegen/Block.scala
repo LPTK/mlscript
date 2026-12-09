@@ -48,7 +48,8 @@ A record type declares one with unparenthesized arrows, as in `at: Int -> A`, wh
 A pass that moves argument evaluation across a member lookup must preserve their order when observable.
 A record field written with an identifier, as in `x: e`, declares a variable of the record's block,
 which the record reads once the block has run
-(see `RcdField`). A pass that moves or duplicates a nested path must preserve the value that it yields.
+(see `RcdField`). Copy propagation can place a mutable binding directly at its point of use.
+Passes and backends that move or duplicate a nested path must preserve the value and order of its reads.
 Intrinsic selections name instructions and must stay on their calls so the backend can recognize them.
 
 While the IR is mostly immutable, for easier manipulation and to enable some optimizations,

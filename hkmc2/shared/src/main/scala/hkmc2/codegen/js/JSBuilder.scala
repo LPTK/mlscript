@@ -293,151 +293,6 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   private def throughCasts(r: Result): Result = r match
     case Cast(value, _, _) => throughCasts(value)
     case _ => r
-
-  /** Finds temporary copies whose every use can read the original binding directly.
-    * Each use must see the captured value. Reads of ordinary locals can be repeated or skipped.
-    * A potentially uninitialized import requires a single eager read.
-    */
-  private lazy val foldedCopies: Map[Symbol, LocalVarSymbol] =
-    // Include writes, parameter bindings, and reads in other branches and nested functions.
-    // Each safe read accounts for one occurrence. Only the defining assignment may remain.
-    val remaining = collection.mutable.Map.empty[TempSymbol, Int]
-    new BlockTraverser:
-      override def applySymbol(sym: Symbol): Unit = sym match
-        case tmp: TempSymbol => remaining(tmp) = remaining.getOrElse(tmp, 0) + 1
-        case _ =>
-      applyProgram(p)
-    val copies = collection.mutable.Map.empty[Symbol, LocalVarSymbol]
-    new BlockTraverser:
-      override def applyBlock(start: Block): Unit =
-        var pending = Map.empty[LocalVarSymbol, LocalVarSymbol]
-        var sources = Set.empty[LocalVarSymbol]
-        
-        def clearPending(): Unit =
-          pending = Map.empty
-          sources = Set.empty
-        
-        // JS initializes parameters and declares scoped locals with `let` before executing the body.
-        // Reading either can be skipped, even for a mutable binding. A free binding can be an ES
-        // import that throws until its exporter initializes it.
-        def canSkipRead(local: LocalVarSymbol): Bool = !p.main.freeVars(local)
-        
-        def readPath(path: Path, exactlyOnce: Bool): Bool = path match
-          case Value.SimpleRef(tmp: TempSymbol) if pending.contains(tmp) =>
-            val source = pending(tmp)
-            if exactlyOnce || canSkipRead(source) then
-              remaining(tmp) -= 1
-              if remaining(tmp) == 1 then copies(tmp) = source
-              canSkipRead(source)
-            else canSkipRead(tmp)
-          case Value.SimpleRef(local: LocalVarSymbol) => canSkipRead(local)
-          case CastPath(value, _, check) => readPath(value, exactlyOnce) && !check
-          case sel: Select =>
-            // Checked selections repeat the qualifier after a potential getter.
-            if !(checkSelections && sel.sanitize) then readPath(sel.qual, exactlyOnce)
-            false
-          case DynSelect(qual, key, kind) =>
-            if readPath(qual, exactlyOnce) && kind != DynSelectKind.ArrayIdx then
-              readPath(key, exactlyOnce) // Array indexing looks up .at first.
-            false
-          case _ => path.isReferentiallyTransparent
-        
-        // Visit operands in JS evaluation order. A true result allows the scan to continue to the right.
-        def read(r: Result): Bool = r match
-          case path: Path => readPath(path, exactlyOnce = true)
-          case Cast(value, _, check) => read(value) && !check
-          case Call(fun, argss) =>
-            val op = fun match
-              case Value.SimpleRef(sym: BuiltinSymbol) => S(sym.nme)
-              case Select(_, id) if argss.head.sizeIs == 2 && argss.tail.isEmpty => ctx.builtins.getBuiltinOp(id.name)
-              case _ => N
-            // Operator syntax omits the callee. Later argument lists follow a call that can rebind locals.
-            val canContinue = op match
-              case S("&&" | "||") => argss.head match
-                case lhs :: rhs :: Nil => read(lhs.value) && readPath(rhs.value, exactlyOnce = false)
-                case _ => false
-              case _ => (op.isDefined || read(fun)) && readArgs(argss.head)
-            canContinue && r.isReferentiallyTransparent
-          case Instantiate(_, cls, argss) =>
-            if read(cls) then argss.headOption.foreach(readArgs)
-            false
-          case Tuple(_, elems) =>
-            readArgs(elems)
-            false
-          case Record(_, fields) =>
-            fields.forall:
-              case RcdArg(S(key), value) => read(key) && primitiveKey(key) && read(value)
-              case RcdArg(N, value) => read(value); false // Copying spread properties can invoke getters.
-            false
-          case _ => r.isReferentiallyTransparent
-        
-        def readArgs(args: Ls[Arg]): Bool =
-          args.forall(arg => read(arg.value) && arg.spread.isEmpty)
-        // Converting an object to a property key can invoke user code.
-        def primitiveKey(key: Path): Bool =
-          key.litThroughUncheckedCasts.isDefined || ErasedType.primitiveClassOf(key).isDefined
-        
-        def scan(b: Block): Unit = b match
-          case Begin(sub, rest) =>
-            scan(sub)
-            scan(rest)
-          case _: End => ()
-          case Assign(lhs, rhs, rest) =>
-            val before = pending
-            val canContinue = pending.nonEmpty && read(rhs)
-            applyResult(rhs) // A nested function body starts with its own set of pending copies.
-            // Initializing even an immutable binding can change a value forwarded before initialization.
-            lhs match
-              case local: LocalVarSymbol if local.mut || sources(local) => clearPending()
-              case _ if !canContinue => clearPending()
-              case tmp: TempSymbol => pending -= tmp
-              case _ =>
-            (lhs, rhs) match
-              case (tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol)) if !p.main.freeVars(tmp) =>
-                // Resolve a chain at the assignment. A later write can end the equality even if an
-                // earlier use of the same temporary could read its source directly.
-                val binding = before.getOrElse(source, source)
-                if canSkipRead(binding) || remaining(tmp) == 2 then
-                  pending += tmp -> binding
-                  sources += binding
-              case _ =>
-            scan(rest)
-          case Define(vd: ValDefn, rest) if vd.owner.isEmpty =>
-            if pending.nonEmpty && !read(vd.rhs) then clearPending()
-            applyValDefn(vd)
-            scan(rest)
-          case Define(fd: FunDefn, rest) if fd.owner.isEmpty =>
-            applyFunDefn(fd)
-            scan(rest)
-          case Match(scrut: Value, arms, dflt, rest) if pending.nonEmpty && arms.nonEmpty
-              && arms.forall(_._1.isInstanceOf[Case.Lit]) =>
-            // Literal tests compare the scrutinee without calling user code. Only the selected arm
-            // executes, so it can inherit copies of ordinary locals. Writes in one arm cannot
-            // invalidate copies in a sibling, and no copies from an arm flow through the join.
-            if !readPath(scrut, exactlyOnce = arms.tail.isEmpty) then clearPending()
-            val branchCopies = pending.filter((_, source) => canSkipRead(source))
-            val branchSources = branchCopies.valuesIterator.toSet
-            def branch(body: Block): Unit =
-              pending = branchCopies
-              sources = branchSources
-              scan(body)
-            arms.foreach((_, body) => branch(body))
-            dflt.foreach(branch)
-            clearPending()
-            scan(rest)
-          case b =>
-            if pending.nonEmpty then b match
-              case AssignField(lhs, _, rhs, _) => if read(lhs) then read(rhs)
-              case AssignDynField(lhs, key, _, rhs, _) =>
-                if read(lhs) && read(key) && primitiveKey(key) then read(rhs)
-              case Return(rhs) => read(rhs)
-              case Throw(rhs, _) => read(rhs)
-              case _ =>
-            clearPending()
-            super.applyBlock(b)
-        scan(start)
-      applyProgram(p)
-    copies.toMap
   
   def subexpression(r: Result)(using Raise, Scope): Document = throughCasts(r) match
     case _: Lambda => doc"(${result(r)})"
@@ -472,6 +327,12 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Value.SimpleRef(sym) => sym is State.wasmSymbol
     case _ => false
 
+  /** Whether a JS expansion may move or repeat this operand across a call to user code. */
+  private def canDelayOperand(pth: Path): Bool =
+    pth.isReferentiallyTransparent && pth.freeVars.forall:
+      case sym: LocalVarSymbol => !p.main.freeVars(sym)
+      case _ => true
+
   /** Native super syntax supplies both the lookup base and the receiver from the enclosing method.
     * A lifted helper can carry either operand as a parameter and must use the explicit IR operands.
     */
@@ -492,7 +353,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
       errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
-    case Value.SimpleRef(l) => scope.lookup_!(foldedCopies.getOrElse(l, l), r.toLoc)
+    case Value.SimpleRef(l) => scope.lookup_!(l, r.toLoc)
     case Cast(value, target, check) =>
       val valueDoc = result(value)
       config.target match
@@ -568,14 +429,22 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       val name = symbolicSuffixBase(id.name).getOrElse(id.name)
       val fieldDoc = field.getOrElse(fieldSelect(name))
       val qualJS = resultQual(qual)
-      val sel = doc"${qualJS}${fieldDoc}${dotClass}"
+      def sel(q: Document) = doc"${q}${fieldDoc}${dotClass}"
       if checkCurrentSelection then
         // * We are careful to access `x.f` before `x.f$__checkNotMethod` in case `x` is, eg, `undefined` and
         // * the access should throw an error like `TypeError: Cannot read property 'f' of undefined`.
-        doc"$runtimeVar.checkSelect($sel, ${makeStringLiteral(id.name)}, $qualJS)"
-      else sel
+        def checked(q: Document) = doc"$runtimeVar.checkSelect(${sel(q)}, ${makeStringLiteral(id.name)}, $q)"
+        if canDelayOperand(qual) then checked(qualJS)
+        else
+          // The getter can rebind the qualifier before checkSelect uses it to check the method marker.
+          val q = scope.nest.allocateName(TempSymbol(N, N, mut = false, "receiver"))
+          doc"(($q) => ${checked(q)})($qualJS)"
+      else sel(qualJS)
     case DynSelect(qual, fld, kind) => kind match
-      case DynSelectKind.ArrayIdx => doc"${resultQual(qual)}.at(${result(fld)})"
+      case DynSelectKind.ArrayIdx =>
+        if canDelayOperand(fld) then doc"${resultQual(qual)}.at(${result(fld)})"
+        // The IR evaluates both operands before the index operation. Looking up .at can run a getter.
+        else doc"((xs, i) => xs.at(i))(${result(qual)}, ${result(fld)})"
       // * `resultQual` parenthesizes a literal receiver, notably a negative number such as `-1`,
       // * which would otherwise bind more loosely than the following bracket.
       case DynSelectKind.Member(_) | DynSelectKind.Unknown => doc"${resultQual(qual)}[${result(fld)}]"
@@ -682,8 +551,6 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
     t match
-    case Assign(tmp: TempSymbol, _, rst) if foldedCopies.contains(tmp) =>
-      returningTerm(rst, endSemi)
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
     case assign @ Assign(l: (LocalVarSymbol | TermSymbol), r, rst) =>
@@ -1260,7 +1127,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       :: doc";"
   
   private def allocateScopedBindings(ss: Iterable[ScopedSymbol])(using Raise, Scope): Iterator[ScopedSymbol -> Str] =
-    ss.iterator.filterNot(foldedCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
+    ss.iterator.toArray.sortBy(_.uid).iterator.map: l =>
       whenValidatingIR:
         if scope.lookup(l).isDefined then // * It is invalid to shadow symbols in the IR
           raise:

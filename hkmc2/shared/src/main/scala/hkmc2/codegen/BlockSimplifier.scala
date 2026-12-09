@@ -461,10 +461,40 @@ class BlockSimplifier
     
     
     val capturedVars = MutSet.empty[LocalVar]
-    // ^ TODO: technically, all we need to prevent is changes to `nonLocallyAssignedVars`,
-    //    so we should compute that instead in the future.
-    //    Note that the capturing definitions won't see the assignments of the captured variable anyway
-    //    because that variable will be treated as unknown, since nested definitions start from an empty environment.
+    // A closure that only reads a local makes its stores observable. It can invalidate a copy
+    // in the defining function only if it can also write the binding.
+    private val nonlocalWrites = MutSet.empty[LocalVar]
+
+    // A captured local or live import may change whenever user code runs. Its assignment fact
+    // identifies the snapshot, but only reads in the effect-free prefix can use the source directly.
+    private var availableCopies = Set.empty[AssignInfo]
+    // Reading a potentially uninitialized import ends the preceding prefix, so at most one
+    // such copy is available. A conditional use or an observable store ends its lifetime.
+    private var eagerCopy: Opt[AssignInfo] = N
+    private def forgetCopies(): Unit =
+      availableCopies = Set.empty
+      eagerCopy = N
+
+    // A scoped local or a locally defined top-level binding is initialized when its scope opens.
+    // A free binding can be an import whose exporter has not finished initializing it.
+    private def canSkipRead(sym: LocalVar): Bool =
+      localVars(sym) || symbolsToPreserve(sym) && (sym.getState is State)
+
+    // A store can narrow its operand or give a bottom value the slot's representation.
+    private def canForwardTo(ref: Value.SimpleRef, lhs: LocalVar): Bool =
+      val source = ref.erasedType_!.canonicalize
+      val slot = lhs.erasedType.getOrElse(ErasedType.Unknown).canonicalize
+      source == slot || source != ErasedType.Nothing && ErasedType.needsCast(source, slot).contains(false)
+
+    private def canCross(r: Result): Bool = r match
+      case Value.SimpleRef(sym: LocalVar) => canSkipRead(sym)
+      case Cast(value, _, false) => canCross(value)
+      case _ => r.isReferentiallyTransparent && r.freeVars.forall:
+        case local: LocalVar => canSkipRead(local)
+        case _ => true
+
+    private def finishOperand(r: Result): Unit =
+      if (availableCopies.nonEmpty || eagerCopy.isDefined) && !canCross(r) then forgetCopies()
     
     
     val liveAssignInfosUntilChangeTriggered: Buffer[AssignInfo] = Buffer.empty
@@ -488,12 +518,19 @@ class BlockSimplifier
           defn match
           case _: ClsLikeDefn | _: FunDefn =>
             capturedVars ++= defn.freeVars.iterator.collect { case v: LocalVar => v }
+            defn.subBlocks.foreach(recordWrites)
           case _ =>
           super.applyDefn(defn)
         
         override def applyLam(lam: Lambda): Unit =
           capturedVars ++= lam.freeVars.iterator.collect { case v: LocalVar => v }
+          recordWrites(lam.body)
           super.applyLam(lam)
+
+        // definedVars excludes bindings introduced by Scoped. Including writes to parameters
+        // here is conservative, since a parameter belongs to this function too.
+        private def recordWrites(body: Block): Unit =
+          nonlocalWrites ++= body.definedVars.iterator.collect { case v: LocalVar => v }
         
       end new
       
@@ -604,7 +641,7 @@ class BlockSimplifier
     // * by the prefix still denotes the same assignment fact.
     case class TrackedPureCall(call: Call, requirements: Set[LocalVar -> AssignInfo]):
       def isCurrent: Bool =
-        requirements.forall((loc, asst) => !capturedVars(loc) && (assignedResults(loc) is asst))
+        requirements.forall((loc, asst) => localVars(loc) && !capturedVars(loc) && (assignedResults(loc) is asst))
     
     // * Data-flow fact for the latest assignment known for a local variable.
     // * Facts are intentionally immutable so derived analyses can be cached in
@@ -772,12 +809,6 @@ class BlockSimplifier
     
     var inDryRun = false // for traversing loop bodies once before actually transforming the program
     
-    def withFreshAssignedResults[T](thunk: => T): T =
-      val oldAssignedResults = assignedResults
-      assignedResults = emptyAssignedResults
-      val res = thunk
-      assignedResults = oldAssignedResults
-      res
     
     val atLabelBegin: MutMap[LabelSymbol, AssignedResults] = MutMap.empty.withDefaultValue(emptyAssignedResults)
     val atLabelEnd: MutMap[LabelSymbol, AssignedResults] = MutMap.empty.withDefaultValue(emptyAssignedResults)
@@ -797,13 +828,19 @@ class BlockSimplifier
     
     override def applyDefn(defn: Defn)(k: Defn => Block): Block =
       defn match
-      case _: ValDefn => super.applyDefn(defn)(k)
+      case vd: ValDefn => super.applyDefn(vd): res =>
+        if vd.owner.nonEmpty then forgetCopies() else eagerCopy = N
+        k(res)
       case defn: (FunDefn | ClsLikeDefn) =>
         if inDryRun then k(defn)
         else
           val oldAssignedResults = assignedResults
+          val savedCopies = availableCopies
+          forgetCopies()
           assignedResults = emptyAssignedResults
           super.applyDefn(defn): res =>
+            availableCopies = if defn.isInstanceOf[FunDefn] then savedCopies else Set.empty
+            eagerCopy = N
             assignedResults = oldAssignedResults
             k(res)
     
@@ -812,9 +849,14 @@ class BlockSimplifier
     // * must not leak out and corrupt the outer `assignedResults`.
     override def applyLam(lam: Lambda): Lambda =
       val oldAssignedResults = assignedResults
+      val savedCopies = availableCopies
+      val savedEager = eagerCopy
+      forgetCopies()
       assignedResults = emptyAssignedResults
       val res = super.applyLam(lam)
       assignedResults = oldAssignedResults
+      availableCopies = savedCopies
+      eagerCopy = savedEager
       res
     
     
@@ -833,6 +875,14 @@ class BlockSimplifier
         && !path.freeVars(lhs)
         && !argss.iterator.flatten.exists(_.value.freeVars(lhs))
 
+    override def applyAssignLhs(lhs: Assignable): Assignable =
+      lhs match
+      case l: LocalVar if capturedVars(l) || !localVars(l) => forgetCopies()
+      // Even an unrelated store can be visible to a finally clause if an import read throws.
+      case _: LocalVar => eagerCopy = N
+      case NoSymbol =>
+      super.applyAssignLhs(lhs)
+
     private def applyLocalAssignLhs(lhs: LocalVar): LocalVar =
       applyAssignLhs(lhs) match
       case lhs2: LocalVar => lhs2
@@ -847,18 +897,24 @@ class BlockSimplifier
       val lhs2 = applyLocalAssignLhs(lhs)
       val varAsst = rhs.match
         case r @ Value.SimpleRef(sym: LocalVar) =>
-          // * Cross-unit inlining may expose a local owned by another compilation unit. This
-          // * intraprocedural analysis does not see that unit's assignments or captures, so only
-          // * locals declared in the program being analyzed may participate in alias propagation.
-          // * This also excludes imports: their exporting module can reassign the binding during a call.
-          if !localVars(sym) || capturedVars(sym) then N
-          else S(r -> accessAssignedResults(sym))
+          // A persistent alias needs the reaching definition of its source. An import's writer
+          // lives in another unit. For a captured local, only its defining activation sees all
+          // stores, and only when no closure writes it.
+          val tracked = !capturedVars(sym) || !nonlocalWrites(sym) && !symbolsToPreserve(sym)
+            && assignedResults.get(sym).exists(_.isInstanceOf[Assigned])
+          if localVars(sym) && tracked && (!(capturedVars(sym) || capturedVars(lhs)) || canForwardTo(r, lhs))
+          then S(r -> accessAssignedResults(sym)) else N
         case r: Value.RefLike => S(r -> Unknown)
         case _ => N
       val rhsRequirements = rhs.freeVars.iterator.collect:
-        case sym: LocalVar if !capturedVars(sym) =>
+        case sym: LocalVar =>
           sym -> accessAssignedResults(sym)
-      assignedResults += lhs2 -> Assigned(lhs2, rhs, varAsst, rhsRequirements.toSet)(originalAssignment)
+      val fact = Assigned(lhs2, rhs, varAsst, rhsRequirements.toSet)(originalAssignment)
+      assignedResults += lhs2 -> fact
+      rhs match
+      case r @ Value.SimpleRef(source: LocalVar) if varAsst.isEmpty && (lhs isnt source) && canForwardTo(r, lhs) =>
+        if canSkipRead(source) then availableCopies += fact else eagerCopy = S(fact)
+      case _ =>
       lhs2
 
     override def applySimpleSymbol(sym: SimpleSymbol): SimpleSymbol = sym match
@@ -906,7 +962,8 @@ class BlockSimplifier
         registerChange(s"tail-return ${lhs.showDbg} ~> ${rhs.showDbg}")
         applyBlock(Return(rhs))
       
-      case ass @ Assign(lhs: LocalVar, rhs, rst) if !capturedVars(lhs) =>
+      case ass @ Assign(lhs: LocalVar, rhs, rst) if !capturedVars(lhs)
+          || localVars(lhs) && !nonlocalWrites(lhs) && !symbolsToPreserve(lhs) =>
         // log(s"Propagating ${lhs.showDbg} := ${rhs.showDbg} (${assignedResults.get(lhs)})")
         
         applyResult(rhs): rhs2 =>
@@ -920,7 +977,26 @@ class BlockSimplifier
         
         super.applyBlock(b)
       
+      case store @ AssignField(lhs, name, rhs, rest) =>
+        applyPath(lhs): lhs2 =>
+          applyResult(rhs): rhs2 =>
+            forgetCopies() // A setter can write a captured binding.
+            val rest2 = applyBlock(rest)
+            if (lhs2 is lhs) && (rhs2 is rhs) && (rest2 is rest) then store
+            else AssignField(lhs2, name, rhs2, rest2)(store.symbol)
+
+      case store @ AssignDynField(lhs, key, kind, rhs, rest) =>
+        applyPath(lhs): lhs2 =>
+          applyPath(key): key2 =>
+            if !primitiveKey(key2) then forgetCopies()
+            applyResult(rhs): rhs2 =>
+              forgetCopies()
+              val rest2 = applyBlock(rest)
+              if (lhs2 is lhs) && (key2 is key) && (rhs2 is rhs) && (rest2 is rest) then store
+              else AssignDynField(lhs2, key2, kind, rhs2, rest2)
+
       case Label(label, loop, body, rest) =>
+        forgetCopies()
         
         // TODO: fix the rest of the compiler so this invariant actually holds
         // assert(!atLabelBegin.contains(label) && !atLabelEnd.contains(label))
@@ -939,9 +1015,11 @@ class BlockSimplifier
           inDryRun = true
           applyBlock(body)
           inDryRun = oldDryRun
+          forgetCopies()
           assignedResults = merge(assignedResults, atLabelBegin(label))
         if !loop || !inDryRun then
           val newBody = applyBlock(body)
+          forgetCopies()
           assignedResults = merge(assignedResults, atLabelEnd(label))
           val newRest = applySubBlock(rest)
           if (newBody is body) && (newRest is rest) then b
@@ -966,6 +1044,7 @@ class BlockSimplifier
           super.applyBlock(b)
         
       case TryBlock(sub, finallyDo, rest) =>
+        forgetCopies()
         val sub2 = applyBlock(sub)
         val finallyDo2 =
           // * This block might be executed from an unknown point in `sub` (where the first exception is thrown),
@@ -973,6 +1052,7 @@ class BlockSimplifier
           if !changed then
             assignedResults.valuesIterator.foreach(liveAssignInfosUntilChangeTriggered += _)
             // * ^ all assigned infos are still to be considered live, even though we reset `assignedResults`
+          forgetCopies()
           assignedResults = emptyAssignedResults
           // * Moreover, we have to special-case all assigned local variables, as the corresponding assignments
           // * might end up being live even though local flow analysis would think they are not.
@@ -992,7 +1072,12 @@ class BlockSimplifier
         
       case Match(scrut, arms, dflt, rest) =>
         
+        val literalTests = arms.nonEmpty && arms.forall(_._1.isInstanceOf[Case.Lit])
+        if !literalTests then forgetCopies()
         applyPath(scrut): scrut2 =>
+          // A branch can skip an import read that would have thrown during cyclic initialization.
+          eagerCopy = N
+          val branchCopies = availableCopies
           
           // * TODO: Support Tup and Field shapes; ModuleOrObjectSymbol
           // * TODO: Support class inheritance reasoning (using a tree of hierarchical shapes)
@@ -1055,6 +1140,8 @@ class BlockSimplifier
             if !newBody.isAbortive then
               branchAssigneds ::= assignedResults
             assignedResults = oldAssigned
+            availableCopies = branchCopies
+            eagerCopy = N
           def canEscapeBranch(info: AssignInfo): Bool = info match
             case Unknown => false
             case Uninitialized => true
@@ -1130,6 +1217,7 @@ class BlockSimplifier
               .withDefaultValue(Unknown)
           
           // log(s"After match: ${assignedResults}")
+          forgetCopies()
           val restRewritten = applySubBlock(rest)
           
           if (scrut2 is scrut) && (newArms is arms) && (newDflt is dflt) && (restRewritten is rest) then b
@@ -1148,6 +1236,7 @@ class BlockSimplifier
             assignedResults += sym -> Uninitialized
           case _ =>
         val res = super.applyScopedBlock(b)
+        forgetCopies()
         syms.foreach:
           case sym: LocalVar =>
             // * Note: it's crucial to reset the symbols to `uninitialized` when the scope ends,
@@ -1161,12 +1250,24 @@ class BlockSimplifier
     
     
     override def applyPath(v: Path)(k: Path => Block): Block =
+      // Native super can supply the receiver and base implicitly.
+      if v.isInstanceOf[SuperSelect] then forgetCopies()
+      rewritePath(v): v2 =>
+        finishOperand(v2)
+        k(v2)
+
+    private def rewritePath(v: Path)(k: Path => Block): Block =
       v match
       case Value.SimpleRef(loc: LocalVar) if !inDryRun && !capturedVars(loc) =>
         
         val rs = accessAssignedResults(loc)
         // log(s"Ref ${loc.showDbg} ${rs} ${localVars(loc)} ${capturedVars(loc)}")
         
+        rs match
+          case Assigned(rhs = ref: Value.SimpleRef) if availableCopies(rs) || eagerCopy.contains(rs) =>
+            registerChange(s"${loc.showDbg} ~> ${ref.showDbg} before its source can change")
+            return k(ref.withLocOf(v))
+          case _ =>
         val analysis = rs.valueAnalysis
         
         // log(s"Analysis: litValue: ${analysis.litValue}, unchanged vars: ${refs}")
@@ -1196,7 +1297,35 @@ class BlockSimplifier
         case prefix if prefix.isCurrent => prefix.call
     
     
+    override def applyArg(arg: Arg)(k: Arg => Block): Block =
+      super.applyArg(arg): arg2 =>
+        if arg.spread.isDefined then forgetCopies() // Iteration runs before the next argument.
+        k(arg2)
+
+    private def primitiveKey(key: Path): Bool =
+      key.litThroughUncheckedCasts.isDefined || ErasedType.primitiveClassOf(key).isDefined
+
+    override def applyRcdArg(field: RcdArg)(k: RcdArg => Block): Block =
+      // Converting a computed key can invoke user code before the value is read.
+      if field.idx.exists(!primitiveKey(_)) then forgetCopies()
+      super.applyRcdArg(field): field2 =>
+        if field.idx.isEmpty then forgetCopies() // Copying spread properties can invoke getters.
+        k(field2)
+
     override def applyResult(r: Result)(k: Result => Block): Block =
+      r match
+      // Later argument lists follow a call that can rebind a captured local. Operator syntax may
+      // omit the callee or conditionally evaluate an operand.
+      case Call(_, argss) if argss.tail.nonEmpty => forgetCopies()
+      case Call(Select(_, ctx.builtins.BuiltInOpIdent(_)), _) => forgetCopies()
+      case Instantiate(_, _, argss) if argss.sizeIs > 1 => forgetCopies()
+      case Call(Value.SimpleRef(op: BuiltinSymbol), _) if op.nme === "&&" || op.nme === "||" => eagerCopy = N
+      case _ =>
+      rewriteResult(r): r2 =>
+        finishOperand(r2)
+        k(r2)
+
+    private def rewriteResult(r: Result)(k: Result => Block): Block =
       // Some partial evaluation – TODO: move to IR smart constructors
       r match
       

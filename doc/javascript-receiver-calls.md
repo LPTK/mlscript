@@ -24,17 +24,22 @@ requires building an argument array in the generated code. The built-in
 `call` takes positional and spread arguments directly. Generated code
 assumes the standard JavaScript intrinsics are intact.
 
-Lowering also snapshots mutable receiver bindings, including live JavaScript
-imports. The JS emitter can remove `tmp = x` when every use of `tmp` can
-read the captured value directly from `x`. For an ordinary local, this can
-produce `[x, x]` or a conditional read such as `flag && x`. If a call can
-reassign `x` between two uses, the temporary preserves its earlier value.
-The emitter only folds an import snapshot into a single eager read because
-an import can throw during cyclic module initialization. A getter, spread,
-or write to the source binding can also require a snapshot. This gives
-`Rendering.render(l.value)` its native evaluation order. In
+Lowering snapshots mutable receiver bindings, including live JavaScript
+imports. `BlockSimplifier` can substitute the source binding at a use where
+it still holds the captured value. For an ordinary local, this can produce
+`[x, x]` or a conditional read such as `flag && x`. An import read can
+throw during cyclic module initialization, so it must occur eagerly.
+A getter, spread, or write to the source binding can end the substitution.
+This gives `Rendering.render(l.value)` its native evaluation order. In
 `[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
 because the call can rebind the export before the array is built.
+
+The JavaScript emitter preserves the IR's operand order when expanding an
+operation. For example, the checked form of `obj.tag` passes both the field
+value and the receiver to `runtime.checkSelect`. It evaluates an unstable
+receiver once so the getter cannot change which object is checked. Array
+indexing evaluates an unstable index before looking up the JavaScript
+method `.at`, whose getter could change the index.
 
 For `super.run(arg)`, the IR records the original receiver and the parent
 where lookup starts. The JS emitter uses native `super` when both operands

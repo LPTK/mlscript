@@ -194,7 +194,7 @@ Promise.all([results.wrapped, results.direct, results.ordinary()])
 let recursiveIterator = forward()
 [recursiveIterator.next(), recursiveIterator.next(), recursiveIterator.next()]
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp: Unknown, tmp1: Unknown, tmp2: Unknown, tmp3: Unknown, tmp4: Unknown, tmp5: Unknown, recursive$worker;
+//│ let tmp: Unknown, tmp1: Unknown, tmp2: Unknown, recursive$worker;
 //│ @noInline
 //│ define forward⁰ as fun forward¹(): Unknown {
 //│   return recursive$worker⁰(1, 42)
@@ -205,14 +205,14 @@ let recursiveIterator = forward()
 //│ };
 //│ @generator
 //│ define recursive$worker as fun recursive$worker⁰(count: Int⁰, result: Int⁰): generator Int⁰ {
-//│   let scrut: Bool⁰, tmp6: Int⁰;
+//│   let scrut: Bool⁰, tmp3: Int⁰;
 //│   do yield⁰(count);
 //│   set scrut = >⁰(count, 0);
 //│   match scrut
 //│     true =>
 //│       let inlinedVal: Unknown;
-//│       set tmp6 = -⁰(count, 1);
-//│       set inlinedVal = recursive$worker⁰(tmp6, result);
+//│       set tmp3 = -⁰(count, 1);
+//│       set inlinedVal = recursive$worker⁰(tmp3, result);
 //│       do yield*⁰(inlinedVal);
 //│       return result
 //│     else
@@ -220,13 +220,10 @@ let recursiveIterator = forward()
 //│   end
 //│ };
 //│ set recursiveIterator⁰ = forward¹();
-//│ set tmp = recursiveIterator⁰;
-//│ set tmp1 = tmp.next⁰();
-//│ set tmp2 = recursiveIterator⁰;
-//│ set tmp3 = tmp2.next⁰();
-//│ set tmp4 = recursiveIterator⁰;
-//│ set tmp5 = tmp4.next⁰();
-//│ return [tmp1, tmp3, tmp5]
+//│ set tmp = recursiveIterator⁰.next⁰();
+//│ set tmp1 = recursiveIterator⁰.next⁰();
+//│ set tmp2 = recursiveIterator⁰.next⁰();
+//│ return [tmp, tmp1, tmp2]
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [{value: 1, done: false}, {value: 0, done: false}, {value: 42, done: true}]
 //│ recursiveIterator =  {}

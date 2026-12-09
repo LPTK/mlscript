@@ -248,7 +248,7 @@ let {x,y}
 x = y
 y = x
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ set x⁵ = y⁰; set y⁰ = x⁵; end
+//│ set x⁵ = y⁰; set y⁰ = y⁰; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ x = undefined
 //│ y = undefined
@@ -273,7 +273,7 @@ x = y
 y = x
 z = y
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ set x⁷ = y²; set y² = x⁷; set z¹ = y²; end
+//│ set x⁷ = y²; set y² = y²; set z¹ = y²; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ x = undefined
 //│ y = undefined
@@ -303,9 +303,7 @@ print(res)
 //│ set scrut = Predef⁰.maybe⁰;
 //│ match scrut
 //│   true =>
-//│     let y;
-//│     set y = x⁸;
-//│     set tmp = y;
+//│     set tmp = x⁸;
 //│     end
 //│   else
 //│     set tmp = Predef⁰.notImplementedError⁰;

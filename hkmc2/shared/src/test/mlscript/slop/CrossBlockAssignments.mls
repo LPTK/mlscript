@@ -26,12 +26,7 @@ set counter = 0
 let bumped = bump()
 bumped + counter
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp, tmp1;
-//│ set counter⁰ = 0;
-//│ set bumped⁰ = bump⁰();
-//│ set tmp = bumped⁰;
-//│ set tmp1 = counter⁰;
-//│ return +⁰(tmp, tmp1)
+//│ set counter⁰ = 0; set bumped⁰ = bump⁰(); return +⁰(bumped⁰, counter⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 2
 //│ bumped = 1
@@ -43,15 +38,12 @@ set counter = 0
 let inlined = bump()
 inlined + counter
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp, inlinedVal, tmp1, tmp2;
+//│ let tmp;
 //│ set counter⁰ = 0;
-//│ set tmp1 = counter⁰;
-//│ set tmp2 = +⁰(tmp1, 1);
-//│ set counter⁰ = tmp2;
-//│ set inlinedVal = counter⁰;
-//│ set inlined⁰ = inlinedVal;
-//│ set tmp = counter⁰;
-//│ return +⁰(inlinedVal, tmp)
+//│ set tmp = +⁰(counter⁰, 1);
+//│ set counter⁰ = tmp;
+//│ set inlined⁰ = counter⁰;
+//│ return +⁰(counter⁰, counter⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 2
 //│ inlined = 1

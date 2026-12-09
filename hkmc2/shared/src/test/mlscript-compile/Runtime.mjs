@@ -468,7 +468,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           tmp16 = argListsLength - 1;
           scrut1 = i < tmp16;
           if (scrut1 === true) {
-            argListLength1 = this.saved.at(currentArgList);
+            argListLength1 = ((xs, i) => xs.at(i))(this.saved, currentArgList);
             tmp17 = this.saved.at(4);
             tmp18 = currentArgList + 1;
             tmp19 = currentArgList + 1;
@@ -485,7 +485,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           }
           break;
         }
-        argListLength = this.saved.at(currentArgList);
+        argListLength = ((xs, i) => xs.at(i))(this.saved, currentArgList);
         tmp9 = currentArgList + argListLength;
         tmp10 = tmp9 + 2;
         Runtime.resumeIdx = tmp10;
@@ -506,7 +506,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           tmp8 = this.saved.at(5);
           scrut = i < tmp8;
           if (scrut === true) {
-            tmp9 = this.saved.at(cur);
+            tmp9 = ((xs, i) => xs.at(i))(this.saved, cur);
             tmp10 = tmp9 + 1;
             tmp11 = cur + tmp10;
             cur = tmp11;
@@ -527,7 +527,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
             tmp10 = debugInfo.at(tmp9);
             arg = tmp10;
             tmp11 = cur + 1;
-            tmp12 = debugInfo.at(i1);
+            tmp12 = ((xs, i) => xs.at(i))(debugInfo, i1);
             tmp13 = tmp11 + tmp12;
             tmp14 = this.saved.at(tmp13);
             tmp15 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp14));

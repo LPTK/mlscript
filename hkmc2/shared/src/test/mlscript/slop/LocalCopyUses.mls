@@ -4,11 +4,29 @@ fun twice(x) = [x, x]
 fun either(x, flag: Bool) = if flag then [1, x] else [2, x]
 
 // Inlining captures current once. All uses see the same binding, including in either arm.
+:soir
 :sjs
 let current = 0
 @annotations.noInline fun repeated() = twice(current)
 @annotations.noInline fun branched(flag: Bool) = either(current, flag)
 set current = 41
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ @noInline
+//│ define repeated⁰ as fun repeated¹() {
+//│   return [current⁰, current⁰]
+//│ };
+//│ @noInline
+//│ define branched⁰ as fun branched¹(flag) {
+//│   match flag
+//│     true =>
+//│       return [1, current⁰]
+//│     else
+//│       return [2, current⁰]
+//│   end
+//│ };
+//│ set current⁰ = 0;
+//│ set current⁰ = 41;
+//│ return ()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let repeated, branched, current;
 //│ repeated = function repeated() {
@@ -64,3 +82,48 @@ fun afterReturn() = {
 :expect [41, 41, 42]
 afterReturn()
 //│ = [41, 41, 42]
+
+// The callback can observe this binding. All writes to it are in the calling function.
+:soir
+@annotations.noInline fun invokeReader(read: () -> Int) = read()
+fun readAcrossCall(n: Int) = {
+  let x = n
+  @annotations.noInline fun read() = x
+  let saved = x
+  let seen = invokeReader(read)
+  [saved, seen]
+}
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ @noInline
+//│ define invokeReader⁰ as fun invokeReader¹(read) {
+//│   return (read() as! Int⁰)
+//│ };
+//│ define readAcrossCall⁰ as fun readAcrossCall¹(n) {
+//│   let read, x, seen;
+//│   @noInline
+//│   define read as fun read⁰() {
+//│     return x
+//│   };
+//│   set x = n;
+//│   set seen = invokeReader¹(read⁰);
+//│   return [n, seen]
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect [41, 41]
+readAcrossCall(41)
+//│ = [41, 41]
+
+// A partial application retains its argument across a callback that changes the captured source.
+@annotations.noInline fun addLater(x: Int)(y: Int) = x + y
+@annotations.noInline fun usePartial(update: () -> Any) = {
+  let add = addLater(current)
+  do update()
+  add(1)
+}
+
+:expect [42, 100]
+set current = 41
+[usePartial(() => set current = 100), current]
+//│ = [42, 100]

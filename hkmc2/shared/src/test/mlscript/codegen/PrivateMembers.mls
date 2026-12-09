@@ -180,10 +180,10 @@ object Example {
 //│   }
 //│   #x;
 //│   get test() {
-//│     let tmp11, tmp12;
-//│     tmp11 = Example1.#x;
-//│     tmp12 = tmp11 + 1;
-//│     Example1.#x = tmp12;
+//│     let tmp6, tmp7;
+//│     tmp6 = Example1.#x;
+//│     tmp7 = tmp6 + 1;
+//│     Example1.#x = tmp7;
 //│     return Example1.#x;
 //│   }
 //│   toString() { return runtime.render(this); }

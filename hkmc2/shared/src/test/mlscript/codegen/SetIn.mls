@@ -82,7 +82,7 @@ example()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let example2;
 //│ example2 = function example() {
-//│   let x2, get_x, old1, tmp5, tmp6, tmp7, tmp8, get_x1;
+//│   let x2, get_x, old1, tmp5, tmp6, get_x1;
 //│   x2 = 0;
 //│   get_x1 = function get_x() {
 //│     return x2
@@ -90,22 +90,16 @@ example()
 //│   get_x = get_x1;
 //│   old1 = x2;
 //│   try {
-//│     {
-//│       let inlinedVal;
-//│       tmp5 = x2 + 1;
-//│       x2 = tmp5;
-//│       tmp6 = x2;
-//│       Predef.print(tmp6);
-//│       inlinedVal = x2;
-//│       Predef.print(inlinedVal);
-//│     }
+//│     tmp5 = x2 + 1;
+//│     x2 = tmp5;
+//│     Predef.print(x2);
+//│     Predef.print(x2);
 //│   } finally {
 //│     x2 = old1;
 //│   }
-//│   tmp7 = x2;
-//│   Predef.print(tmp7);
-//│   tmp8 = runtime.safeCall(get_x());
-//│   return Predef.print(tmp8)
+//│   Predef.print(x2);
+//│   tmp6 = runtime.safeCall(get_x());
+//│   return Predef.print(tmp6)
 //│ };
 //│ return example2()
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -126,7 +120,7 @@ fun example() =
 example()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define example⁰ as fun example¹() {
-//│   let x, get_x, y, old, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, get_x1;
+//│   let x, get_x, y, old, tmp, tmp1, tmp2, get_x1;
 //│   set x = 0;
 //│   @private
 //│   define get_x1 as fun get_x⁰() {
@@ -135,22 +129,18 @@ example()
 //│   set get_x = get_x⁰;
 //│   set old = x;
 //│   try
-//│     set tmp1 = x;
-//│     set tmp2 = +⁰(tmp1, 1);
-//│     set x = tmp2;
-//│     set tmp3 = x;
-//│     do Predef⁰.print⁰(tmp3);
-//│     set tmp4 = x;
-//│     set tmp = tmp4;
+//│     set tmp1 = +⁰(x, 1);
+//│     set x = tmp1;
+//│     do Predef⁰.print⁰(x);
+//│     set tmp = x;
 //│     end
 //│   finally
 //│     set x = old;
 //│     end;
 //│     set y = (tmp as! Int⁰);
-//│   set tmp5 = x;
-//│   do Predef⁰.print⁰(tmp5);
-//│   set tmp6 = get_x();
-//│   do Predef⁰.print⁰(tmp6);
+//│   do Predef⁰.print⁰(x);
+//│   set tmp2 = get_x();
+//│   do Predef⁰.print⁰(tmp2);
 //│   return y
 //│ };
 //│ return example¹()

@@ -8,3 +8,11 @@ private fun orValue(flag: Bool, value) = flag || value
 module ShortCircuitImport with
   fun conjunction(flag: Bool) = andValue(flag, Foreign)
   fun disjunction(flag: Bool) = orValue(flag, Foreign)
+
+  fun beforeWrite(report: Int -> Any) =
+    let marker = 0
+    try
+      let saved = Foreign
+      set marker = 1
+      saved
+    finally do report(marker)

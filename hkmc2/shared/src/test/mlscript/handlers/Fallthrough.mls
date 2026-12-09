@@ -26,7 +26,7 @@ fun f() =
 //│     let saveOffset;
 //│     pc = runtime.resumePc /* as! Int */;
 //│     saveOffset = runtime.resumeIdx /* as! Int */;
-//│     tmp = runtime.resumeArr.at(saveOffset) /* as! Int */;
+//│     tmp = ((xs, i) => xs.at(i))(runtime.resumeArr, saveOffset) /* as! Int */;
 //│     runtime.resumePc = -1;
 //│   }
 //│   main: while (true) {

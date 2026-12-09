@@ -25,7 +25,7 @@ let secondOwner = new ReceiverOwner(50)
 :expect 41
 firstOwner.Middle.Inner.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = firstOwner⁰; return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
+//│ let receiver; set receiver = firstOwner⁰; return +⁰(firstOwner⁰.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -33,7 +33,7 @@ firstOwner.Middle.Inner.read()
 :expect 51
 secondOwner.Middle.Inner.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = secondOwner⁰; return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
+//│ let receiver; set receiver = secondOwner⁰; return +⁰(secondOwner⁰.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 51
 
@@ -42,7 +42,7 @@ secondOwner.Middle.Inner.read()
 :expect 41
 firstOwner.Middle.forward()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = firstOwner⁰; return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
+//│ let receiver; set receiver = firstOwner⁰; return +⁰(firstOwner⁰.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -55,7 +55,7 @@ let detached = firstOwner.Middle.Inner
 :expect 41
 detached.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = detached⁰; return tmp.read⁰()
+//│ return detached⁰.read⁰()
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -69,11 +69,10 @@ fun switchOwner() = set currentOwner = secondOwner
 :expect 41
 currentOwner.Middle.Inner.after(switchOwner)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp, tmp1;
-//│ set tmp = currentOwner⁰;
-//│ set tmp1 = secondOwner⁰;
-//│ set currentOwner⁰ = tmp1;
-//│ return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
+//│ let receiver;
+//│ set receiver = currentOwner⁰;
+//│ set currentOwner⁰ = secondOwner⁰;
+//│ return +⁰(receiver.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -91,7 +90,9 @@ let derivedReceiver = new DerivedReceiver
 :expect 61
 derivedReceiver.Middle.Inner.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = derivedReceiver⁰; return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
+//│ let receiver;
+//│ set receiver = derivedReceiver⁰;
+//│ return +⁰(derivedReceiver⁰.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 61
 
@@ -111,10 +112,7 @@ let provider = new ReceiverProvider
 :expect 41
 provider.chosen.Middle.Inner.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp, tmp1;
-//│ set tmp = provider⁰;
-//│ set tmp1 = tmp.chosen⁰;
-//│ return +⁰(tmp1.value⁰, tmp1.Middle⁰.extra⁰)
+//│ let tmp; set tmp = provider⁰.chosen⁰; return +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -153,7 +151,7 @@ let pairedReceiver = new PairedReceiver(7)
 :expect 7
 pairedReceiver.Nested.read()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp; set tmp = pairedReceiver⁰; return tmp.value¹
+//│ return pairedReceiver⁰.value¹
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 7
 
@@ -220,7 +218,7 @@ fun changeLocal() =
 :expect 41
 changeLocal()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let owner; set owner = firstOwner⁰; return +⁰(owner.value⁰, owner.Middle⁰.extra⁰)
+//│ let receiver; set receiver = firstOwner⁰; return +⁰(firstOwner⁰.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -256,10 +254,10 @@ fun switchBox() = set currentBox = secondBox
 :expect 41
 currentBox.owner.Middle.Inner.after(switchBox)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ let tmp;
-//│ set tmp = currentBox⁰;
+//│ let receiver;
+//│ set receiver = currentBox⁰.owner⁰;
 //│ set currentBox⁰ = secondBox⁰;
-//│ return +⁰(tmp.owner⁰.value⁰, tmp.owner⁰.Middle⁰.extra⁰)
+//│ return +⁰(receiver.value⁰, receiver.Middle⁰.extra⁰)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 41
 
@@ -333,10 +331,10 @@ liftedWriter()
 //│ let write, owner;
 //│ @noInline
 //│ define write as fun write⁰(owner1) {
-//│   let tmp, inlinedVal, inlinedVal1;
+//│   let inlinedVal, receiver, inlinedVal1;
 //│   set inlinedVal = +⁰(owner1.value⁰, owner1.Middle⁰.extra⁰);
-//│   set tmp = secondOwner⁰;
-//│   set inlinedVal1 = +⁰(tmp.value⁰, tmp.Middle⁰.extra⁰);
+//│   set receiver = secondOwner⁰;
+//│   set inlinedVal1 = +⁰(secondOwner⁰.value⁰, receiver.Middle⁰.extra⁰);
 //│   return [inlinedVal, inlinedVal1]
 //│ };
 //│ define liftedWriter⁰ as fun liftedWriter¹() {

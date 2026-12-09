@@ -12,10 +12,10 @@ fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
 //│   return Runtime
 //│ };
 //│ define raise⁰ as fun raise¹() {
-//│   let inlinedVal, inlinedVal1;
-//│   set inlinedVal = Runtime;
-//│   set inlinedVal1 = Runtime;
-//│   return inlinedVal.mkEffect⁰(inlinedVal1.FatalEffect⁰, null)
+//│   let tmp, tmp1;
+//│   set tmp = Runtime;
+//│   set tmp1 = Runtime;
+//│   return tmp.mkEffect⁰(tmp1.FatalEffect⁰, null)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -25,10 +25,10 @@ fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
 fun raiseLater() = runtime.mkEffect(runtime.FatalEffect, null)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define raiseLater⁰ as fun raiseLater¹() {
-//│   let inlinedVal, inlinedVal1;
-//│   set inlinedVal = Runtime;
-//│   set inlinedVal1 = Runtime;
-//│   return inlinedVal.mkEffect⁰(inlinedVal1.FatalEffect⁰, null)
+//│   let tmp, tmp1;
+//│   set tmp = Runtime;
+//│   set tmp1 = Runtime;
+//│   return tmp.mkEffect⁰(tmp1.FatalEffect⁰, null)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -77,11 +77,10 @@ fun readTag(make: dyn) =
 //│ let readTag;
 //│ readTag = function readTag(make) {
 //│   runtime.checkArgs("readTag", 1, arguments.length);
-//│   let tmp, tmp1;
+//│   let tmp;
 //│   tmp = runtime.safeCall(make(resetReceiver));
 //│   current = tmp;
-//│   tmp1 = current;
-//│   return runtime.checkSelect(tmp1.tag, "tag", tmp1)
+//│   return ((receiver) => runtime.checkSelect(receiver.tag, "tag", receiver))(current)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -98,11 +97,12 @@ withTransparentPrefix(1)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let withTransparentPrefix;
 //│ withTransparentPrefix = function withTransparentPrefix(n) {
-//│   let tmp3;
+//│   let tmp2, tmp3;
+//│   tmp2 = current;
 //│   tmp3 = n + 1;
 //│   return globalThis.Object.freeze([
 //│     0,
-//│     current,
+//│     tmp2,
 //│     tmp3
 //│   ])
 //│ };
@@ -118,21 +118,21 @@ withTransparentPrefix(1)
 set current = 41
 [withEffectfulPrefix(resetReceiver).1, current]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let withEffectfulPrefix, tmp3, tmp4;
+//│ let withEffectfulPrefix, tmp2, tmp3;
 //│ withEffectfulPrefix = function withEffectfulPrefix(reset) {
-//│   let tmp5, tmp6;
-//│   tmp5 = current;
-//│   tmp6 = runtime.safeCall(reset());
+//│   let tmp4, tmp5;
+//│   tmp4 = current;
+//│   tmp5 = runtime.safeCall(reset());
 //│   return globalThis.Object.freeze([
 //│     0,
-//│     tmp5,
-//│     tmp6
+//│     tmp4,
+//│     tmp5
 //│   ])
 //│ };
 //│ current = 41;
-//│ tmp3 = withEffectfulPrefix(resetReceiver);
-//│ tmp4 = tmp3.at(1);
-//│ return globalThis.Object.freeze([ tmp4, current ])
+//│ tmp2 = withEffectfulPrefix(resetReceiver);
+//│ tmp3 = tmp2.at(1);
+//│ return globalThis.Object.freeze([ tmp3, current ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [41, null]
 
@@ -140,7 +140,7 @@ set current = 41
 :sjs
 fun readIndex(xs: dyn) = xs.[current]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let readIndex; readIndex = function readIndex(xs) { let tmp5; tmp5 = current; return xs.at(tmp5) };
+//│ let readIndex; readIndex = function readIndex(xs) { return ((xs, i) => xs.at(i))(xs, current) };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :expect 41
@@ -242,8 +242,8 @@ fun inSelectedArm(saved, flag: Bool, update: () -> Bool) =
 [captureBeforeUpdate(true), captureBeforeUpdate(false)]
 //│ = [[41, 40, 42], [41, 0, 40]]
 
-// The ES module calls both operators before initializing its default export.
-:expect [true, true]
+// The uninitialized export throws even on a skipped operand and before a store observed by finally.
+:expect [true, true, 0]
 import "../../js/ShortCircuitProbe.mjs" as ShortCircuitProbe
 ShortCircuitProbe
-//│ = [true, true]
+//│ = [true, true, 0]
