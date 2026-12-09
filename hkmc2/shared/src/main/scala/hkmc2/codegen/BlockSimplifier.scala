@@ -561,7 +561,7 @@ class BlockSimplifier
         def rec(assnd: AssignInfo): Unit =
           if traversedAssignedInfos.put(assnd, ()) is null then
             assnd match
-            case ass @ AssignInfo.Assigned(_, _, varAsst, rhsRequirements) =>
+            case ass: AssignInfo.Assigned =>
               liveAssigns.put(ass.originalAssignment, ())
             case AssignInfo.Merge(l, r) =>
               rec(l)
@@ -652,14 +652,12 @@ class BlockSimplifier
       // * `varAsst` is defined if the RHS is a direct reference to some local L,
       // * so that the current variable can be treated as an alias of L as long as L's
       // * associated `AssignInfo` assignment facts remain current.
-      // * `rhsRequirements` tracks
-      // * all local variables mentioned by the RHS so pure-call prefixes do not
-      // * outlive locals that were only valid in a narrower scope.
+      // * `directPrefix` holds a partial call and the reaching definitions of its operands.
       case Assigned(
         lhs: LocalVar,
         rhs: Result,
         varAsst: Opt[Value.RefLike -> AssignInfo],
-        rhsRequirements: Set[LocalVar -> AssignInfo],
+        directPrefix: Opt[TrackedPureCall],
       )(val originalAssignment: Assign)
       case Merge(asst1: AssignInfo, asst2: AssignInfo)
 
@@ -765,17 +763,9 @@ class BlockSimplifier
       
       lazy val pureCallPrefix: Opt[TrackedPureCall] = this match
         case Unknown | Uninitialized => N
-        case Assigned(lhs, rhs, opt, rhsRequirements) =>
-          rhs match
-          case call: Call if call.isKnownUnsaturatedCall && call.isPure =>
-            S(TrackedPureCall(call, rhsRequirements))
-          case _ =>
-            opt match
-            case S((Value.SimpleRef(next: LocalVar), originalAsst)) =>
-              // * If the RHS was a variable that was at the time assigned to a pure call prefix,
-              // * we can directly pick up that call, regardless of the current status of that variable.
-              originalAsst.pureCallPrefix
-            case _ => N
+        // A copy captures the partial call even if the source variable is later reassigned.
+        case Assigned(varAsst = S((Value.SimpleRef(_: LocalVar), originalAsst))) => originalAsst.pureCallPrefix
+        case ass: Assigned => ass.directPrefix
         case Merge(asst1, asst2) =>
           asst1.pureCallPrefix match
           case S(call1) =>
@@ -906,10 +896,12 @@ class BlockSimplifier
           then S(r -> accessAssignedResults(sym)) else N
         case r: Value.RefLike => S(r -> Unknown)
         case _ => N
-      val rhsRequirements = rhs.freeVars.iterator.collect:
-        case sym: LocalVar =>
-          sym -> accessAssignedResults(sym)
-      val fact = Assigned(lhs2, rhs, varAsst, rhsRequirements.toSet)(originalAssignment)
+      val directPrefix = rhs match
+        case call: Call if call.isKnownUnsaturatedCall && call.isPure =>
+          val requirements = call.freeVars.iterator.collect { case sym: LocalVar => sym -> accessAssignedResults(sym) }
+          S(TrackedPureCall(call, requirements.toSet))
+        case _ => N
+      val fact = Assigned(lhs2, rhs, varAsst, directPrefix)(originalAssignment)
       assignedResults += lhs2 -> fact
       rhs match
       case r @ Value.SimpleRef(source: LocalVar) if varAsst.isEmpty && (lhs isnt source) && canForwardTo(r, lhs) =>
