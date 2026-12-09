@@ -25,8 +25,10 @@ requires building an argument array in the generated code. The built-in
 assumes the standard JavaScript intrinsics are intact.
 
 Lowering also snapshots mutable receiver bindings, including live JavaScript
-imports. The JS emitter can fold a copy into the next statement when the
-temporary's sole use is the first read in that statement. This gives
+imports. The JS emitter can fold a copy into its sole use when JavaScript
+evaluates that use exactly once and the intervening local initializers and
+earlier operands are referentially transparent. A getter, spread, or write
+to the source binding can therefore require a snapshot. This gives
 `Rendering.render(l.value)` its native evaluation order. In
 `[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
 because the call can rebind the export before the array is built.

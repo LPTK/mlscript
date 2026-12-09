@@ -185,21 +185,21 @@ class AccessorSuperClient extends AccessorSuperHost with
 //│     return "!"
 //│   }
 //│   ordered() {
-//│     let tmp13, method;
+//│     let tmp12, method;
 //│     method = super.run;
-//│     tmp13 = this.change();
-//│     return runtime.safeCall(globalThis.Function.prototype.call.call(method, this, tmp13))
+//│     tmp12 = this.change();
+//│     return runtime.safeCall(globalThis.Function.prototype.call.call(method, this, tmp12))
 //│   }
 //│   orderedMethod() {
-//│     let tmp13;
-//│     tmp13 = this.change();
-//│     return runtime.safeCall(super.plain(tmp13))
+//│     let tmp12;
+//│     tmp12 = this.change();
+//│     return runtime.safeCall(super.plain(tmp12))
 //│   }
 //│   values() {
 //│     return (function* (suffix) {
-//│       let tmp13;
-//│       tmp13 = runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this), this, suffix));
-//│       return yield tmp13
+//│       let tmp12;
+//│       tmp12 = runtime.safeCall(globalThis.Function.prototype.call.call(globalThis.Reflect.get(globalThis.AccessorSuperHost.prototype, "run", this), this, suffix));
+//│       return yield tmp12
 //│     }).bind(this)
 //│   }
 //│   toString() { return runtime.render(this); }

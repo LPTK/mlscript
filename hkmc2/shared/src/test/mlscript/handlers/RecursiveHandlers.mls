@@ -164,7 +164,7 @@ str
 //│   }
 //│ };
 //│ Handler$h1$perform1 = function Handler$h1$perform(arg, k) {
-//│   let tmp9, tmp10, tmp11, tmp12, pc;
+//│   let tmp9, tmp10, pc;
 //│   if (runtime.resumePc === -1) {
 //│     pc = 0;
 //│   } else {
@@ -173,9 +173,8 @@ str
 //│   }
 //│   switch (pc) {
 //│     case 0:
-//│       tmp9 = str;
-//│       tmp10 = tmp9 + "A";
-//│       str = tmp10;
+//│       tmp9 = str + "A";
+//│       str = tmp9;
 //│       runtime.resumeValue = runtime.safeCall(k(arg));
 //│       if (runtime.curEffect === null) {
 //│         pc = 1;
@@ -185,9 +184,8 @@ str
 //│       }
 //│     case 1:
 //│       runtime.resumeValue;
-//│       tmp11 = str;
-//│       tmp12 = tmp11 + "A";
-//│       str = tmp12;
+//│       tmp10 = str + "A";
+//│       str = tmp10;
 //│       return runtime.Unit;
 //│   }
 //│ };
@@ -197,7 +195,7 @@ str
 //│   }
 //│ };
 //│ Handler$h2$perform = function Handler$h2$perform(arg, k) {
-//│   let tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16, pc;
+//│   let tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, pc;
 //│   if (runtime.resumePc === -1) {
 //│     pc = 0;
 //│   } else {
@@ -207,10 +205,9 @@ str
 //│   switch (pc) {
 //│     case 0:
 //│       tmp9 = str;
-//│       tmp10 = str;
-//│       tmp11 = tmp10 + "B";
-//│       tmp12 = tmp9 + tmp11;
-//│       str = tmp12;
+//│       tmp10 = str + "B";
+//│       tmp11 = tmp9 + tmp10;
+//│       str = tmp11;
 //│       runtime.resumeValue = runtime.safeCall(k(arg));
 //│       if (runtime.curEffect === null) {
 //│         pc = 1;
@@ -220,11 +217,10 @@ str
 //│       }
 //│     case 1:
 //│       runtime.resumeValue;
-//│       tmp13 = str;
-//│       tmp14 = str;
-//│       tmp15 = tmp14 + "B";
-//│       tmp16 = tmp13 + tmp15;
-//│       str = tmp16;
+//│       tmp12 = str;
+//│       tmp13 = str + "B";
+//│       tmp14 = tmp12 + tmp13;
+//│       str = tmp14;
 //│       return runtime.Unit;
 //│   }
 //│ };

@@ -88,3 +88,77 @@ fun readTag(make: dyn) =
 :expect 7
 readTag(globalThis.eval("reset => ({ get tag() { reset(); return 7 } })"))
 //│ = 7
+
+// A primitive addition can precede the array, and a literal can precede the copied read within it.
+:sjs
+:expect [0, 41, 2]
+@annotations.noInline fun withTransparentPrefix(n: Int) = [0, current, n + 1]
+set current = 41
+withTransparentPrefix(1)
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let withTransparentPrefix;
+//│ withTransparentPrefix = function withTransparentPrefix(n) {
+//│   let tmp3;
+//│   tmp3 = n + 1;
+//│   return globalThis.Object.freeze([
+//│     0,
+//│     current,
+//│     tmp3
+//│   ])
+//│ };
+//│ current = 41;
+//│ return withTransparentPrefix(1)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = [0, 41, 2]
+
+// A call between the snapshot and its use can change the binding.
+:sjs
+:expect [41, null]
+@annotations.noInline fun withEffectfulPrefix(reset: () -> Any) = [0, current, reset()]
+set current = 41
+[withEffectfulPrefix(resetReceiver).1, current]
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let withEffectfulPrefix, tmp3, tmp4;
+//│ withEffectfulPrefix = function withEffectfulPrefix(reset) {
+//│   let tmp5, tmp6;
+//│   tmp5 = current;
+//│   tmp6 = runtime.safeCall(reset());
+//│   return globalThis.Object.freeze([
+//│     0,
+//│     tmp5,
+//│     tmp6
+//│   ])
+//│ };
+//│ current = 41;
+//│ tmp3 = withEffectfulPrefix(resetReceiver);
+//│ tmp4 = tmp3.at(1);
+//│ return globalThis.Object.freeze([ tmp4, current ])
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = [41, null]
+
+// Array indexing looks up the JavaScript method .at before evaluating its argument.
+:sjs
+fun readIndex(xs: dyn) = xs.[current]
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readIndex; readIndex = function readIndex(xs) { let tmp5; tmp5 = current; return xs.at(tmp5) };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect 41
+set current = 41
+readIndex(globalThis.eval("reset => ({ get at() { reset(); return i => i } })")(resetReceiver))
+//│ = 41
+
+// A constant right-hand side can still rebind the source of a pending copy.
+:expect [41, 42]
+set current = 41
+[current, (set current = 42 in current)]
+//│ = [41, 42]
+
+// The argument is captured before the callee iterates xs, including when appendSaved is inlined.
+fun appendSaved(xs: dyn, saved) = [...xs, saved]
+fun snapshotBeforeSpread(xs: dyn) = appendSaved(xs, current)
+
+:expect [41]
+set current = 41
+snapshotBeforeSpread(globalThis.eval("reset => ({ *[Symbol.iterator]() { reset() } })")(resetReceiver))
+//│ = [41]

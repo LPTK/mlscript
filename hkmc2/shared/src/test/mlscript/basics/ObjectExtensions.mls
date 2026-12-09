@@ -303,7 +303,7 @@ let SealedClass = Sealed.class
 let SharedClass = Shared.class
 [Sealed.class === SealedClass, SealedClass.class === SealedClass, SealedClass === SharedClass]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let Sealed1, Shared1, SealedClass, SharedClass, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16, tmp17, tmp18;
+//│ let Sealed1, Shared1, SealedClass, SharedClass, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
 //│ (class Sealed {
 //│   static #pending$Sealed = true;
 //│   static {
@@ -350,12 +350,10 @@ let SharedClass = Shared.class
 //│ tmp11 = SealedClass;
 //│ tmp12 = Sealed1.class === tmp11;
 //│ tmp13 = SealedClass;
-//│ tmp14 = SealedClass;
-//│ tmp15 = tmp13 === tmp14;
-//│ tmp16 = SealedClass;
-//│ tmp17 = SharedClass;
-//│ tmp18 = tmp16 === tmp17;
-//│ return globalThis.Object.freeze([ tmp12, tmp15, tmp18 ])
+//│ tmp14 = tmp13 === SealedClass;
+//│ tmp15 = SealedClass;
+//│ tmp16 = tmp15 === SharedClass;
+//│ return globalThis.Object.freeze([ tmp12, tmp14, tmp16 ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [true, true, false]
 //│ SealedClass = object Sealed

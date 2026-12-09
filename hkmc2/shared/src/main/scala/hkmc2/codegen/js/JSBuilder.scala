@@ -294,43 +294,113 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Cast(value, _, _) => throughCasts(value)
     case _ => r
 
-  /** Finds temporary copies of variables that JavaScript can read directly at their sole use.
-    * Only the first read of the immediately following statement can consume a copy here.
-    * A getter, a computed key, or a call could otherwise change a live binding before the read.
+  /** Finds single-use copies of local bindings that JavaScript can read at the use site.
+    * The read must execute exactly once, after only referentially transparent setup in the same scope.
     */
-  private lazy val immediateCopies: Map[Symbol, LocalVarSymbol] =
-    val copies = List.newBuilder[(TempSymbol, LocalVarSymbol)]
+  private lazy val singleUseCopies: Map[Symbol, LocalVarSymbol] =
     val occurrences = collection.mutable.Map.empty[TempSymbol, Int]
-    @tailrec def readsFirst(r: Result, tmp: TempSymbol): Bool = r match
-      case Value.SimpleRef(sym) => sym is tmp
-      case Cast(value, _, _) => readsFirst(value, tmp)
-      case sel @ Select(qual, name) =>
-        // A checked selection emits its qualifier twice. A builtin operator can omit it entirely.
-        !(checkSelections && sel.sanitize) && ctx.builtins.getBuiltinOp(name.name).isEmpty && readsFirst(qual, tmp)
-      case DynSelect(qual, _, _) => readsFirst(qual, tmp)
-      case Call(fun, _) => readsFirst(fun, tmp)
-      case Instantiate(_, cls, _) => readsFirst(cls, tmp)
-      case _ => false
     new BlockTraverser:
       override def applySymbol(sym: Symbol): Unit = sym match
         case tmp: TempSymbol => occurrences(tmp) = occurrences.getOrElse(tmp, 0) + 1
         case _ =>
-      override def applyBlock(b: Block): Unit =
-        b match
-        case Assign(tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol), next) =>
-          val immediate = next match
-            case Assign(_, rhs, _) => readsFirst(rhs, tmp)
-            case store: AssignField => readsFirst(store.lhs, tmp)
-            case store: AssignDynField => readsFirst(store.lhs, tmp)
-            case Return(rhs) => readsFirst(rhs, tmp)
-            case Throw(rhs, _) => readsFirst(rhs, tmp)
-            case _ => false
-          if immediate then copies += tmp -> source
-        case _ =>
-        super.applyBlock(b)
       applyProgram(p)
-    // Count both the assignment and the read, including uses in other branches and closures.
-    copies.result().iterator.filter((tmp, _) => occurrences(tmp) == 2 && !p.main.freeVars(tmp)).toMap
+    val copies = collection.mutable.Map.empty[Symbol, LocalVarSymbol]
+    new BlockTraverser:
+      override def applyBlock(start: Block): Unit =
+        var pending = Map.empty[TempSymbol, LocalVarSymbol]
+        var sources = Set.empty[LocalVarSymbol]
+        
+        def clearPending(): Unit =
+          pending = Map.empty
+          sources = Set.empty
+        
+        // Visit the guaranteed reads in JS evaluation order. A transparent operand allows the
+        // scan to continue to its right. Use the substituted source when checking a folded read.
+        def read(r: Result): Bool = r match
+          case Value.SimpleRef(tmp: TempSymbol) if pending.contains(tmp) =>
+            val source = pending(tmp)
+            copies(tmp) = source
+            source.asSimpleRef.isReferentiallyTransparent
+          case Cast(value, _, check) => read(value) && !check
+          case sel: Select =>
+            // Checked selections repeat the qualifier after a potential getter.
+            if !(checkSelections && sel.sanitize) then read(sel.qual)
+            false
+          case DynSelect(qual, key, kind) =>
+            if read(qual) && kind != DynSelectKind.ArrayIdx then read(key) // Array indexing looks up .at first.
+            false
+          case Call(fun, argss) =>
+            val op = fun match
+              case Value.SimpleRef(sym: BuiltinSymbol) => S(sym.nme)
+              case Select(_, id) if argss.head.sizeIs == 2 && argss.tail.isEmpty => ctx.builtins.getBuiltinOp(id.name)
+              case _ => N
+            // Operator syntax omits the callee. Short-circuit operands and later argument lists
+            // are reached only after a branch or a call.
+            val eager = op match
+              case S("&&" | "||") => argss.head.sizeIs == 2 && read(argss.head.head.value)
+              case _ => (op.isDefined || read(fun)) && readArgs(argss.head)
+            eager && r.isReferentiallyTransparent
+          case Instantiate(_, cls, argss) =>
+            if read(cls) then argss.headOption.foreach(readArgs)
+            false
+          case Tuple(_, elems) =>
+            readArgs(elems)
+            false
+          case Record(_, fields) =>
+            fields.forall:
+              case RcdArg(S(key), value) => read(key) && primitiveKey(key) && read(value)
+              case RcdArg(N, value) => read(value); false // Copying spread properties can invoke getters.
+            false
+          case _ => r.isReferentiallyTransparent
+        
+        def readArgs(args: Ls[Arg]): Bool =
+          args.forall(arg => read(arg.value) && arg.spread.isEmpty)
+        // Converting an object to a property key can invoke user code.
+        def primitiveKey(key: Path): Bool =
+          key.litThroughUncheckedCasts.isDefined || ErasedType.primitiveClassOf(key).isDefined
+        
+        def scan(b: Block): Unit = b match
+          case Begin(sub, rest) =>
+            scan(sub)
+            scan(rest)
+          case _: End => ()
+          case Assign(lhs, rhs, rest) =>
+            val transparent = pending.nonEmpty && read(rhs)
+            applyResult(rhs) // A nested function body starts with its own set of pending copies.
+            // Initializing even an immutable binding can change a value forwarded before initialization.
+            lhs match
+              case local: LocalVarSymbol if local.mut || sources(local) => clearPending()
+              case _ if !transparent => clearPending()
+              case _ =>
+            (lhs, rhs) match
+              // Count the assignment and the read, including references in other branches and closures.
+              case (tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol))
+                  if occurrences(tmp) == 2 && !p.main.freeVars(tmp) =>
+                val binding = copies.getOrElse(source, source)
+                pending += tmp -> binding
+                sources += binding
+              case _ =>
+            scan(rest)
+          case Define(vd: ValDefn, rest) if vd.owner.isEmpty =>
+            if pending.nonEmpty && !read(vd.rhs) then clearPending()
+            applyValDefn(vd)
+            scan(rest)
+          case Define(fd: FunDefn, rest) if fd.owner.isEmpty =>
+            applyFunDefn(fd)
+            scan(rest)
+          case b =>
+            if pending.nonEmpty then b match
+              case AssignField(lhs, _, rhs, _) => if read(lhs) then read(rhs)
+              case AssignDynField(lhs, key, _, rhs, _) =>
+                if read(lhs) && read(key) && primitiveKey(key) then read(rhs)
+              case Return(rhs) => read(rhs)
+              case Throw(rhs, _) => read(rhs)
+              case _ =>
+            clearPending()
+            super.applyBlock(b)
+        scan(start)
+      applyProgram(p)
+    copies.toMap
   
   def subexpression(r: Result)(using Raise, Scope): Document = throughCasts(r) match
     case _: Lambda => doc"(${result(r)})"
@@ -385,9 +455,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
       errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
-    case Value.SimpleRef(tmp: TempSymbol) if immediateCopies.contains(tmp) =>
-      result(immediateCopies(tmp).asSimpleRef)
-    case Value.SimpleRef(l) => scope.lookup_!(l, r.toLoc)
+    case Value.SimpleRef(l) => scope.lookup_!(singleUseCopies.getOrElse(l, l), r.toLoc)
     case Cast(value, target, check) =>
       val valueDoc = result(value)
       config.target match
@@ -577,7 +645,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
     t match
-    case Assign(tmp: TempSymbol, _, rst) if immediateCopies.contains(tmp) =>
+    case Assign(tmp: TempSymbol, _, rst) if singleUseCopies.contains(tmp) =>
       returningTerm(rst, endSemi)
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
@@ -1155,7 +1223,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       :: doc";"
   
   private def allocateScopedBindings(ss: Iterable[ScopedSymbol])(using Raise, Scope): Iterator[ScopedSymbol -> Str] =
-    ss.iterator.filterNot(immediateCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
+    ss.iterator.filterNot(singleUseCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
       whenValidatingIR:
         if scope.lookup(l).isDefined then // * It is invalid to shadow symbols in the IR
           raise:

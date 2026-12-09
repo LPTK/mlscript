@@ -224,7 +224,7 @@ new AA.BB.CC().x
 //│ where
 //│     
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp9; tmp9 = globalThis.Object.freeze(new AA1.BB.CC()); return tmp9.x
+//│ let tmp8; tmp8 = globalThis.Object.freeze(new AA1.BB.CC()); return tmp8.x
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 1
 
@@ -235,11 +235,11 @@ new AA.BB.CC().getX
 //│ where
 //│     
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp10, receiver, method4;
+//│ let tmp9, receiver, method4;
 //│ receiver = AA1.BB.CC;
 //│ method4 = receiver.getX;
-//│ tmp10 = globalThis.Object.freeze(new AA1.BB.CC());
-//│ return runtime.safeCall(globalThis.Function.prototype.call.call(method4, receiver, tmp10))
+//│ tmp9 = globalThis.Object.freeze(new AA1.BB.CC());
+//│ return runtime.safeCall(globalThis.Function.prototype.call.call(method4, receiver, tmp9))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 1
 
