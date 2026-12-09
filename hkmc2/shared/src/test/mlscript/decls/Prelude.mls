@@ -35,7 +35,7 @@ declare class Number: Num {
   constructor(value?)
 }
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/Number
-declare fun Number(value?): Number
+declare fun Number(value?): Num
 declare module Number {
   val
     MIN_VALUE: Num

@@ -105,7 +105,7 @@ if xs is
 //│   let xs3, inlinedVal27, tmp16;
 //│   element0$ = runtime.Tuple.get(xs2, 0);
 //│   xs3 = xs2;
-//│   tmp16 = xs3.length - 0;
+//│   tmp16 = runtime.minus(xs3.length, 0);
 //│   inlinedVal27 = runtime.safeCall(xs3.slice(1, tmp16));
 //│   return globalThis.Object.freeze([
 //│     element0$,
@@ -145,7 +145,7 @@ fun popByIndex(start, end, acc, lft: Indexable) =
 //│     if (scrut === true) {
 //│       return acc
 //│     }
-//│     tmp16 = start + 1;
+//│     tmp16 = runtime.plus(start, 1);
 //│     tmp17 = runtime.safeCall(lft.at(start /* as! Int */));
 //│     tmp18 = globalThis.Object.freeze([
 //│       ...acc,

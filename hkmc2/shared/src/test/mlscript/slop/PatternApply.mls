@@ -30,12 +30,12 @@ pattern Positive = ((Int as x) where x > 0) => x * 10
 //│   }
 //│   unapply(input) {
 //│     let x, guardResult;
-//│     if (globalThis.Number.isInteger(input)) {
+//│     if (runtime.isInt(input)) {
 //│       x = input /* as! Int */;
 //│       guardResult = x > 0;
 //│       if (guardResult === true) {
 //│         let inlinedVal;
-//│         inlinedVal = input * 10;
+//│         inlinedVal = runtime.times(input, 10);
 //│         return globalThis.Object.freeze(new runtime.MatchSuccess.class(inlinedVal, null))
 //│       }
 //│       return globalThis.Object.freeze(new runtime.MatchFailure.class(null));
@@ -161,7 +161,7 @@ positive(1) + positive(2)
 //│ positive = Positive1.apply;
 //│ tmp10 = runtime.safeCall(Positive1.apply(1));
 //│ tmp11 = runtime.safeCall(positive(2));
-//│ return tmp10 + tmp11
+//│ return runtime.plus(tmp10, tmp11)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ ═══[RUNTIME ERROR] TypeError: Cannot read properties of undefined (reading 'unapply')
 //│ positive = fun apply

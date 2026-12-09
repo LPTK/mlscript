@@ -42,7 +42,7 @@ fun g(x, y, z) =
 //│         let lambda;
 //│         a = 1;
 //│         lambda = (undefined, function (_0) {
-//│           return _0 + a
+//│           return runtime.plus(_0, a)
 //│         });
 //│         tmp = lambda;
 //│       } else {
@@ -50,8 +50,8 @@ fun g(x, y, z) =
 //│       }
 //│     }
 //│   }
-//│   tmp1 = 4 * tmp;
-//│   return 3 + tmp1
+//│   tmp1 = runtime.times(4, tmp);
+//│   return runtime.plus(3, tmp1)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -223,13 +223,13 @@ data class Baz(z) extends Bar(z * 1) with
 //│   }
 //│   constructor(z) {
 //│     let tmp1;
-//│     tmp1 = z * 1;
+//│     tmp1 = runtime.times(z, 1);
 //│     super(tmp1);
 //│     this.z = z;
 //│     this.k = 6;
 //│   }
 //│   get baz() {
-//│     return this.x * 2;
+//│     return runtime.times(this.x, 2);
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Baz", ["z"]];

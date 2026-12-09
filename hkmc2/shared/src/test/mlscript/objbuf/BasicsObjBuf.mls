@@ -23,7 +23,7 @@ class A with
 //│   static ctor(buf, idx) {
 //│     return (x) => {
 //│       let idx1;
-//│       idx1 = idx + 0;
+//│       idx1 = runtime.plus(idx, 0);
 //│       buf.buf[idx1] = x;
 //│       return idx
 //│     }
@@ -31,8 +31,8 @@ class A with
 //│   static f(buf, idx) {
 //│     return (y) => {
 //│       let idx1;
-//│       idx1 = idx + 0;
-//│       return buf.buf[idx1] + y
+//│       idx1 = runtime.plus(idx, 0);
+//│       return runtime.plus(buf.buf[idx1], y)
 //│     }
 //│   }
 //│   toString() { return runtime.render(this); }

@@ -451,11 +451,12 @@ f :: -1
 let x = 1
 //│ x = 1
 
+:re
 mkStr of "A", x is Str
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
 //│ // Standard Error:
 //│ Assertion failed
 //│ 
-//│ = "Afalse"
 
 
 

@@ -7,7 +7,7 @@ val x = 2
 fun foo() =
   x + 1
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let foo, x; foo = function foo() { return x + 1 }; x = 2;
+//│ let foo, x; foo = function foo() { return runtime.plus(x, 1) }; x = 2;
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ x = 2
 
@@ -22,7 +22,7 @@ class Test with
 //│   }
 //│   constructor() {
 //│     let inlinedVal;
-//│     inlinedVal = x + 1;
+//│     inlinedVal = runtime.plus(x, 1);
 //│     Predef.print(inlinedVal);
 //│   }
 //│   toString() { return runtime.render(this); }

@@ -160,7 +160,7 @@ f(1, 2, 3, ...[4])
 //│ let f7, tmp5, tmp6, tmp7;
 //│ f7 = function f(a, b, ...c3) {
 //│   let tmp8;
-//│   tmp8 = a + b;
+//│   tmp8 = runtime.plus(a, b);
 //│   Predef.print(tmp8);
 //│   return Predef.print(c3)
 //│ };
@@ -228,10 +228,10 @@ f(1)(2)(3)
 //│ let f10, f11;
 //│ f11 = function f1(a, b, c3) {
 //│   let tmp8, tmp9, tmp10;
-//│   tmp8 = a + b;
-//│   tmp9 = tmp8 + c3;
-//│   tmp10 = tmp9 + 1;
-//│   return tmp10 * 2
+//│   tmp8 = runtime.plus(a, b);
+//│   tmp9 = runtime.plus(tmp8, c3);
+//│   tmp10 = runtime.plus(tmp9, 1);
+//│   return runtime.times(tmp10, 2)
 //│ };
 //│ f10 = function f(a) { return (b) => { return (c3) => { return f11(a, b, c3) } } };
 //│ return 14

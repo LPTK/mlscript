@@ -10,7 +10,7 @@ module rsa with ...
 
 
 fun z_of_int(x) = globalThis.BigInt(x)
-fun string_of_z(x) = nofibStringToList(x + "")
+fun string_of_z(x) = nofibStringToList(String(x))
 fun z_add(x, y) = x + y
 fun z_mul(x, y) = x * y
 fun z_sub(x, y) = x - y

@@ -14,7 +14,9 @@ checked(1, 2)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define checked⁰ as fun checked¹(x, y) { return (+⁰(x, y) as! Int⁰) }; return checked¹(1, 2)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let checked; checked = function checked(x, y) { return x + y /* as! Int */ }; return checked(1, 2)
+//│ let checked;
+//│ checked = function checked(x, y) { return runtime.plus(x, y) /* as! Int */ };
+//│ return checked(1, 2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 3
 
@@ -28,7 +30,9 @@ unchecked(1, 2)
 //│ define unchecked⁰ as fun unchecked¹(x, y) { return (+⁰(x, y) as!! Int⁰) }; return unchecked¹(1, 2)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let unchecked;
-//│ unchecked = function unchecked(x, y) { return x + y /* as!! Int */ };
+//│ unchecked = function unchecked(x, y) {
+//│   return runtime.plus(x, y) /* as!! Int */
+//│ };
 //│ return unchecked(1, 2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 3

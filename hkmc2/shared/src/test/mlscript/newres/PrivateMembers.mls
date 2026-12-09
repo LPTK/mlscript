@@ -152,7 +152,7 @@ new Outer().mk.get
 
 class Named(val name)
 class Tagged(name, val tag) extends Named(name + "!") with
-  fun describe = name + ":" + tag
+  fun describe = name + ":" + String(tag)
 
 :expect ["a!", "a:1"]
 [Tagged("a", 1).name, Tagged("a", 1).describe]

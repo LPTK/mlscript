@@ -9,7 +9,7 @@ abstract class Effect[A] with
 
 handle h1 = Effect with
   fun perform(arg)(k) =
-    print("performing " + arg)
+    print("performing " + String(arg))
     [k("ok")]
 h1.perform("hi")
 h1.perform("hello")
@@ -63,9 +63,9 @@ h.'write(2)
 :todo
 handle h2 = Effect with
   fun perform(arg)(k) =
-    print("performing " + arg)
+    print("performing " + String(arg))
     k of if arg > 0
-      then h2.perform(arg - 1) + " " + arg
+      then h2.perform(arg - 1) + " " + String(arg)
       else "0"
 [
   print("–––");
@@ -74,7 +74,7 @@ handle h2 = Effect with
   h2.perform(3)
 ]
 //│ ╔══[COMPILATION ERROR] Name not found: h2
-//│ ║  l.+5: 	      then h2.perform(arg - 1) + " " + arg
+//│ ║  l.+5: 	      then h2.perform(arg - 1) + " " + String(arg)
 //│ ╙──      	           ^^
 //│ > –––
 //│ > performing 2

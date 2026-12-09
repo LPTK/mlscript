@@ -79,12 +79,12 @@ pattern Ctx(pattern Hole) =
 
 fun add(a, b) =
   let c = a + b
-  print("reduce " + a + " + " + b + " = " + c)
+  print("reduce " + String(a) + " + " + String(b) + " = " + String(c))
   Lit(c)
 
 fun multiply(a, b) =
   let c = a * b
-  print("reduce " + a + " + " + b + " = " + c)
+  print("reduce " + String(a) + " + " + String(b) + " = " + String(c))
   Lit(c)
 
 pattern Redex =

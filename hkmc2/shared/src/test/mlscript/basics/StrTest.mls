@@ -40,6 +40,7 @@ concat of
 
 
 :e
+:re
 (~)("a")
 //│ ╔══[COMPILATION ERROR] Resolution error in application
 //│ ║  l.+1: 	(~)("a")
@@ -48,7 +49,7 @@ concat of
 //│ ║  in ../../mlscript-compile/StrOps.mls
 //│ ║  l.XX: 	fun (~) concat2(a, b) = a + b
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^
-//│ = "aundefined"
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
 
 :ge
 ~"a"

@@ -77,7 +77,7 @@ id(+)(1)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let lambda3;
 //│ lambda3 = (undefined, function (arg1, arg2) {
-//│   return arg1 + arg2
+//│   return runtime.plus(arg1, arg2)
 //│ });
 //│ return runtime.safeCall(lambda3(1))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

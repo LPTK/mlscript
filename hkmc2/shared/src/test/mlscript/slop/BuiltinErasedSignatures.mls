@@ -78,7 +78,7 @@ fun integerSum(x: Int, y: Int): Int = x + y
 fun quotient(x: Int, y: Int): Num = x / y
 fun concatenate(x: Str, y: Any): Str = x + y
 fun unknownSum(x: Any, y: Any): Int = x + y
-[integerSum(40, 2), quotient(3, 2), concatenate("x", 42), unknownSum(40, 2)]
+[integerSum(40, 2), quotient(3, 2), concatenate("x", "42"), unknownSum(40, 2)]
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp: Int⁰, tmp1: Num⁰, tmp2: Str⁰, tmp3: Int⁰;
 //│ define integerSum⁰ as fun integerSum¹(x: Int⁰, y: Int⁰): Int⁰ {
@@ -95,7 +95,7 @@ fun unknownSum(x: Any, y: Any): Int = x + y
 //│ };
 //│ set tmp = integerSum¹(40, 2);
 //│ set tmp1 = quotient¹(3, 2);
-//│ set tmp2 = concatenate¹("x", 42);
+//│ set tmp2 = concatenate¹("x", "42");
 //│ set tmp3 = unknownSum¹(40, 2);
 //│ return [tmp, tmp1, tmp2, tmp3]
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

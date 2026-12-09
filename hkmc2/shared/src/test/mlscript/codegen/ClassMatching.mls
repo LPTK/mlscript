@@ -200,7 +200,7 @@ fun f(x) = if x is
 //│   } else if (x2 instanceof Pair1.class) {
 //│     arg$Pair$0$ = x2.fst;
 //│     arg$Pair$1$ = x2.snd;
-//│     return arg$Pair$0$ + arg$Pair$1$
+//│     return runtime.plus(arg$Pair$0$, arg$Pair$1$)
 //│   }
 //│   throw globalThis.Object.freeze(new globalThis.Error("match error"));
 //│ };

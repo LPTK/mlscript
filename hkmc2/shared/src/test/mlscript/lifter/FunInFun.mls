@@ -154,7 +154,7 @@ let b = g2()
 hFun()
 let c = g2()
 let d = iFun()
-a.toString() + b + c + d
+a.toString() + String(b) + String(c) + String(d)
 //│ = "11110110"
 //│ a = 11
 //│ b = 1

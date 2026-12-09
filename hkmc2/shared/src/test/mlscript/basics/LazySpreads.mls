@@ -27,7 +27,7 @@ fun buildPalindrome = case
 //│       return globalThis.Object.freeze([])
 //│     }
 //│     tmp3 = buildPalindrome();
-//│     tmp4 = caseScrut - 1;
+//│     tmp4 = runtime.minus(caseScrut, 1);
 //│     tmp5 = runtime.safeCall(tmp3(tmp4));
 //│     return globalThis.Object.freeze(runtime.Tuple.lazyConcat(caseScrut, runtime.Tuple.split, tmp5, caseScrut));
 //│   });
@@ -58,13 +58,13 @@ fun sum2 = case
 //│     } else if (runtime.Tuple.isArrayLike(caseScrut) && caseScrut.length >= 2) {
 //│       let inlinedVal, tmp8;
 //│       element0$ = runtime.Tuple.get(caseScrut, 0);
-//│       tmp8 = caseScrut.length - 1;
+//│       tmp8 = runtime.minus(caseScrut.length, 1);
 //│       inlinedVal = runtime.safeCall(caseScrut.slice(1, tmp8));
 //│       lastElement1$3 = runtime.Tuple.get(caseScrut, -1);
-//│       tmp5 = element0$ + lastElement1$3;
+//│       tmp5 = runtime.plus(element0$, lastElement1$3);
 //│       tmp6 = sum2();
 //│       tmp7 = runtime.safeCall(tmp6(inlinedVal));
-//│       return tmp5 + tmp7
+//│       return runtime.plus(tmp5, tmp7)
 //│     }
 //│     throw globalThis.Object.freeze(new globalThis.Error("match error"));
 //│   });

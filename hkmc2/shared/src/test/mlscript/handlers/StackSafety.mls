@@ -21,12 +21,12 @@ hi(0)
 //│   let scrut, tmp1, curDepth;
 //│   runtime.checkDepth();
 //│   if (runtime.curEffect === null) {
-//│     curDepth = runtime.stackDepth /* as! Int */ + 1;
+//│     curDepth = runtime.plus(runtime.stackDepth /* as! Int */, 1);
 //│     scrut = n === 0;
 //│     if (scrut === true) {
 //│       return 0
 //│     }
-//│     tmp1 = n - 1;
+//│     tmp1 = runtime.minus(n, 1);
 //│     runtime.stackDepth = curDepth;
 //│     return hi(tmp1);
 //│   }
@@ -63,14 +63,14 @@ sum(10000)
 //│   }
 //│   runtime.checkDepth();
 //│   if (runtime.curEffect === null) {
-//│     curDepth = runtime.stackDepth /* as! Int */ + 1;
+//│     curDepth = runtime.plus(runtime.stackDepth /* as! Int */, 1);
 //│     switch (pc) {
 //│       case 0:
 //│         scrut = n === 0;
 //│         if (scrut === true) {
 //│           return 0
 //│         }
-//│         tmp2 = n - 1;
+//│         tmp2 = runtime.minus(n, 1);
 //│         runtime.stackDepth = curDepth;
 //│         runtime.resumeValue = sum(tmp2);
 //│         if (runtime.curEffect === null) {
@@ -81,7 +81,7 @@ sum(10000)
 //│         }
 //│       case 1:
 //│         tmp3 = runtime.resumeValue;
-//│         return n + tmp3;
+//│         return runtime.plus(n, tmp3);
 //│     }
 //│   } else {
 //│     runtime.unwind(sum, pc, "StackSafety.mls:48:1", null, null, 1, 1, n, 0);

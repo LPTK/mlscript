@@ -9,7 +9,7 @@ open Iter.{ mapping, joined }
 
 data class StyleAttributeValue(rules) with
   fun toValue() = JSON.stringify of Object.entries(rules)
-    mapping of case [name, value] then name + ": " + value
+    mapping of case [name, value] then name + ": " + String(value)
     joined("; ")
 
 module XML with ...

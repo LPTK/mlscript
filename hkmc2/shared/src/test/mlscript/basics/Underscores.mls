@@ -50,7 +50,9 @@ inc(2)
 :sjs
 => _ + _
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let lambda6; lambda6 = (undefined, function (_0, _1) { return _0 + _1 }); return lambda6
+//│ let lambda6;
+//│ lambda6 = (undefined, function (_0, _1) { return runtime.plus(_0, _1) });
+//│ return lambda6
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
@@ -125,7 +127,7 @@ print(=> inc(_))
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let lambda10;
 //│ lambda10 = (undefined, function (_0) {
-//│   if (globalThis.Number.isInteger(_0)) { return true }
+//│   if (runtime.isInt(_0)) { return true }
 //│   return false;
 //│ });
 //│ return lambda10

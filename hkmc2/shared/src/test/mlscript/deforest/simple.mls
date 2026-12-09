@@ -481,7 +481,7 @@ test(B) + test(C)
 
 
 // technically ill-typed, so `AA(3)` (which flows to `z`) is not fused
-:expect "2AA(3)NaN"
+:re
 fun test(x, y, z) = if x is
   AA(a) then
     let m = if y is
@@ -498,7 +498,7 @@ test(AA(1), AA(2), AA(3))
 //│ deforest > 	match: y⁵
 //│ deforest > 	fields: y⁵.aa⁰
 //│ deforest > <<< fusing <<<
-//│ = "2AA(3)NaN"
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
 
 
 :expect 141

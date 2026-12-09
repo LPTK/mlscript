@@ -13,7 +13,7 @@ quiet(40, 2)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define quiet⁰ as fun quiet¹(x, y) { return (+⁰(x, y) as! Int⁰) }; return quiet¹(40, 2)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let quiet; quiet = function quiet(x, y) { return x + y }; return quiet(40, 2)
+//│ let quiet; quiet = function quiet(x, y) { return runtime.plus(x, y) }; return quiet(40, 2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 42
 

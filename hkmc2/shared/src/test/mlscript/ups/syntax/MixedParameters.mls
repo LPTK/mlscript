@@ -7,7 +7,7 @@ pattern Bit = 0 | 1
 
 pattern P(pattern Q, a, b) = [Q as a, Q as b]
 
-if [0, 0] is P(Bit, a, b) then "values: " + a + ", " + b
+if [0, 0] is P(Bit, a, b) then "values: " + String(a) + ", " + String(b)
 //│ = "values: 0, 0"
 
 // We can omit all extraction parameters completely. All extraction parameters
@@ -32,19 +32,19 @@ if [0, 0] is P(Bit, a) then a
 :re
 // But `P` is not equivalent to `P'`! If no extraction parameters are declared,
 // then none can be provided.
-if [0, 0] is P'(Bit, a, b) then "values: " + a + ", " + b
+if [0, 0] is P'(Bit, a, b) then "values: " + String(a) + ", " + String(b)
 //│ ╔══[COMPILATION ERROR] Expected zero extraction arguments, but found two arguments.
-//│ ║  l.+1: 	if [0, 0] is P'(Bit, a, b) then "values: " + a + ", " + b
+//│ ║  l.+1: 	if [0, 0] is P'(Bit, a, b) then "values: " + String(a) + ", " + String(b)
 //│ ╙──      	                ^^^^^^^^^
 //│ ═══[RUNTIME ERROR] Error: match error
 
 :e
-if [0, 0] is P(a, Bit, b) then "values: " + a + ", " + b
+if [0, 0] is P(a, Bit, b) then "values: " + String(a) + ", " + String(b)
 //│ ╔══[COMPILATION ERROR] Pattern variable 'a' cannot be used outside of the pattern argument that binds it.
-//│ ║  l.+1: 	if [0, 0] is P(a, Bit, b) then "values: " + a + ", " + b
-//│ ║        	                                            ^
+//│ ║  l.+1: 	if [0, 0] is P(a, Bit, b) then "values: " + String(a) + ", " + String(b)
+//│ ║        	                                                   ^
 //│ ╟── This argument of pattern 'P' binds it; the pattern may match the argument several times, or never.
-//│ ║  l.+1: 	if [0, 0] is P(a, Bit, b) then "values: " + a + ", " + b
+//│ ║  l.+1: 	if [0, 0] is P(a, Bit, b) then "values: " + String(a) + ", " + String(b)
 //│ ╙──      	               ^
 //│ ═══[RUNTIME ERROR] Error: match error
 

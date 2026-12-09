@@ -87,15 +87,16 @@ mkStr
   \ "3"
 //│ = "0123"
 
+:re
 mkStr of
   "0"
   1
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
 //│ // Standard Error:
 //│ Assertion failed
 //│ 
-//│ = "01"
 
-let xs = [1, 2, 3] Iter.mapping(=> _ + "!" !> print)
+let xs = ["1", "2", "3"] Iter.mapping(=> _ + "!" !> print)
 //│ xs = IterableImpl(_)
 
 // Note: spreads can be effectful!

@@ -39,7 +39,7 @@ data class Term with
       freeVars = this.freeVars
       nameIndex = 1
     if freeVars.has(baseName) is false then baseName else...
-    while (baseName + "_" + nameIndex) is currentName and
+    while (baseName + "_" + String(nameIndex)) is currentName and
       freeVars.has(currentName) then set nameIndex += 1
       else return currentName
   
@@ -335,7 +335,7 @@ fun stepByStep(system: EvaluationSystem, term: Term, maxSteps: Int) =
     Runtime.MatchSuccess([subterm, remake], _) do
       set numSteps += 1
       set term = remake(subterm)
-      print of "Step " + numSteps + ": " + term.show
+      print of "Step " + String(numSteps) + ": " + term.show
   if numSteps == maxSteps do
     print of "Stopped due to too many steps."
 

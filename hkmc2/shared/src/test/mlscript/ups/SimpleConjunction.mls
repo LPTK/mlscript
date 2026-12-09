@@ -36,11 +36,11 @@ print of "42:", show of 42
 //│ > 42: None
 
 fun observeLeft(x) =
-  print("left " + x)
+  print("left " + String(x))
   x
 
 fun observeRight(x) =
-  print("right " + x)
+  print("right " + String(x))
   x
 
 pattern LoggedOverlappedIntervals =
@@ -51,7 +51,7 @@ print of 1 is @compile LoggedOverlappedIntervals
 //│ > true
 
 if 1 is (@compile LoggedOverlappedIntervals) as value then
-  print("logged interval: " + value)
+  print("logged interval: " + String(value))
 //│ > left 1
 //│ > right 1
 //│ > logged interval: 1,1

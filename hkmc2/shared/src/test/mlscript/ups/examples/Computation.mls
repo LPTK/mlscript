@@ -67,7 +67,7 @@ pattern Minute = ((0 ..= 59) as minute) => minute.toString().padStart(2, "0")
 pattern Time12Hour = ((
   hour: ((HourAM | HourPM) as hour) & (((HourAM => "AM") | (HourPM => "PM")) as flag),
   minute: Minute as minute
-)) => hour + ":" + minute + " " + flag
+)) => String(hour) + ":" + minute + " " + flag
 
 fun formatTime(ps) = if ps is Time12Hour as time then time
 
@@ -92,7 +92,7 @@ pattern Time12Hour = ((
     | ((13 ..= 23) as h) => (h - 12)
   )) as [hour, flag],
   minute: Minute as minute
-)) => hour + ":" + minute + " " + flag
+)) => String(hour) + ":" + minute + " " + String(flag)
 
 fun formatTime(ps) = if ps is Time12Hour as time then time
 

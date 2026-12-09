@@ -260,13 +260,14 @@ mkStr of
   "3"
 //│ = "0123"
 
+:re
 mkStr of
   "0"
   1
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
 //│ // Standard Error:
 //│ Assertion failed
 //│ 
-//│ = "01"
 
 // loose equality is disabled
 

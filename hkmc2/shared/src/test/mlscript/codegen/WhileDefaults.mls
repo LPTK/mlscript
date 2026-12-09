@@ -101,7 +101,7 @@ fun f(xs) =
         print("still positive:", y)
         set xs = ys
       else
-        return print("no longer positive (" + y + "); stopping...")
+        return print("no longer positive (" + String(y) + "); stopping...")
   print("all were positive!")
 
 f of [3, 1, 2, -1, 0, -2]

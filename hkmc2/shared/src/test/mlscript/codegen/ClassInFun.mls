@@ -56,7 +56,7 @@ fun test(x) =
 //│     toString() { return runtime.render(this); }
 //│     static [definitionMetadata] = ["class", "Foo", ["a", "b"]];
 //│   });
-//│   tmp = x + 1;
+//│   tmp = runtime.plus(x, 1);
 //│   return Foo4(x, tmp)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

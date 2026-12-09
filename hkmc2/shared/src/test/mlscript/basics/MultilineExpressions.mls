@@ -15,8 +15,8 @@
 //│ = 6
 
 
-fun (**) f1(a, b) = "[" + a + " * " + b + "]"
-fun (++) f2(a, b) = "(" + a + " + " + b + ")"
+fun (**) f1(a, b) = "[" + String(a) + " * " + String(b) + "]"
+fun (++) f2(a, b) = "(" + String(a) + " + " + String(b) + ")"
 
 
 1 ** 2 ++ 3

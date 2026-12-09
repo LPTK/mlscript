@@ -21,7 +21,7 @@ lambda2 = (undefined, function (Predef2, acc, x) {
     tmp
   ];
   runtime.safeCall(Predef2.js_assert(...args));
-  return acc + x
+  return runtime.plus(acc, x)
 });
 lambda$1 = (undefined, function (Predef2, b) {
   return (a, i, ..._) => {
@@ -305,7 +305,7 @@ lambda = (undefined, function (Predef2, a, b, field) {
   }
   static notImplemented(msg) {
     let tmp;
-    tmp = "Not implemented: " + msg;
+    tmp = runtime.plus("Not implemented: ", msg);
     throw runtime.safeCall(globalThis.Error(tmp))
   }
   static get notImplementedError() {
@@ -325,13 +325,13 @@ lambda = (undefined, function (Predef2, a, b, field) {
       if (scrut === true) {
         return first
       }
-      i = len - 1;
+      i = runtime.minus(len, 1);
       init = runtime.safeCall(rest.at(i));
       lbl: while (true) {
         let scrut1, tmp, tmp1, tmp2;
         scrut1 = i > 0;
         if (scrut1 === true) {
-          tmp = i - 1;
+          tmp = runtime.minus(i, 1);
           i = tmp;
           tmp1 = runtime.safeCall(rest.at(tmp));
           tmp2 = runtime.safeCall(f(tmp1, init));

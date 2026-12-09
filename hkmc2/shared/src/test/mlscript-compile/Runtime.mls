@@ -23,6 +23,18 @@ object LoopEnd
 val short_and = RuntimeJS.short_and
 val short_or = RuntimeJS.short_or
 
+// The arithmetic operators and the tests of `Int`s and `Num`s, whose large `Int`s are BigInts (see `RuntimeJS.mjs`).
+// The compiler applies them in place of the JS operators.
+val plus = RuntimeJS.plus
+val minus = RuntimeJS.minus
+val times = RuntimeJS.times
+val div = RuntimeJS.div
+val mod = RuntimeJS.mod
+val pos = RuntimeJS.pos
+val isInt = RuntimeJS.isInt
+val isNum = RuntimeJS.isNum
+val intOfBigInt = RuntimeJS.intOfBigInt
+
 
 fun unreachable = throw Error("unreachable")
 
@@ -36,9 +48,9 @@ fun checkArgs(functionName: Str, expected: Int, got: Int) =
   if got < expected do
     let name = if functionName.length > 0 then " '" + functionName + "'" else ""
     throw Error of "Function" + name + " expected at least "
-      + expected + " argument"
+      + String(expected) + " argument"
       + (if expected === 1 then "" else "s")
-      + " but got " + got
+      + " but got " + String(got)
 
 // Checks the arguments of a function whose variadic parameter is followed by trailing parameters.
 // Lowering gathers all the arguments after the `leading` ones into `args` (see `Lowering.lowerTrailingParams`).
@@ -230,7 +242,7 @@ data class FunctionContFrame(@plainField mut val next: FunctionContFrame | null,
   fun getLoc =
     let loc = saved.[2]
     if
-      loc is null then "pc=" + saved.[1]
+      loc is null then "pc=" + String(saved.[1])
       else loc
 
 data class HandlerContFrame(
@@ -317,7 +329,7 @@ fun showStackTrace(header: Str, tr: EffectSig, debug: Bool, showLocals: Bool) =
 fun showFunctionContChain(cont: Any, hl: Map[Str, Set], vis: Set, reps: Int): Str =
   let =reps
   if cont is FunctionContFrame as frame then
-    let result = frame!constructor!name + "(pc=" + frame.saved.[1]
+    let result = frame!constructor!name + "(pc=" + String(frame.saved.[1])
     hl.forEach((m, marker, ...) => if m.has(cont) do set result += ", " + marker)
     if vis.has(cont) then
       set reps = reps + 1

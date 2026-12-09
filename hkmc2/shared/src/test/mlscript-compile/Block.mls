@@ -189,7 +189,7 @@ fun showBlock(b) =
       // initialize symbols
       "let {" + symbols.map(pass1(showSymbol)).join(", ") + "}" + showRestBlock(rest)
     End() then "()"
-    _ then "<unknown block>" + b
+    _ then "<unknown block>" + String(b)
 
 // removes trailing newline
 fun showRestBlock(b : Block): Str =

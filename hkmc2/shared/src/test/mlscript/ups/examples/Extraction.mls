@@ -54,11 +54,11 @@ biasedOr1 of Some(Some(Some(Some(Some(Some(Some(Some(42))))))))
 //│ = true
 
 fun observeSome(x) =
-  print("observe some " + x)
+  print("observe some " + String(x))
   x + 1
 
 fun observePlain(x) =
-  print("observe plain " + x)
+  print("observe plain " + String(x))
   x + 2
 
 pattern LoggedBiasedOr =
@@ -69,7 +69,7 @@ print of Some(1) is @compile LoggedBiasedOr
 //│ > true
 
 if Some(Some(1)) is (@compile LoggedBiasedOr) as output then
-  print("logged biased: " + output)
+  print("logged biased: " + String(output))
 //│ > observe some 1
 //│ > observe plain Some(1)
 //│ > logged biased: 2

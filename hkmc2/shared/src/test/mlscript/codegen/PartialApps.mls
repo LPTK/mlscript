@@ -297,7 +297,9 @@ _ - _ of 1, 2
 1 |. (_ - 2)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let lambda9;
-//│ lambda9 = (undefined, function (_0) { return _0 - 2 });
+//│ lambda9 = (undefined, function (_0) {
+//│   return runtime.minus(_0, 2)
+//│ });
 //│ return Predef.passTo(1, lambda9)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
@@ -307,7 +309,7 @@ _ - _ of 1, 2
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let lambda10, args;
 //│ lambda10 = (undefined, function (_0) {
-//│   return _0 - 2
+//│   return runtime.minus(_0, 2)
 //│ });
 //│ args = [];
 //│ return runtime.safeCall(lambda10(1, ...args))

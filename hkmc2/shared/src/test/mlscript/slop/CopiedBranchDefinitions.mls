@@ -252,16 +252,16 @@ fun withFunctions(x, y) = if
 //│         }
 //│         {
 //│           let scrut3, tmp73;
-//│           tmp72 = n - 1;
+//│           tmp72 = runtime.minus(n, 1);
 //│           scrut3 = Predef.equals(tmp72, 0);
 //│           if (scrut3 === true) {
 //│             return false
 //│           }
-//│           tmp73 = tmp72 - 1;
+//│           tmp73 = runtime.minus(tmp72, 1);
 //│           return even(tmp73);
 //│         }
 //│       };
-//│       inlinedVal8 = 1 + y;
+//│       inlinedVal8 = runtime.plus(1, y);
 //│       scrut = even(inlinedVal8);
 //│       if (scrut === true) {
 //│         return 3
@@ -281,16 +281,16 @@ fun withFunctions(x, y) = if
 //│       }
 //│       {
 //│         let scrut3, tmp73;
-//│         tmp72 = n - 1;
+//│         tmp72 = runtime.minus(n, 1);
 //│         scrut3 = Predef.equals(tmp72, 0);
 //│         if (scrut3 === true) {
 //│           return false
 //│         }
-//│         tmp73 = tmp72 - 1;
+//│         tmp73 = runtime.minus(tmp72, 1);
 //│         return even1(tmp73);
 //│       }
 //│     };
-//│     inlinedVal8 = 1 + y;
+//│     inlinedVal8 = runtime.plus(1, y);
 //│     scrut1 = even1(inlinedVal8);
 //│     if (scrut1 === true) { return 3 }
 //│     return 4;
@@ -330,7 +330,7 @@ fun shared(x, y) =
       let sum = first + second
       sum > 10 then
         set total += sum
-        let describe = () => "large " + sum
+        let describe = () => "large " + String(sum)
         describe()
     else "small"
   [result, total]

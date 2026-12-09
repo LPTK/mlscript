@@ -15,7 +15,7 @@ fun list(...elements) = elements Iter.toStack()
 // This is a helper function to print the addition of two numbers.
 fun (++) addWithPrint(x, y) =
   let result = x + y
-  print of "" + x + " + " + y + " = " + result
+  print of String(x) + " + " + String(y) + " = " + String(result)
   result
 
 pattern DoubleList = Nil | (Int :: Int :: DoubleList)

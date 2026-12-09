@@ -53,7 +53,7 @@ lambda2 = (undefined, function (scope36$cap, cont, m, marker, ..._) {
   scrut = runtime.safeCall(m.has(cont));
   if (scrut === true) {
     tmp = ", " + marker;
-    tmp1 = scope36$cap.result$0 + tmp;
+    tmp1 = runtime.plus(scope36$cap.result$0, tmp);
     scope36$cap.result$0 = tmp1;
     return runtime.Unit
   }
@@ -89,7 +89,7 @@ lambda = (undefined, function (l, ..._) {
   let tmp, tmp1;
   tmp = l.localName + "=";
   tmp1 = runtime.safeCall(Rendering.render(l.value));
-  return tmp + tmp1
+  return runtime.plus(tmp, tmp1)
 });
 lambda$2 = (undefined, function (Runtime2) {
   return (k) => {
@@ -193,6 +193,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     });
     Runtime.short_and = RuntimeJS.short_and;
     Runtime.short_or = RuntimeJS.short_or;
+    Runtime.plus = RuntimeJS.plus;
+    Runtime.minus = RuntimeJS.minus;
+    Runtime.times = RuntimeJS.times;
+    Runtime.div = RuntimeJS.div;
+    Runtime.mod = RuntimeJS.mod;
+    Runtime.pos = RuntimeJS.pos;
+    Runtime.isInt = RuntimeJS.isInt;
+    Runtime.isNum = RuntimeJS.isNum;
+    Runtime.intOfBigInt = RuntimeJS.intOfBigInt;
     Runtime.bitand = RuntimeJS.bitand;
     Runtime.bitnot = RuntimeJS.bitnot;
     Runtime.bitor = RuntimeJS.bitor;
@@ -276,12 +285,12 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       }
       static slice(xs, i, j) {
         let tmp;
-        tmp = xs.length - j;
+        tmp = runtime.minus(xs.length, j);
         return runtime.safeCall(xs.slice(i, tmp))
       }
       static sliceArray(xs, i, j) {
         let tmp;
-        tmp = xs.length - j;
+        tmp = runtime.minus(xs.length, j);
         return runtime.safeCall(xs.slice(i, tmp))
       }
       static lazySlice(xs, i, j) {
@@ -355,7 +364,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         scrut = TraceLogger.enabled;
         if (scrut === true) {
           prev = TraceLogger.indentLvl;
-          tmp = prev + 1;
+          tmp = runtime.plus(prev, 1);
           TraceLogger.indentLvl = tmp;
           return prev
         }
@@ -443,32 +452,32 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         }
         lbl: while (true) {
           let scrut1, argListLength1, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14;
-          tmp6 = argListsLength - 1;
+          tmp6 = runtime.minus(argListsLength, 1);
           scrut1 = i < tmp6;
           if (scrut1 === true) {
             argListLength1 = this.saved.at(currentArgList);
-            tmp7 = currentArgList + 1;
-            tmp8 = currentArgList + 1;
-            tmp9 = tmp8 + argListLength1;
+            tmp7 = runtime.plus(currentArgList, 1);
+            tmp8 = runtime.plus(currentArgList, 1);
+            tmp9 = runtime.plus(tmp8, argListLength1);
             tmp10 = runtime.safeCall(this.saved.slice(tmp7, tmp9));
             tmp11 = runtime.safeCall(f.apply(this.saved.at(4), tmp10));
             f = tmp11;
-            tmp12 = argListLength1 + 1;
-            tmp13 = currentArgList + tmp12;
+            tmp12 = runtime.plus(argListLength1, 1);
+            tmp13 = runtime.plus(currentArgList, tmp12);
             currentArgList = tmp13;
-            tmp14 = i + 1;
+            tmp14 = runtime.plus(i, 1);
             i = tmp14;
             continue lbl
           }
           break;
         }
         argListLength = this.saved.at(currentArgList);
-        tmp = currentArgList + argListLength;
-        tmp1 = tmp + 2;
+        tmp = runtime.plus(currentArgList, argListLength);
+        tmp1 = runtime.plus(tmp, 2);
         Runtime.resumeIdx = tmp1;
-        tmp2 = currentArgList + 1;
-        tmp3 = currentArgList + 1;
-        tmp4 = tmp3 + argListLength;
+        tmp2 = runtime.plus(currentArgList, 1);
+        tmp3 = runtime.plus(currentArgList, 1);
+        tmp4 = runtime.plus(tmp3, argListLength);
         tmp5 = runtime.safeCall(this.saved.slice(tmp2, tmp4));
         return runtime.safeCall(f.apply(this.saved.at(4), tmp5))
       }
@@ -481,10 +490,10 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           let scrut, tmp, tmp1, tmp2;
           scrut = i < this.saved.at(5);
           if (scrut === true) {
-            tmp = this.saved.at(cur) + 1;
-            tmp1 = cur + tmp;
+            tmp = runtime.plus(this.saved.at(cur), 1);
+            tmp1 = runtime.plus(cur, tmp);
             cur = tmp1;
-            tmp2 = i + 1;
+            tmp2 = runtime.plus(i, 1);
             i = tmp2;
             continue lbl
           }
@@ -496,12 +505,12 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           let scrut, tmp, tmp1, tmp2, tmp3, tmp4;
           scrut = i1 < debugInfo.length;
           if (scrut === true) {
-            tmp = i1 + 1;
-            tmp1 = cur + 1;
-            tmp2 = tmp1 + debugInfo.at(i1);
+            tmp = runtime.plus(i1, 1);
+            tmp1 = runtime.plus(cur, 1);
+            tmp2 = runtime.plus(tmp1, debugInfo.at(i1));
             tmp3 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(debugInfo.at(tmp), this.saved.at(tmp2)));
             runtime.safeCall(res.push(tmp3));
-            tmp4 = i1 + 2;
+            tmp4 = runtime.plus(i1, 2);
             i1 = tmp4;
             continue lbl1
           }
@@ -513,10 +522,11 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return this.saved.at(3).at(0);
       }
       get getLoc() {
-        let loc;
+        let loc, tmp;
         loc = this.saved.at(2);
         if (loc === null) {
-          return "pc=" + this.saved.at(1)
+          tmp = runtime.safeCall(globalThis.String(this.saved.at(1)));
+          return "pc=" + tmp
         }
         return loc;
       }
@@ -694,7 +704,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     throw runtime.safeCall(globalThis.Error(tmp3))
   }
   static checkArgs(functionName, expected, got) {
-    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9;
+    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11;
     scrut = got < expected;
     if (scrut === true) {
       scrut1 = functionName.length > 0;
@@ -706,35 +716,37 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       }
       tmp2 = "Function" + tmp1;
       tmp3 = tmp2 + " expected at least ";
-      tmp4 = tmp3 + expected;
-      tmp5 = tmp4 + " argument";
+      tmp4 = runtime.safeCall(globalThis.String(expected));
+      tmp5 = tmp3 + tmp4;
+      tmp6 = tmp5 + " argument";
       scrut2 = expected === 1;
       if (scrut2 === true) {
-        tmp6 = "";
+        tmp7 = "";
       } else {
-        tmp6 = "s";
+        tmp7 = "s";
       }
-      tmp7 = tmp5 + tmp6;
-      tmp8 = tmp7 + " but got ";
-      tmp9 = tmp8 + got;
-      throw runtime.safeCall(globalThis.Error(tmp9))
+      tmp8 = tmp6 + tmp7;
+      tmp9 = tmp8 + " but got ";
+      tmp10 = runtime.safeCall(globalThis.String(got));
+      tmp11 = tmp9 + tmp10;
+      throw runtime.safeCall(globalThis.Error(tmp11))
     }
     return runtime.Unit;
   }
   static checkVariadicArgs(functionName, expected, leading, args) {
     let tmp;
-    tmp = leading + args.length;
+    tmp = runtime.plus(leading, args.length);
     return Runtime.checkArgs(functionName, expected, tmp)
   }
   static checkSelect(sel, nme, qual) {
     let scrut, tmp, tmp1, tmp2;
     scrut = sel === undefined;
     if (scrut === true) {
-      tmp = "Access to required field '" + nme;
+      tmp = runtime.plus("Access to required field '", nme);
       tmp1 = tmp + "' yielded 'undefined'";
       throw runtime.safeCall(globalThis.Error(tmp1))
     }
-    tmp2 = nme + "$__checkNotMethod";
+    tmp2 = runtime.plus(nme, "$__checkNotMethod");
     qual[tmp2];
     return sel;
   }
@@ -752,9 +764,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
   }
   static deboundMethod(mtdName, clsName) {
     let tmp, tmp1, tmp2, tmp3;
-    tmp = "[debinding error] Method '" + mtdName;
+    tmp = runtime.plus("[debinding error] Method '", mtdName);
     tmp1 = tmp + "' of class '";
-    tmp2 = tmp1 + clsName;
+    tmp2 = runtime.plus(tmp1, clsName);
     tmp3 = tmp2 + "' was accessed without being called.";
     throw runtime.safeCall(globalThis.Error(tmp3))
   }
@@ -808,7 +820,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     }
     if (tr instanceof Runtime.EffectSig.class) {
       Runtime.curEffect = null;
-      tmp = "Error: Unhandled effect " + tr.handler["constructor"]["name"];
+      tmp = runtime.plus("Error: Unhandled effect ", tr.handler["constructor"]["name"]);
       tmp1 = Runtime.showStackTrace(tmp, tr, debug, false);
       throw Runtime.CustomStackError(tmp1)
     }
@@ -818,9 +830,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     let tmp, tmp1, tmp2, tmp3, tmp4;
     tmp = Runtime.curEffect;
     Runtime.curEffect = null;
-    tmp1 = "Error: Effect " + tmp.handler["constructor"]["name"];
+    tmp1 = runtime.plus("Error: Effect ", tmp.handler["constructor"]["name"]);
     tmp2 = tmp1 + " is raised ";
-    tmp3 = tmp2 + position;
+    tmp3 = runtime.plus(tmp2, position);
     tmp4 = Runtime.showStackTrace(tmp3, tmp, false, false);
     throw Runtime.CustomStackError(tmp4)
   }
@@ -853,9 +865,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
               } else {
                 tmp4 = "";
               }
-              tmp5 = "\n\tat " + cur.getNme;
+              tmp5 = runtime.plus("\n\tat ", cur.getNme);
               tmp6 = tmp5 + " (";
-              tmp7 = tmp6 + loc;
+              tmp7 = runtime.plus(tmp6, loc);
               tmp8 = tmp7 + ")";
               tmp9 = msg + tmp8;
               tmp10 = tmp9 + tmp4;
@@ -869,7 +881,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
           curHandler = curHandler.nextHandler;
           scrut1 = curHandler !== null;
           if (scrut1 === true) {
-            tmp = "\n\twith handler " + curHandler.handler["constructor"]["name"];
+            tmp = runtime.plus("\n\twith handler ", curHandler.handler["constructor"]["name"]);
             tmp1 = msg + tmp;
             msg = tmp1;
             atTail = false;
@@ -887,31 +899,32 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return header;
   }
   static showFunctionContChain(cont, hl, vis, reps) {
-    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, scope34$cap, lambda$here;
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, tmp5, scope34$cap, lambda$here;
     scope34$cap = new Capture$scope341(undefined);
     reps1 = reps;
     if (cont instanceof Runtime.FunctionContFrame.class) {
       frame = cont;
-      tmp = frame["constructor"]["name"] + "(pc=";
-      scope34$cap.result$0 = tmp + frame.saved.at(1);
+      tmp = runtime.plus(frame["constructor"]["name"], "(pc=");
+      tmp1 = runtime.safeCall(globalThis.String(frame.saved.at(1)));
+      scope34$cap.result$0 = tmp + tmp1;
       lambda$here = lambda$3(scope34$cap, cont);
       runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
-        tmp1 = reps + 1;
-        reps1 = tmp1;
-        scrut1 = tmp1 > 10;
+        tmp2 = runtime.plus(reps, 1);
+        reps1 = tmp2;
+        scrut1 = tmp2 > 10;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.Error("10 repeated continuation frame (loop?)"))
         }
-        tmp2 = scope34$cap.result$0 + ", REPEAT";
-        scope34$cap.result$0 = tmp2;
+        tmp3 = scope34$cap.result$0 + ", REPEAT";
+        scope34$cap.result$0 = tmp3;
       } else {
         runtime.safeCall(vis.add(cont));
       }
-      tmp3 = scope34$cap.result$0 + ") -> ";
-      tmp4 = Runtime.showFunctionContChain(frame.next, hl, vis, reps1);
-      return tmp3 + tmp4
+      tmp4 = scope34$cap.result$0 + ") -> ";
+      tmp5 = Runtime.showFunctionContChain(frame.next, hl, vis, reps1);
+      return tmp4 + tmp5
     }
     scrut2 = cont === null;
     if (scrut2 === true) {
@@ -930,18 +943,18 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
-        tmp = reps + 1;
+        tmp = runtime.plus(reps, 1);
         reps1 = tmp;
         scrut1 = tmp > 10;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.Error("10 repeated continuation frame (loop?)"))
         }
-        tmp1 = scope36$cap.result$0 + ", REPEAT";
+        tmp1 = runtime.plus(scope36$cap.result$0, ", REPEAT");
         scope36$cap.result$0 = tmp1;
       } else {
         runtime.safeCall(vis.add(cont));
       }
-      tmp2 = scope36$cap.result$0 + " -> ";
+      tmp2 = runtime.plus(scope36$cap.result$0, " -> ");
       tmp3 = Runtime.showFunctionContChain(frame.next, hl, vis, reps1);
       return tmp2 + tmp3
     }
@@ -1110,7 +1123,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     Runtime.curEffect = null;
     old = Runtime.stackDepth;
     try {
-      tmp1 = Runtime.stackDepth + 2;
+      tmp1 = runtime.plus(Runtime.stackDepth, 2);
       Runtime.stackDepth = tmp1;
       tmp2 = Runtime.resume(cur.contTrace);
       tmp3 = runtime.safeCall(cur.handlerFun(tmp2));
@@ -1162,7 +1175,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         Runtime.curEffect = null;
         old = Runtime.stackDepth;
         try {
-          tmp1 = Runtime.stackDepth + 3;
+          tmp1 = runtime.plus(Runtime.stackDepth, 3);
           Runtime.stackDepth = tmp1;
           tmp2 = cont.resume(value1);
           tmp = tmp2;

@@ -350,8 +350,8 @@ fun repeat(x) = lazy of () => LzCons(x, repeat(x))
 // =====================
 
 
-fun stringOfFloat(x) = x + ""
-fun stringOfInt(x) = x + ""
+fun stringOfFloat(x) = String(x)
+fun stringOfInt(x) = String(x)
 fun stringConcat(x, y) = x + y
 fun stringListConcat(ls) = if ls is
   Nil then ""

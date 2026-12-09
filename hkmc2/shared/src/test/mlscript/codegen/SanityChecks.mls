@@ -12,7 +12,7 @@ f(2, 3)
 //│ let f;
 //│ f = function f(x, y) {
 //│   runtime.checkArgs("f", 2, arguments.length);
-//│   return x + y
+//│   return runtime.plus(x, y)
 //│ };
 //│ block$res2 = 5;
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -26,7 +26,7 @@ f(2, 3)
 //│ let f1, f2;
 //│ f2 = function f(x, y) {
 //│   runtime.checkArgs("f", 2, arguments.length);
-//│   return x + y
+//│   return runtime.plus(x, y)
 //│ };
 //│ f1 = f2;
 //│ block$res3 = 5;
@@ -50,7 +50,7 @@ fun f2(x, y) = x + y
 unchecked(f2)(2)
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
 //│ let f21;
-//│ f21 = function f2(x, y) { return x + y }; block$res6 = runtime.safeCall(f21(2));
+//│ f21 = function f2(x, y) { return runtime.plus(x, y) }; block$res6 = runtime.safeCall(f21(2));
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = NaN
 
@@ -73,8 +73,8 @@ unchecked(f)(3)(4)
 //│   runtime.checkArgs("f", 1, arguments.length);
 //│   return (y, z) => {
 //│     let tmp;
-//│     tmp = x + y;
-//│     return tmp + z
+//│     tmp = runtime.plus(x, y);
+//│     return runtime.plus(tmp, z)
 //│   }
 //│ };
 //│ block$res8 = runtime.safeCall(f3(3)(4));
@@ -136,11 +136,11 @@ unchecked(Cls(1, 2)).f(3, 4)(5)
 //│     runtime.checkArgs("f", 2, arguments.length);
 //│     return (q, s) => {
 //│       let tmp3, tmp4, tmp5, tmp6;
-//│       tmp3 = this.x + this.y;
-//│       tmp4 = tmp3 + z;
-//│       tmp5 = tmp4 + p;
-//│       tmp6 = tmp5 + q;
-//│       return tmp6 + s
+//│       tmp3 = runtime.plus(this.x, this.y);
+//│       tmp4 = runtime.plus(tmp3, z);
+//│       tmp5 = runtime.plus(tmp4, p);
+//│       tmp6 = runtime.plus(tmp5, q);
+//│       return runtime.plus(tmp6, s)
 //│     }
 //│   }
 //│   toString() { return runtime.render(this); }

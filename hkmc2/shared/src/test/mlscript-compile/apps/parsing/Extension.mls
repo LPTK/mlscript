@@ -32,8 +32,8 @@ fun extendKeyword(tree: Tree) =
       let leftPrec' = parsePrecedenceTree(leftPrec)
       let rightPrec' = parsePrecedenceTree(rightPrec)
       Keywords.keyword(name, leftPrec', rightPrec')
-    else print of "expect a string literal but found " + keyword
-  else print of "expect a tuple but found " + tree
+    else print of "expect a string literal but found " + String(keyword)
+  else print of "expect a tuple but found " + String(tree)
 
 // * Add an empty parse rule to the map associated with the given name.
 fun newCategory(tree: Tree) =
@@ -44,7 +44,7 @@ fun newCategory(tree: Tree) =
         Rules.syntaxKinds |> MutMap.insert(name, ParseRule.ParseRule(name, Nil))
         Rules.extendedKinds.add(name)
   else
-    print of "expect a string literal but found " + tree
+    print of "expect a string literal but found " + String(tree)
 
 pattern OpenCategory = "term" | "type" | "decl"
 pattern ClosedCategory = "ident" | "typevar"

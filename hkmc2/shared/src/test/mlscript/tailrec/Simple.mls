@@ -36,7 +36,7 @@ fun f(x) = f(f(x) + 1)
 //│   loopLabel: while (true) {
 //│     let tmp, tmp1;
 //│     tmp = f3(x);
-//│     tmp1 = tmp + 1;
+//│     tmp1 = runtime.plus(tmp, 1);
 //│     x = tmp1;
 //│     continue loopLabel;
 //│   }

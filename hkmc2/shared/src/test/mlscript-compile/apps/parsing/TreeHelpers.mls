@@ -22,7 +22,7 @@ fun indented(text: Str) = text.split("\n").join("\n  ")
 
 fun showAsTree(thing) =
   fun itemize(something) = if something is
-    Some(content) then tuple of ["Some of " + go(content)], []
+    Some(content) then tuple of ("Some of " + go(content)), []
     None then tuple of "None", []
     head :: tail then
       let

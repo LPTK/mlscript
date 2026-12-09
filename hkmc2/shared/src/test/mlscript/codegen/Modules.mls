@@ -81,7 +81,7 @@ module M with
 //│       static [definitionMetadata] = ["class", "D", []];
 //│     });
 //│     M.x = 1;
-//│     tmp = M.x + 1;
+//│     tmp = runtime.plus(M.x, 1);
 //│     M.y = tmp;
 //│   }
 //│   toString() { return runtime.render(this); }

@@ -39,13 +39,13 @@ fun f() =
 //│     pc = runtime.resumePc /* as! Int */;
 //│     saveOffset = runtime.resumeIdx /* as! Int */;
 //│     i = runtime.resumeArr.at(saveOffset) /* as! Int */;
-//│     saveOffset = saveOffset + 1;
+//│     saveOffset = runtime.plus(saveOffset, 1);
 //│     j = runtime.resumeArr.at(saveOffset) /* as! Int */;
-//│     saveOffset = saveOffset + 1;
+//│     saveOffset = runtime.plus(saveOffset, 1);
 //│     k = runtime.resumeArr.at(saveOffset) /* as! Int */;
-//│     saveOffset = saveOffset + 1;
+//│     saveOffset = runtime.plus(saveOffset, 1);
 //│     scrut = runtime.resumeArr.at(saveOffset) /* as! Bool */;
-//│     saveOffset = saveOffset + 1;
+//│     saveOffset = runtime.plus(saveOffset, 1);
 //│     tmp = runtime.resumeArr.at(saveOffset);
 //│     runtime.resumePc = -1;
 //│   }
@@ -74,7 +74,7 @@ fun f() =
 //│           return runtime.Unit
 //│         }
 //│       } else {
-//│         return j / i
+//│         return runtime.div(j, i)
 //│       }
 //│     case 2:
 //│       tmp = runtime.resumeValue;
@@ -87,7 +87,7 @@ fun f() =
 //│       }
 //│     case 1:
 //│       runtime.resumeValue;
-//│       return j / i;
+//│       return runtime.div(j, i);
 //│   }
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

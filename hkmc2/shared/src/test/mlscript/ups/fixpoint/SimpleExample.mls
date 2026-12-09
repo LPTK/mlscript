@@ -10,7 +10,7 @@ data class Add(val lhs, val rhs) with
   print("new Add(" + render(lhs) + ", " + render(rhs) + ")")
 
 pattern Step =
-  | Add(Lit(a), Lit(b)) => (let c = a + b in print("reduce " + a + " + " + b + " = " + c); Lit(c))
+  | Add(Lit(a), Lit(b)) => (let c = a + b in print("reduce " + String(a) + " + " + String(b) + " = " + String(c)); Lit(c))
   | Add(Step, _)
   | Add(Lit, Step)
 
@@ -38,18 +38,21 @@ pattern Steps = @compile (Step as Steps | _)
 //│               set result2$ = rhs1.result﹖;
 //│               match result2$
 //│                 MatchSuccess⁰ =>
-//│                   let inlinedVal1, a, b, c, tmp3, tmp4, tmp5, tmp6, tmp7;
+//│                   let inlinedVal1, a, b, c, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10;
 //│                   set bindings1 = result2$.bindings⁰;
 //│                   set tmp2 = { ...bindings, ...bindings1 };
 //│                   set a = tmp2.a﹖;
 //│                   set b = tmp2.b﹖;
 //│                   set c = (+⁰(a, b) as! Int⁰);
-//│                   set tmp3 = +⁰("reduce ", a);
-//│                   set tmp4 = +⁰(tmp3, " + ");
-//│                   set tmp5 = +⁰(tmp4, b);
-//│                   set tmp6 = +⁰(tmp5, " = ");
-//│                   set tmp7 = +⁰(tmp6, c);
-//│                   do Predef⁰.print⁰(tmp7);
+//│                   set tmp3 = globalThis⁰.String⁰(a);
+//│                   set tmp4 = +⁰("reduce ", tmp3);
+//│                   set tmp5 = +⁰(tmp4, " + ");
+//│                   set tmp6 = globalThis⁰.String⁰(b);
+//│                   set tmp7 = +⁰(tmp5, tmp6);
+//│                   set tmp8 = +⁰(tmp7, " = ");
+//│                   set tmp9 = globalThis⁰.String⁰(c);
+//│                   set tmp10 = +⁰(tmp8, tmp9);
+//│                   do Predef⁰.print⁰(tmp10);
 //│                   set inlinedVal1 = Lit⁰(c);
 //│                   return new runtime⁰.MatchSuccess⁰(inlinedVal1, null)
 //│                 else

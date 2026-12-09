@@ -27,7 +27,7 @@ class Foo with
 //│     let tmp, tmp1, tmp2;
 //│     tmp = runtime.checkCall(this.#y());
 //│     tmp1 = runtime.checkCall(this.#y());
-//│     tmp2 = tmp + tmp1;
+//│     tmp2 = runtime.plus(tmp, tmp1);
 //│     runtime.checkCall(Predef.print(tmp2));
 //│   }
 //│   #y() {
@@ -181,7 +181,7 @@ object Example {
 //│   #x;
 //│   get test() {
 //│     let tmp1;
-//│     tmp1 = Example1.#x + 1;
+//│     tmp1 = runtime.plus(Example1.#x, 1);
 //│     Example1.#x = tmp1;
 //│     return Example1.#x;
 //│   }

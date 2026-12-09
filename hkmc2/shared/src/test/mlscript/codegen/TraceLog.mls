@@ -19,11 +19,11 @@ fun fib(a) = if
 //│   if (scrut === true) {
 //│     tmp = a;
 //│   } else {
-//│     tmp1 = a - 1;
+//│     tmp1 = runtime.minus(a, 1);
 //│     tmp2 = fib(tmp1);
-//│     tmp3 = a - 2;
+//│     tmp3 = runtime.minus(a, 2);
 //│     tmp4 = fib(tmp3);
-//│     tmp = tmp2 + tmp4;
+//│     tmp = runtime.plus(tmp2, tmp4);
 //│   }
 //│   traceLogResInspected = globalThis.util.inspect(tmp);
 //│   traceLogRetMsg = globalThis.String.prototype.concat.call("=> ", traceLogResInspected);
@@ -78,7 +78,7 @@ f(5)
 
 abstract class E: S | N
 data class S(x) with
-  fun toString() = "S(" + x + "): " + toInt(succ(x))
+  fun toString() = "S(" + String(x) + "): " + String(toInt(succ(x)))
 class N() with
   fun toString() = "N: 0" 
 fun succ(x) = S(x)

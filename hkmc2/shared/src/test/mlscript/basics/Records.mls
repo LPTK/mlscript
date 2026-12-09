@@ -168,9 +168,9 @@ let graphics = new Set of tuple of
 
 fun showProps(x, y, props) = Object.entries(props)
   Iter.mapping of case
-    ["x", x'] then "x: " + (x + x')
-    ["y", y'] then "y: " + (y + y')
-    [k, v] then k + ": " + v
+    ["x", x'] then "x: " + String(x + x')
+    ["y", y'] then "y: " + String(y + y')
+    [k, v] then k + ": " + String(v)
   Iter.joined(", ")
 
 fun output(i, s) = print of "  ".repeat(i) + s

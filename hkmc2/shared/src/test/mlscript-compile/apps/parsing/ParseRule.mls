@@ -50,7 +50,7 @@ module Choice with
   let ensureChoices(xs, name) = xs
     Iter.zippingWithIndex()
     Iter.each of case [item, index] then
-      check(item is Choice, name + ": element [" + index + "] is not Choice")
+      check(item is Choice, name + ": element [" + String(index) + "] is not Choice")
   
   // Shorthands for constructing rule choices.
   fun keyword(keyword: Keywords.Keyword)(...choices) =
@@ -259,7 +259,7 @@ data class ParseRule[A](name: Str, mut val choices: Stack[Choice[A]]) with
         let init' = go(init, false).1
         (if opt then "[" + init' + "]" else "(" + init' + ")") + tail(rest).1
       Choice.End then ""
-      other then "<unknown:" + other + ">"
+      other then "<unknown:" + String(other) + ">"
     
     // Display the remaining list of choices.
     // ++ fun tail(rest) = if rest is ParseRule(_, choices) and

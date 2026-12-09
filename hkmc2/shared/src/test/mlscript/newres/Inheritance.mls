@@ -31,10 +31,10 @@ class Bar(y) extends Foo(y + 1) {
 //│   }
 //│   constructor(y) {
 //│     let tmp;
-//│     tmp = y + 1;
+//│     tmp = runtime.plus(y, 1);
 //│     super(tmp);
 //│     let tmp1;
-//│     tmp1 = this.x + 1;
+//│     tmp1 = runtime.plus(this.x, 1);
 //│     this.z = tmp1;
 //│   }
 //│   toString() { return runtime.render(this); }

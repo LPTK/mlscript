@@ -1,0 +1,135 @@
+:.
+
+// An `Int` is a JS number when it is a safe integer, and a BigInt otherwise. The arithmetic operators compute
+// exactly on `Int`s, moving between the two representations as results leave and reenter the safe integers.
+9007199254740991 + 1
+//│ = 9007199254740992n
+
+9007199254740991 * 9007199254740991
+//│ = 81129638414606663681390495662081n
+
+-9007199254740991 - 1
+//│ = -9007199254740992n
+
+let big = 9007199254740993
+//│ big = 9007199254740993n
+
+big - 2
+//│ = 9007199254740991
+
+big - big
+//│ = 0
+
+[-big, +big]
+//│ = [-9007199254740993n, 9007199254740993n]
+
+fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
+fact(25)
+//│ = 15511210043330985984000000n
+
+// Each integer has a single representation, so the comparisons and equalities of JS apply to `Int`s.
+[big === 9007199254740991 + 2, big == 9007199254740993, big < big + 1, fact(25) > 1]
+//│ = [true, true, true, true]
+
+// Integer literals beyond the safe integers are BigInt literals.
+:sjs
+[9007199254740991, 9007199254740992, -123456789012345678901234567890]
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ return globalThis.Object.freeze([
+//│   9007199254740991,
+//│   9007199254740992n,
+//│   -123456789012345678901234567890n
+//│ ])
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = [9007199254740991, 9007199254740992n, -123456789012345678901234567890n]
+
+
+// Division gives a `Num`, which is a JS number.
+[7 / 2, fact(25) / fact(23), big / 1]
+//│ = [3.5, 600, 9007199254740992]
+
+// The remainder of `Int`s is exact, and NaN for a zero divisor.
+[7 % 2, -7 % 2, big % 10, 5 % 0, big % 0]
+//│ = [1, -1, 3, NaN, NaN]
+
+// An operation of an `Int` with a `Num` that is not an `Int` computes on numbers.
+[big + 0.5, 0.5 * big, 1 + 0.5]
+//│ = [9007199254740992, 4503599627370496, 1.5]
+
+// Integral numbers beyond the safe integers are not `Int`s, since the BigInt of the same integer is.
+[1 is Int, big is Int, 0.5 is Int, 1e20 is Int, big is Num, 0.5 is Num, "1" is Num]
+//│ = [true, true, false, false, true, true, false]
+
+
+// `+` concatenates strings, but rejects a string with another value, and the other arithmetic operators reject
+// strings. This holds whether or not the types of the operands are known statically.
+"a" + "b"
+//│ = "ab"
+
+:noInline
+fun add(x, y) = x + y
+add("a", "b")
+//│ = "ab"
+
+:re
+"n = " + big
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
+
+:re
+add(1, "a")
+//│ ═══[RUNTIME ERROR] TypeError: `+` was applied to a string and a value that is not a string
+
+:re
+fun double(x) = x * 2
+double("3")
+//│ ═══[RUNTIME ERROR] TypeError: An arithmetic operator was applied to a string
+
+"n = " + String(big)
+//│ = "n = 9007199254740993"
+
+
+// JS functions take numbers: `Number` converts a large `Int` to the closest number.
+:re
+Math.sqrt(big)
+//│ ═══[RUNTIME ERROR] TypeError: Cannot convert a BigInt value to a number
+
+Math.sqrt(Number(big))
+//│ = 94906265.62425156
+
+
+// Operands that are statically `Int`s use the runtime functions, but statically known strings, BigInts and
+// fixed-size numbers use the JS operators.
+:sjs
+fun sum(x: Int, y: Int) = x + y
+fun concat(x: Str, y: Str) = x + y
+fun bigSum(x: BigInt, y: BigInt) = x + y
+[sum(1, 2), concat("a", "b"), bigSum(BigInt(1), BigInt(2))]
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let bigSum, sum, concat, tmp27, tmp28, inlinedVal;
+//│ sum = function sum(x, y) {
+//│   return runtime.plus(x, y)
+//│ };
+//│ concat = function concat(x, y) {
+//│   return x + y
+//│ };
+//│ bigSum = function bigSum(x, y) {
+//│   return x + y
+//│ };
+//│ tmp27 = runtime.safeCall(globalThis.BigInt(1));
+//│ tmp28 = runtime.safeCall(globalThis.BigInt(2));
+//│ inlinedVal = tmp27 + tmp28;
+//│ return globalThis.Object.freeze([ 3, "ab", inlinedVal ])
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = [3, "ab", 3n]
+
+// The runtime functions apply the JS operators to BigInts within the safe integers, which are values of the
+// `BigInt` type and not `Int`s.
+:noInline
+fun quotient(x, y) = x / y
+[add(BigInt(1), BigInt(2)), quotient(BigInt(7), BigInt(2)), quotient(7, 2)]
+//│ = [3n, 3n, 3.5]
+
+:re
+add(BigInt(1), 2)
+//│ ═══[RUNTIME ERROR] TypeError: Cannot mix BigInt and other types, use explicit conversions
+

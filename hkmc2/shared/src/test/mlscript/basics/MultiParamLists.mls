@@ -22,7 +22,10 @@ f(42)
 
 fun f(n1: Int)(n2: Int): Int =  (10 * n1 + n2)
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let f1; f1 = function f(n1) { return (n2) => { let tmp; tmp = 10 * n1; return tmp + n2 } };
+//│ let f1;
+//│ f1 = function f(n1) {
+//│   return (n2) => { let tmp; tmp = runtime.times(10, n1); return runtime.plus(tmp, n2) }
+//│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 // TODO compile this to
@@ -46,10 +49,10 @@ fun f(n1: Int)(n2: Int)(n3: Int): Int = 10 * (10 * n1 + n2) + n3
 //│ };
 //│ f$worker = function f$worker(n1, n2, n3) {
 //│   let tmp, tmp1, tmp2;
-//│   tmp = 10 * n1;
-//│   tmp1 = tmp + n2;
-//│   tmp2 = 10 * tmp1;
-//│   return tmp2 + n3
+//│   tmp = runtime.times(10, n1);
+//│   tmp1 = runtime.plus(tmp, n2);
+//│   tmp2 = runtime.times(10, tmp1);
+//│   return runtime.plus(tmp2, n3)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -73,12 +76,12 @@ fun f(n1: Int)(n2: Int)(n3: Int)(n4: Int): Int = 10 * (10 * (10 * n1 + n2) + n3)
 //│ };
 //│ f$worker1 = function f$worker(n1, n2, n3, n4) {
 //│   let tmp, tmp1, tmp2, tmp3, tmp4;
-//│   tmp = 10 * n1;
-//│   tmp1 = tmp + n2;
-//│   tmp2 = 10 * tmp1;
-//│   tmp3 = tmp2 + n3;
-//│   tmp4 = 10 * tmp3;
-//│   return tmp4 + n4
+//│   tmp = runtime.times(10, n1);
+//│   tmp1 = runtime.plus(tmp, n2);
+//│   tmp2 = runtime.times(10, tmp1);
+//│   tmp3 = runtime.plus(tmp2, n3);
+//│   tmp4 = runtime.times(10, tmp3);
+//│   return runtime.plus(tmp4, n4)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 

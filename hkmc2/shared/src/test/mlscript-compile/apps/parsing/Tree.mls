@@ -177,7 +177,7 @@ module Tree with
       _ :: _ then tree Iter.fromStack() Iter.mapping(wrap) Iter.joined(" :: ") + " :: Nil"
       Nil then "Nil"
       [..trees] then "[" + trees Iter.mapping(wrap) Iter.joined(", ") + "]"
-      else "<unexpected:" + tree + ">"
+      else "<unexpected:" + String(tree) + ">"
     wrap(tree)
   
   fun infix(op)(lhs, rhs) = Infix(op, lhs, rhs)

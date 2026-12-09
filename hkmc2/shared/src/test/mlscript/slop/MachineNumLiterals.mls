@@ -369,12 +369,12 @@ fun bitsU64(x: UInt64) = x.bitPattern
 //│ inlinedVal6 = globalThis.BigInt.asIntN(64, 9223372036854775808n);
 //│ inlinedVal7 = globalThis.BigInt.asIntN(64, 7n);
 //│ return globalThis.Object.freeze([
-//│   globalThis.Number(inlinedVal5),
-//│   globalThis.Number(inlinedVal6),
-//│   globalThis.Number(inlinedVal7)
+//│   runtime.intOfBigInt(inlinedVal5),
+//│   runtime.intOfBigInt(inlinedVal6),
+//│   runtime.intOfBigInt(inlinedVal7)
 //│ ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
-//│ = [-1, -9223372036854776000, 7]
+//│ = [-1, -9223372036854775808n, 7]
 
 // The constructor of an unsigned type builds a number from its bit pattern.
 :sjs
@@ -484,9 +484,9 @@ isMax(UInt32(4294967295))
 :sjs
 Int64(9007199254740993).value
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ return globalThis.Number(9007199254740993n)
+//│ return runtime.intOfBigInt(9007199254740993n)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
-//│ = 9007199254740992
+//│ = 9007199254740993n
 
 fun toNum(x: Float32) = x.value
 toNum(Float32(0.1))

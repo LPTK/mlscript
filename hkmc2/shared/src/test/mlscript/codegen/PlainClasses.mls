@@ -168,11 +168,11 @@ class Foo with
 //│   }
 //│   constructor() {
 //│     this.x = 1;
-//│     this.#y = this.x + 1;
+//│     this.#y = runtime.plus(this.x, 1);
 //│   }
 //│   #y;
 //│   z() {
-//│     return this.#y + this.x
+//│     return runtime.plus(this.#y, this.x)
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Foo"];
@@ -225,12 +225,12 @@ class Foo with
 //│     this.x = 1;
 //│   }
 //│   foo(y) {
-//│     return this.x + y
+//│     return runtime.plus(this.x, y)
 //│   }
 //│   bar(z) {
 //│     let tmp;
 //│     tmp = this.foo(z);
-//│     return tmp + 1
+//│     return runtime.plus(tmp, 1)
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Foo"];

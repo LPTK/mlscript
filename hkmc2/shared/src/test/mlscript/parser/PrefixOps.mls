@@ -60,7 +60,9 @@
 :sjs
 +
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let lambda; lambda = (undefined, function (arg1, arg2) { return arg1 + arg2 }); return lambda
+//│ let lambda;
+//│ lambda = (undefined, function (arg1, arg2) { return runtime.plus(arg1, arg2) });
+//│ return lambda
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 

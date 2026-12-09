@@ -43,13 +43,13 @@ class A(x) with
 //│   static ctor(buf, idx) {
 //│     return (x) => {
 //│       let idx1, idx2, idx3, idx4, idx5;
-//│       idx5 = idx + 0;
+//│       idx5 = runtime.plus(idx, 0);
 //│       buf.buf[idx5] = x;
-//│       idx1 = idx + 0;
-//│       idx4 = idx + 1;
+//│       idx1 = runtime.plus(idx, 0);
+//│       idx4 = runtime.plus(idx, 1);
 //│       buf.buf[idx4] = buf.buf[idx1];
-//│       idx2 = idx + 1;
-//│       idx3 = idx + 2;
+//│       idx2 = runtime.plus(idx, 1);
+//│       idx3 = runtime.plus(idx, 2);
 //│       buf.buf[idx3] = buf.buf[idx2];
 //│       return idx
 //│     }
@@ -57,15 +57,15 @@ class A(x) with
 //│   static f(buf, idx) {
 //│     return (y) => {
 //│       let tmp, tmp1, idx1, idx2, idx3, idx4, idx5;
-//│       idx1 = idx + 1;
-//│       tmp = buf.buf[idx1] + 1;
-//│       idx5 = idx + 1;
+//│       idx1 = runtime.plus(idx, 1);
+//│       tmp = runtime.plus(buf.buf[idx1], 1);
+//│       idx5 = runtime.plus(idx, 1);
 //│       buf.buf[idx5] = tmp;
-//│       idx2 = idx + 2;
-//│       tmp1 = buf.buf[idx2] + 2;
-//│       idx4 = idx + 2;
+//│       idx2 = runtime.plus(idx, 2);
+//│       tmp1 = runtime.plus(buf.buf[idx2], 2);
+//│       idx4 = runtime.plus(idx, 2);
 //│       buf.buf[idx4] = tmp1;
-//│       idx3 = idx + 1;
+//│       idx3 = runtime.plus(idx, 1);
 //│       return buf.buf[idx3]
 //│     }
 //│   }
@@ -76,9 +76,9 @@ class A(x) with
 //│   set z(value) { this.#z = value; }
 //│   f(y) {
 //│     let tmp, tmp1;
-//│     tmp = this.#x1 + 1;
+//│     tmp = runtime.plus(this.#x1, 1);
 //│     this.#x1 = tmp;
-//│     tmp1 = this.z + 2;
+//│     tmp1 = runtime.plus(this.z, 2);
 //│     this.z = tmp1;
 //│     return this.#x1
 //│   }

@@ -19,11 +19,11 @@ class Lock(mut val locked) with
     set locked = false
 
 fun f(h: ThreadEffect, x) =
-  print("f " + x)
+  print("f " + String(x))
   h.yld()
-  print("f " + x)
+  print("f " + String(x))
   h.yld()
-  print("f " + x)
+  print("f " + String(x))
 
 fun main(h: ThreadEffect) =
   print("main start")
@@ -99,11 +99,11 @@ val tasks = mut []
 //│ tasks = []
 
 fun f(x)(h: ThreadEffect) =
-  print("f " + x)
+  print("f " + String(x))
   h.yld()
-  print("f " + x)
+  print("f " + String(x))
   h.yld()
-  print("f " + x)
+  print("f " + String(x))
 
 fun main(h: ThreadEffect) =
   print("main start")

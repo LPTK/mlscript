@@ -50,7 +50,7 @@ fun test() =
 //│   };
 //│   tmp = whoops();
 //│   tmp1 = whoops();
-//│   return tmp + tmp1
+//│   return runtime.plus(tmp, tmp1)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -181,11 +181,11 @@ fun baz() =
 //│   };
 //│   lambda = (undefined, function (x, y) {
 //│     let tmp, tmp1, tmp2, tmp3;
-//│     tmp = x + y;
+//│     tmp = runtime.plus(x, y);
 //│     tmp1 = w();
-//│     tmp2 = tmp + tmp1;
+//│     tmp2 = runtime.plus(tmp, tmp1);
 //│     tmp3 = z();
-//│     return tmp2 + tmp3
+//│     return runtime.plus(tmp2, tmp3)
 //│   });
 //│   return lambda
 //│ };
@@ -212,10 +212,12 @@ fun a() =
 //│   };
 //│   c = function c() {
 //│     let d, tmp, tmp1;
-//│     d = function d() { return 2 };
+//│     d = function d() {
+//│       return 2
+//│     };
 //│     tmp = b();
 //│     tmp1 = d();
-//│     return tmp + tmp1
+//│     return runtime.plus(tmp, tmp1)
 //│   };
 //│   return c
 //│ };
@@ -263,10 +265,12 @@ fun c() =
 //│   };
 //│   d = function d() {
 //│     let e, tmp, tmp1;
-//│     e = function e() { return 1 };
+//│     e = function e() {
+//│       return 1
+//│     };
 //│     tmp = e();
 //│     tmp1 = f();
-//│     return tmp + tmp1
+//│     return runtime.plus(tmp, tmp1)
 //│   };
 //│   return d()
 //│ };

@@ -339,9 +339,42 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case s: Select if s.sanitize => doc"(${res})"
     case _ => res
   
-  /** The JS expression of literal `lit`. */
+  /** The function of the runtime that implements the builtin arithmetic operator `op` applied to `args`, if the JS
+    * operator does not implement it.
+    *
+    * An `Int` is a number when it is a safe integer, and a BigInt otherwise, and a `Num` can be an `Int`. The JS
+    * operators throw when they mix BigInts and numbers, and lose precision beyond the safe integers, so arithmetic on
+    * `Int`s and `Num`s goes through runtime functions that align their operands (see `RuntimeJS.mjs`). The runtime
+    * functions reject strings, except that `+` concatenates two strings.
+    *
+    * Operands that are statically of the `BigInt` type or of a fixed-size number type keep the semantics of the JS
+    * operators. The runtime functions apply the JS operators to BigInts within the safe integers, which are not
+    * `Int`s, but take BigInts beyond them for `Int`s. So the result of an operator on a value of the `BigInt` type
+    * beyond the safe integers depends on whether its type is statically known, which can change with inlining. The
+    * JS `+` also concatenates two operands that are statically `Str`s, as the runtime function does.
+    */
+  private def arithmeticFunction(op: Str, args: Ls[Arg]): Opt[Str] =
+    import semantics.BuiltinOperatorResults.PrimitiveClass
+    val fun = args match
+      case _ :: _ :: Nil => op match
+        case "+" => S("plus")
+        case "-" => S("minus")
+        case "*" => S("times")
+        case "/" => S("div")
+        case "%" => S("mod")
+        case _ => N
+      case _ :: Nil => if op === "+" then S("pos") else N
+      case _ => N
+    def keepsOperator(arg: Arg) = arg.spread.isDefined || ErasedType.isFixedSizeNumber(arg.value) ||
+      ErasedType.primitiveClassOf(arg.value).contains(PrimitiveClass.BigInt)
+    def concatenates = op === "+" && args.sizeIs == 2 &&
+      args.forall(arg => ErasedType.primitiveClassOf(arg.value).contains(PrimitiveClass.Str))
+    fun.filterNot(_ => concatenates || args.exists(keepsOperator))
+
+  /** The JS expression of literal `lit`. An `Int` literal beyond the safe integers is a BigInt. */
   private def literal(lit: syntax.Literal): Str = lit match
     case Tree.MachineNumLit(num) => machineNumLiteral(num)
+    case Tree.IntLit(value) if value > JSBuilder.maxSafeInteger || value < -JSBuilder.maxSafeInteger => s"${value}n"
     case _ => lit.idStr
   
   @tailrec
@@ -373,15 +406,19 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
           val name = escapeStringCharacters(target.describe).replace("*/", "* /")
           doc"${valueDoc} /* as${if check then "!" else "!!"} $name */"
         case _ => valueDoc
-    case Call(Value.SimpleRef(l: BuiltinSymbol), (lhs :: rhs :: Nil) :: Nil) if !l.functionLike =>
-      if l.binary then
-        val res = doc"${operand(lhs)} ${l.nme} ${operand(rhs)}"
-        if needsParens(l.nme) then doc"(${res})" else res
+    case Call(Value.SimpleRef(l: BuiltinSymbol), (args @ (lhs :: rhs :: Nil)) :: Nil) if !l.functionLike =>
+      if l.binary then arithmeticFunction(l.nme, args) match
+        case S(fun) => doc"$runtimeVar.$fun(${operand(lhs)}, ${operand(rhs)})"
+        case N =>
+          val res = doc"${operand(lhs)} ${l.nme} ${operand(rhs)}"
+          if needsParens(l.nme) then doc"(${res})" else res
       else errExpr(msg"Cannot call non-binary builtin symbol '${l.nme}'")
-    case Call(Value.SimpleRef(l: BuiltinSymbol), (rhs :: Nil) :: Nil) if !l.functionLike =>
-      if l.unary then
-        val res = doc"${l.nme} ${operand(rhs)}"
-        if needsParens(l.nme) then doc"(${res})" else res
+    case Call(Value.SimpleRef(l: BuiltinSymbol), (args @ (rhs :: Nil)) :: Nil) if !l.functionLike =>
+      if l.unary then arithmeticFunction(l.nme, args) match
+        case S(fun) => doc"$runtimeVar.$fun(${operand(rhs)})"
+        case N =>
+          val res = doc"${l.nme} ${operand(rhs)}"
+          if needsParens(l.nme) then doc"(${res})" else res
       else errExpr(msg"Cannot call non-unary builtin symbol '${l.nme}'")
     case Call(Value.SimpleRef(l: BuiltinSymbol), args :: Nil) =>
       if l.functionLike then
@@ -389,9 +426,12 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         doc"${l.nme}(${argsDoc})"
       else errExpr(msg"Illegal arity for builtin symbol '${l.nme}'")
     
-    case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
-      val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"
-      if needsParens(jsOp) then doc"(${res})" else res
+    case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (args @ (lhs :: rhs :: Nil)) :: Nil) =>
+      arithmeticFunction(jsOp, args) match
+        case S(fun) => doc"$runtimeVar.$fun(${operand(lhs)}, ${operand(rhs)})"
+        case N =>
+          val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"
+          if needsParens(jsOp) then doc"(${res})" else res
     case c @ Call(fun: SuperSelect, argss) =>
       val first = argss.head.map(argument)
       val base = doc"${result(fun)}.call(${(result(fun.qual) :: first).mkDocument(", ")})"
@@ -426,7 +466,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     // * as numbers. A `UInt32` or a `UInt64` is a non-negative number, whose bit pattern is the signed number of the
     // * same low bits.
     case MachineNumFieldRead(tpe, qual) => tpe match
-      case syntax.MachineNumType.Int64 => doc"globalThis.Number(${result(qual)})"
+      case syntax.MachineNumType.Int64 => doc"$runtimeVar.intOfBigInt(${result(qual)})"
       case syntax.MachineNumType.UInt32 => doc"(${result(qual)} | 0)"
       case syntax.MachineNumType.UInt64 => doc"globalThis.BigInt.asIntN(64, ${result(qual)})"
       // Erasing `.value` can expose a literal as the receiver of another selection.
@@ -938,9 +978,9 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
           // [invariant:0] If the class represented by `cls` does not exist at
           // runtime, then `pth` is a dummy value and should be discarded.
           case Elaborator.ctx.builtins.Str => doc"typeof $sd === 'string'"
-          case Elaborator.ctx.builtins.Num => doc"typeof $sd === 'number'"
+          case Elaborator.ctx.builtins.Num => doc"$runtimeVar.isNum($sd)"
           case Elaborator.ctx.builtins.Bool => doc"typeof $sd === 'boolean'"
-          case Elaborator.ctx.builtins.Int => doc"globalThis.Number.isInteger($sd)"
+          case Elaborator.ctx.builtins.Int => doc"$runtimeVar.isInt($sd)"
           case Elaborator.ctx.builtins.BigInt => doc"typeof $sd === 'bigint'"
           case Elaborator.ctx.builtins.Symbol => doc"typeof $sd === 'symbol'"
           case Elaborator.ctx.builtins.TypedArray =>
@@ -1189,6 +1229,9 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
 
 
 object JSBuilder:
+  
+  /** The largest integer that JS numbers represent along with all smaller integers, `Number.MAX_SAFE_INTEGER`. */
+  val maxSafeInteger: BigInt = BigInt(9007199254740991L)
   
   val builtinOpsBase: Ls[Str] = Ls(
     "+", "-", "*", "/", "%",

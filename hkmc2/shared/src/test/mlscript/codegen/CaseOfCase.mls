@@ -21,7 +21,7 @@ fun test(x) =
 //│   let arg$Some$0$, arg$Some$0$1, tmp, tmp1;
 //│   if (x instanceof Some1.class) {
 //│     arg$Some$0$1 = x.value;
-//│     tmp = arg$Some$0$1 + 1;
+//│     tmp = runtime.plus(arg$Some$0$1, 1);
 //│     tmp1 = Some1(tmp);
 //│     arg$Some$0$ = tmp1.value;
 //│     return Predef.print(arg$Some$0$)

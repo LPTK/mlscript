@@ -71,7 +71,7 @@ fun toElements(diagrams) =
     Iter.mapping of case [caption, svg] then
       elem("figure", id: caption) of
         elem("figcaption") of caption
-        svg
+        String(svg)
     Iter.toArray()
 
 fs.writeFileSync of

@@ -142,7 +142,7 @@ add3(1)
 fun test(x) =
   {- x} \ 2
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let test; test = function test(x) { return x - 2 };
+//│ let test; test = function test(x) { return runtime.minus(x, 2) };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :expect 3

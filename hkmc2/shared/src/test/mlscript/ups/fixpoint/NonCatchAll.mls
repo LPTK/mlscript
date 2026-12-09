@@ -241,7 +241,7 @@ fastEvalToValue(stuck)
 
 
 pattern AddStep =
-  | Add(Lit(a), Lit(b)) => (let c = a + b in print("reduce " + a + " + " + b + " = " + c); Lit(c))
+  | Add(Lit(a), Lit(b)) => (let c = a + b in print("reduce " + String(a) + " + " + String(b) + " = " + String(c)); Lit(c))
   | Add(AddStep, _)
   | Add(Lit, AddStep)
 

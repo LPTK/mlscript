@@ -89,8 +89,8 @@ A.sum(20000)
 //│       if (scrut === true) {
 //│         return acc
 //│       }
-//│       tmp = n - 1;
-//│       tmp1 = n + acc;
+//│       tmp = runtime.minus(n, 1);
+//│       tmp1 = runtime.plus(n, acc);
 //│       n = tmp;
 //│       acc = tmp1;
 //│       continue loopLabel;

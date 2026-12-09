@@ -157,7 +157,7 @@ fun loadImports(base: Str, paths: Array[Str], imports: dyn, native: dyn): dyn =
   // side effects even though ES-module caching still deduplicates a diamond.
   while i < paths.length do
     let loaded = handlers.await(native.importModule(relativeUrl(paths.[i], base))) as dyn
-    set imports.("module" + i) = loaded.wasmExports
+    set imports.("module" + String(i)) = loaded.wasmExports
     set i += 1
   imports
 
@@ -222,7 +222,7 @@ class Worksheet(val runtime: dyn, val native: dyn) with
     let result = invoke(native, runtime, instance.exports.(entry), [], conversion)
     // Publish only after entry execution succeeds; later blocks must never import
     // storage from an initializer that failed halfway through.
-    set imports.("repl" + index) = instance.exports
+    set imports.("repl" + String(index)) = instance.exports
     result
 
 @async

@@ -103,7 +103,7 @@ module Foo with
   val res = Foo().foo
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let Foo1, tmp;
-//│ tmp = state + 1;
+//│ tmp = runtime.plus(state, 1);
 //│ state = tmp;
 //│ Foo1 = function Foo() {
 //│   return globalThis.Object.freeze(new Foo.class());

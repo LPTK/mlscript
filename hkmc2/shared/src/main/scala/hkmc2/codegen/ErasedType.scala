@@ -216,17 +216,7 @@ object ErasedType:
     if !BuiltinOperatorResults.approximates(op, operands.length) then N
     else S(ErasedType.ValueLike(rsc = S(false), {
       val builtins = ctx.builtins
-      def primitiveOf(operand: Path): Opt[PrimitiveClass] =
-        val actual = operand.erasedType_!.canonicalize
-        def within(cls: ClassSymbol) =
-          needsCast(actual, ErasedType.ValueLike(rsc = S(false), cls).canonicalize).contains(false)
-        if within(builtins.Int) then S(PrimitiveClass.Int)
-        else if within(builtins.Num) then S(PrimitiveClass.Num)
-        else if within(builtins.Str) then S(PrimitiveClass.Str)
-        else if within(builtins.Bool) then S(PrimitiveClass.Bool)
-        else if within(builtins.BigInt) then S(PrimitiveClass.BigInt)
-        else N
-      BuiltinOperatorResults(op, operands.map(primitiveOf)) match
+      BuiltinOperatorResults(op, operands.map(primitiveClassOf)) match
         case S(Alternative.Of(primitive) :: Nil) => primitive match
           case PrimitiveClass.Int => builtins.Int
           case PrimitiveClass.Num => builtins.Num
@@ -237,6 +227,30 @@ object ErasedType:
         // calls. Like applications without an approximation, they keep the top representation.
         case _ => builtins.Anything
     }))
+
+  /** The class of [[semantics.BuiltinOperatorResults]] that contains the values of `operand` according to its erased
+    * type, if there is one.
+    */
+  def primitiveClassOf(operand: Path)(using Ctx, State): Opt[semantics.BuiltinOperatorResults.PrimitiveClass] =
+    import semantics.BuiltinOperatorResults.PrimitiveClass
+    val builtins = ctx.builtins
+    val actual = operand.erasedType_!.canonicalize
+    def within(cls: ClassSymbol) =
+      needsCast(actual, ErasedType.ValueLike(rsc = S(false), cls).canonicalize).contains(false)
+    if within(builtins.Int) then S(PrimitiveClass.Int)
+    else if within(builtins.Num) then S(PrimitiveClass.Num)
+    else if within(builtins.Str) then S(PrimitiveClass.Str)
+    else if within(builtins.Bool) then S(PrimitiveClass.Bool)
+    else if within(builtins.BigInt) then S(PrimitiveClass.BigInt)
+    else N
+
+  /** Whether the values of `operand` are of a fixed-size number type that is not an `Int`, such as `Int32` or
+    * `Float64`, according to its erased type.
+    */
+  def isFixedSizeNumber(operand: Path)(using Ctx, State): Bool =
+    val actual = operand.erasedType_!.canonicalize
+    syntax.MachineNumType.values.iterator.filter(_ isnt syntax.MachineNumType.Int31).exists: tpe =>
+      needsCast(actual, machineNum(tpe).canonicalize).contains(false)
 
   /** Determines the direct parent from published metadata, treating a missing header as unknown. */
   private def parentOf(sym: BaseTypeSymbol): ClassHeader.Parent =

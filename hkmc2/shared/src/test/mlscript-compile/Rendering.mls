@@ -71,7 +71,7 @@ let symbolsForArray =
   start: "[", end: "]", separator: ",", empty: "[]", padding: true
 
 private fun symbolsForSet(n: Int) =
-  let headline = "Set(" + n + ") "
+  let headline = "Set(" + String(n) + ") "
   start: headline + "{", end: "}", separator: ",",
   empty: headline + "{}", padding: true
 
@@ -82,7 +82,7 @@ let symbolsForObject =
   start: "{", end: "}", entrySeparator: ",", keyValueSeparator: ": ", empty: "{}", padding: true
 
 private fun symbolsForMap(n: Int) =
-  let headline = "Map(" + n + ")"
+  let headline = "Map(" + String(n) + ")"
   start: headline + " {", end: "}",
   entrySeparator: ",", keyValueSeparator: " => ", empty: headline + " {}", padding: true
 
@@ -143,7 +143,7 @@ fun render(target, ...args): Str =
       emptyItemCount > 0 then
         let emptyItemCount' = emptyItemCount
         set emptyItemCount = 0
-        "<" + emptyItemCount' + " empty items>"
+        "<" + String(emptyItemCount') + " empty items>"
       i < length then
         let
           // The starting column if the current item is placed on the same line.
@@ -368,13 +368,13 @@ fun render(target, ...args): Str =
     visitedObjects.has(arg) and indent is null then visitedObjects.get(arg)
     visitingObjects.has(arg) and visitingObjects.get(arg) is
       // We have already found this circular reference before
-      Int as index then "ref'" + index
+      Int as index then "ref'" + String(index)
       // The first time we find a circular reference
       else
         let index = circularCounter
         set circularCounter += 1
         visitingObjects.set(arg, index)
-        "ref'" + index
+        "ref'" + String(index)
     else...
     // Otherwise, add this object to the visited objects
     // `null` is a marker for visited objects
@@ -446,7 +446,7 @@ fun render(target, ...args): Str =
           else renderObject(arg, level, keyLength, startPos, false)
     // We have finished visiting this object.
     let postfix = if visitingObjects.has(arg) and visitingObjects.get(arg) is
-      Int as index then " as ref'" + index
+      Int as index then " as ref'" + String(index)
       else ""
     let result = rendered + postfix
     // Add to the visited objects if the object is a circular reference.

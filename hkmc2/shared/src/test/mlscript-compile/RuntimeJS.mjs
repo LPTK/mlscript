@@ -1,4 +1,128 @@
+// An `Int` is a number when it is a safe integer, and a BigInt otherwise, so each integer has a single
+// representation. A `Num` that is not an `Int` is a number.
+const maxSafe = Number.MAX_SAFE_INTEGER;
+const maxSafeBig = BigInt(maxSafe);
+
+// A top-level `let` of a script, such as a REPL input, shadows the JS global of the same name in modules too. The
+// arithmetic operators refer to the globals they use through these constants, which are bound when this module loads.
+const toNumber = Number, toBigInt = BigInt, isSafeInteger = Number.isSafeInteger;
+
+// Whether the BigInt `n` is the representation of an `Int`, which it is outside the safe integers.
+function isBigIntInt(n) {
+  return n > maxSafeBig || n < -maxSafeBig;
+}
+
+// The `Int` of the integer `n`, a BigInt.
+function intOfBigInt(n) {
+  return n >= -maxSafeBig && n <= maxSafeBig ? toNumber(n) : n;
+}
+
+function rejectString(value) {
+  if (typeof value === "string") throw new TypeError("An arithmetic operator was applied to a string");
+}
+
+// How an arithmetic operator applies to two operands that are not both numbers:
+// - `INT`: they are `Int`s, at least one of which is a BigInt. The result is the `Int` of the result on BigInts.
+// - `FLOAT`: one is a BigInt `Int` and the other a number that is not an `Int`. The result is that on numbers.
+// - `NATIVE`: other operands, to which the operator applies with its JS semantics. These include the BigInts within
+//   the safe integers, which are values of the `BigInt` type and not `Int`s: as in JS, the operators compute a BigInt
+//   from two BigInts, and reject a BigInt with a number.
+// The arithmetic operators reject strings before classifying their operands, except `+` on two strings.
+const INT = 0, FLOAT = 1, NATIVE = 2;
+function alignment(lhs, rhs) {
+  if (typeof lhs === "bigint" && isBigIntInt(lhs)) {
+    if (typeof rhs === "number") return isSafeInteger(rhs) ? INT : FLOAT;
+    return typeof rhs === "bigint" && isBigIntInt(rhs) ? INT : NATIVE;
+  }
+  if (typeof rhs === "bigint" && isBigIntInt(rhs) && typeof lhs === "number") return isSafeInteger(lhs) ? INT : FLOAT;
+  return NATIVE;
+}
+
+// Whether the result of an arithmetic operator on the numbers `lhs` and `rhs` is the operator's result: it is, unless
+// both operands are `Int`s and the result lies beyond the safe integers, where it may be inexact. In that case, the
+// operator computes on BigInts instead.
+function exactOnNumbers(result, lhs, rhs) {
+  return result <= maxSafe && result >= -maxSafe || !(isSafeInteger(lhs) && isSafeInteger(rhs));
+}
+
 const RuntimeJS = {
+  // The builtin arithmetic operators. The compiler uses the JS operators where both operands of `+` are statically
+  // `Str`s, and where an operand is statically a `BigInt` or a fixed-size number.
+  // `+` concatenates two strings, and rejects a string with another value.
+  plus(lhs, rhs) {
+    if (typeof lhs === "number" && typeof rhs === "number") {
+      const result = lhs + rhs;
+      return exactOnNumbers(result, lhs, rhs) ? result : intOfBigInt(toBigInt(lhs) + toBigInt(rhs));
+    }
+    const lhsStr = typeof lhs === "string", rhsStr = typeof rhs === "string";
+    if (lhsStr && rhsStr) return lhs + rhs;
+    if (lhsStr || rhsStr) throw new TypeError("`+` was applied to a string and a value that is not a string");
+    switch (alignment(lhs, rhs)) {
+      case INT: return intOfBigInt(toBigInt(lhs) + toBigInt(rhs));
+      case FLOAT: return toNumber(lhs) + toNumber(rhs);
+      default: return lhs + rhs;
+    }
+  },
+  minus(lhs, rhs) {
+    if (typeof lhs === "number" && typeof rhs === "number") {
+      const result = lhs - rhs;
+      return exactOnNumbers(result, lhs, rhs) ? result : intOfBigInt(toBigInt(lhs) - toBigInt(rhs));
+    }
+    rejectString(lhs);
+    rejectString(rhs);
+    switch (alignment(lhs, rhs)) {
+      case INT: return intOfBigInt(toBigInt(lhs) - toBigInt(rhs));
+      case FLOAT: return toNumber(lhs) - toNumber(rhs);
+      default: return lhs - rhs;
+    }
+  },
+  times(lhs, rhs) {
+    if (typeof lhs === "number" && typeof rhs === "number") {
+      const result = lhs * rhs;
+      return exactOnNumbers(result, lhs, rhs) ? result : intOfBigInt(toBigInt(lhs) * toBigInt(rhs));
+    }
+    rejectString(lhs);
+    rejectString(rhs);
+    switch (alignment(lhs, rhs)) {
+      case INT: return intOfBigInt(toBigInt(lhs) * toBigInt(rhs));
+      case FLOAT: return toNumber(lhs) * toNumber(rhs);
+      default: return lhs * rhs;
+    }
+  },
+  // Division gives a `Num`, converting `Int` operands to numbers.
+  div(lhs, rhs) {
+    if (typeof lhs === "number" && typeof rhs === "number") return lhs / rhs;
+    rejectString(lhs);
+    rejectString(rhs);
+    switch (alignment(lhs, rhs)) {
+      case NATIVE: return lhs / rhs;
+      default: return toNumber(lhs) / toNumber(rhs);
+    }
+  },
+  // The remainder has the sign of the dividend. The remainder of two numbers is exact, and a remainder of `Int`s by
+  // zero is NaN, as for numbers, where BigInts throw.
+  mod(lhs, rhs) {
+    if (typeof lhs === "number" && typeof rhs === "number") return lhs % rhs;
+    rejectString(lhs);
+    rejectString(rhs);
+    switch (alignment(lhs, rhs)) {
+      case INT: return rhs === 0 ? NaN : intOfBigInt(toBigInt(lhs) % toBigInt(rhs));
+      case FLOAT: return toNumber(lhs) % toNumber(rhs);
+      default: return lhs % rhs;
+    }
+  },
+  // Unary plus is the identity on `Int`s and `Num`s.
+  pos(value) {
+    rejectString(value);
+    return typeof value === "bigint" && isBigIntInt(value) ? value : +value;
+  },
+  isInt(value) {
+    return typeof value === "number" ? isSafeInteger(value) : typeof value === "bigint" && isBigIntInt(value);
+  },
+  isNum(value) {
+    return typeof value === "number" || typeof value === "bigint" && isBigIntInt(value);
+  },
+  intOfBigInt,
   bitand(lhs, rhs) {
     return lhs & rhs;
   },

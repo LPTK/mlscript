@@ -8,7 +8,7 @@ let x = 0
 :sjs
 let x += 1
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let x1; x1 = x + 1;
+//│ let x1; x1 = runtime.plus(x, 1);
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ x = 1
 
@@ -24,7 +24,7 @@ set x = 0
 :sjs
 set x += 1
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp; tmp = x1 + 1; x1 = tmp; return runtime.Unit
+//│ let tmp; tmp = runtime.plus(x1, 1); x1 = tmp; return runtime.Unit
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 x
@@ -37,7 +37,7 @@ set x += 1 in print(x)
 //│ let old, tmp1, tmp2, tmp3;
 //│ old = x1;
 //│ try {
-//│   tmp2 = x1 + 1;
+//│   tmp2 = runtime.plus(x1, 1);
 //│   x1 = tmp2;
 //│   tmp3 = Predef.print(x1);
 //│   tmp1 = tmp3;
@@ -91,7 +91,7 @@ example()
 //│   try {
 //│     {
 //│       let inlinedVal;
-//│       tmp4 = x2 + 1;
+//│       tmp4 = runtime.plus(x2, 1);
 //│       x2 = tmp4;
 //│       Predef.print(x2);
 //│       inlinedVal = x2;
