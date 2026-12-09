@@ -49,3 +49,42 @@ LiveImportSnapshot.readOperands()
 :expect true
 LiveImportSnapshot.passToGetter()
 //│ = true
+
+// The outer receiver is used for both method lookup and invocation. The inner call changes the export.
+:expect true
+LiveImportSnapshot.callWithSwap()
+//│ = true
+
+// Reading the getter can rebind the local. Only the instrumented access needs the receiver twice.
+let current = null
+fun resetReceiver() = set current = null
+//│ current = null
+
+:sjs
+:ssjs
+fun readTag(make: dyn) =
+  set current = make(resetReceiver)
+  current.tag
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readTag;
+//│ readTag = function readTag(make) {
+//│   let tmp;
+//│   tmp = runtime.safeCall(make(resetReceiver));
+//│   current = tmp;
+//│   return current.tag
+//│ };
+//│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
+//│ let readTag;
+//│ readTag = function readTag(make) {
+//│   runtime.checkArgs("readTag", 1, arguments.length);
+//│   let tmp, tmp1;
+//│   tmp = runtime.safeCall(make(resetReceiver));
+//│   current = tmp;
+//│   tmp1 = current;
+//│   return runtime.checkSelect(tmp1.tag, "tag", tmp1)
+//│ };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect 7
+readTag(globalThis.eval("reset => ({ get tag() { reset(); return 7 } })"))
+//│ = 7

@@ -89,11 +89,10 @@ lambda1 = (undefined, function (scope37$cap, cont, m, marker, ..._) {
   return runtime.Unit;
 });
 lambda = (undefined, function (l, ..._) {
-  let tmp, tmp1, tmp2;
+  let tmp, tmp1;
   tmp = l.localName + "=";
-  tmp1 = Rendering;
-  tmp2 = runtime.safeCall(tmp1.render(l.value));
-  return tmp + tmp2
+  tmp1 = runtime.safeCall(Rendering.render(l.value));
+  return tmp + tmp1
 });
 lambda$1 = (undefined, function (Runtime2) {
   return (k) => {
@@ -145,7 +144,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
   static get stackResume() { return Runtime.#stackResume; }
   static set stackResume(value) { Runtime.#stackResume = value; }
   static {
-    let tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
+    let tmp, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7;
     (class Unit {
       static {
         new this
@@ -191,27 +190,20 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "LoopEnd"];
     });
-    tmp = RuntimeJS;
-    tmp1 = tmp.short_and;
-    Runtime.short_and = tmp1;
-    tmp2 = RuntimeJS;
-    tmp3 = tmp2.short_or;
-    Runtime.short_or = tmp3;
-    tmp4 = RuntimeJS;
-    tmp5 = tmp4.bitand;
-    Runtime.bitand = tmp5;
-    tmp6 = RuntimeJS;
-    tmp7 = tmp6.bitnot;
-    Runtime.bitnot = tmp7;
-    tmp8 = RuntimeJS;
-    tmp9 = tmp8.bitor;
-    Runtime.bitor = tmp9;
-    tmp10 = RuntimeJS;
-    tmp11 = tmp10.shl;
-    Runtime.shl = tmp11;
-    tmp12 = RuntimeJS;
-    tmp13 = tmp12.try_catch;
-    Runtime.try_catch = tmp13;
+    tmp = RuntimeJS.short_and;
+    Runtime.short_and = tmp;
+    tmp1 = RuntimeJS.short_or;
+    Runtime.short_or = tmp1;
+    tmp2 = RuntimeJS.bitand;
+    Runtime.bitand = tmp2;
+    tmp3 = RuntimeJS.bitnot;
+    Runtime.bitnot = tmp3;
+    tmp4 = RuntimeJS.bitor;
+    Runtime.bitor = tmp4;
+    tmp5 = RuntimeJS.shl;
+    Runtime.shl = tmp5;
+    tmp6 = RuntimeJS.try_catch;
+    Runtime.try_catch = tmp6;
     Runtime.EffectHandle = function EffectHandle(_reified) {
       return globalThis.Object.freeze(new EffectHandle.class(_reified));
     };
@@ -268,53 +260,47 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         Runtime.Tuple = this
       }
       static {
-        let tmp16, tmp17;
-        tmp16 = LazyArray;
-        tmp17 = tmp16.__split;
-        Tuple.split = tmp17;
+        let tmp8;
+        tmp8 = LazyArray.__split;
+        Tuple.split = tmp8;
       }
       static slice(xs, i, j) {
-        let tmp16, tmp17;
-        tmp16 = xs.length;
-        tmp17 = tmp16 - j;
-        return runtime.safeCall(xs.slice(i, tmp17))
+        let tmp8, tmp9;
+        tmp8 = xs.length;
+        tmp9 = tmp8 - j;
+        return runtime.safeCall(xs.slice(i, tmp9))
       }
       static sliceArray(xs, i, j) {
-        let tmp16, tmp17;
-        tmp16 = xs.length;
-        tmp17 = tmp16 - j;
-        return runtime.safeCall(xs.slice(i, tmp17))
+        let tmp8, tmp9;
+        tmp8 = xs.length;
+        tmp9 = tmp8 - j;
+        return runtime.safeCall(xs.slice(i, tmp9))
       }
       static lazySlice(xs, i, j) {
-        let tmp16, tmp17;
-        tmp16 = LazyArray;
-        tmp17 = runtime.safeCall(tmp16.dropLeftRight(i, j));
-        return runtime.safeCall(tmp17(xs))
+        let tmp8;
+        tmp8 = runtime.safeCall(LazyArray.dropLeftRight(i, j));
+        return runtime.safeCall(tmp8(xs))
       }
       static lazyConcat(...args) {
-        let tmp16;
-        tmp16 = LazyArray;
-        return runtime.safeCall(tmp16.__concat(...args))
+        return runtime.safeCall(LazyArray.__concat(...args))
       }
       static get(xs, i) {
-        let scrut, scrut1, tmp16, tmp17, tmp18;
-        tmp16 = xs.length;
-        scrut = i >= tmp16;
+        let scrut, scrut1, tmp8, tmp9, tmp10;
+        tmp8 = xs.length;
+        scrut = i >= tmp8;
         if (scrut === true) {
           throw runtime.safeCall(globalThis.RangeError("Tuple.get: index out of bounds"))
         }
-        tmp17 = xs.length;
-        tmp18 = - tmp17;
-        scrut1 = i < tmp18;
+        tmp9 = xs.length;
+        tmp10 = - tmp9;
+        scrut1 = i < tmp10;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.RangeError("Tuple.get: negative index out of bounds"))
         }
         return xs.at(i);
       }
       static isArrayLike(xs) {
-        let tmp16;
-        tmp16 = Iter;
-        return runtime.safeCall(tmp16.isArrayLike(xs))
+        return runtime.safeCall(Iter.isArrayLike(xs))
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "Tuple"];
@@ -327,9 +313,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return runtime.safeCall(string.startsWith(prefix))
       }
       static get(string, i) {
-        let scrut, tmp16;
-        tmp16 = string.length;
-        scrut = i >= tmp16;
+        let scrut, tmp8;
+        tmp8 = string.length;
+        scrut = i >= tmp8;
         if (scrut === true) {
           throw runtime.safeCall(globalThis.RangeError("Str.get: index out of bounds"))
         }
@@ -344,9 +330,8 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "StrOps"];
     });
-    tmp14 = Rendering;
-    tmp15 = tmp14.render;
-    Runtime.render = tmp15;
+    tmp7 = Rendering.render;
+    Runtime.render = tmp7;
     (class TraceLogger {
       static {
         Runtime.TraceLogger = this
@@ -362,12 +347,12 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         TraceLogger.#indentLvl = 0;
       }
       static indent() {
-        let scrut, prev, tmp16;
+        let scrut, prev, tmp8;
         scrut = TraceLogger.enabled;
         if (scrut === true) {
           prev = TraceLogger.indentLvl;
-          tmp16 = prev + 1;
-          TraceLogger.indentLvl = tmp16;
+          tmp8 = prev + 1;
+          TraceLogger.indentLvl = tmp8;
           return prev
         }
         return runtime.Unit;
@@ -382,17 +367,17 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return runtime.Unit;
       }
       static log(msg) {
-        let scrut, tmp16, tmp17, tmp18, tmp19, tmp20, tmp21, tmp22;
+        let scrut, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14;
         scrut = TraceLogger.enabled;
         if (scrut === true) {
-          tmp16 = TraceLogger.indentLvl;
-          tmp17 = runtime.safeCall(("| ").repeat(tmp16));
-          tmp18 = TraceLogger.indentLvl;
-          tmp19 = runtime.safeCall(("  ").repeat(tmp18));
-          tmp20 = "\n" + tmp19;
-          tmp21 = runtime.safeCall(msg.replaceAll("\n", tmp20));
-          tmp22 = tmp17 + tmp21;
-          return runtime.safeCall(globalThis.console.log(tmp22))
+          tmp8 = TraceLogger.indentLvl;
+          tmp9 = runtime.safeCall(("| ").repeat(tmp8));
+          tmp10 = TraceLogger.indentLvl;
+          tmp11 = runtime.safeCall(("  ").repeat(tmp10));
+          tmp12 = "\n" + tmp11;
+          tmp13 = runtime.safeCall(msg.replaceAll("\n", tmp12));
+          tmp14 = tmp9 + tmp13;
+          return runtime.safeCall(globalThis.console.log(tmp14))
         }
         return runtime.Unit;
       }
@@ -444,51 +429,51 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         this.saved = saved;
       }
       resume(value) {
-        let i, f, argListsLength, currentArgList, scrut, argListLength, tmp16, tmp17, tmp18, tmp19, tmp20, tmp21, tmp22, tmp23;
+        let i, f, argListsLength, currentArgList, scrut, argListLength, tmp8, tmp9, tmp10, tmp11, tmp12, tmp13, tmp14, tmp15;
         i = 0;
         f = this.saved.at(0);
         argListsLength = this.saved.at(5);
         currentArgList = 6;
         Runtime.resumeValue = value;
         Runtime.resumeArr = this.saved;
-        tmp16 = this.saved.at(1);
-        Runtime.resumePc = tmp16;
+        tmp8 = this.saved.at(1);
+        Runtime.resumePc = tmp8;
         scrut = argListsLength === 0;
         if (scrut === true) {
           runtime.safeCall(globalThis.console.log("cannot resume getters"));
         }
         lbl: while (true) {
-          let scrut1, argListLength1, tmp24, tmp25, tmp26, tmp27, tmp28, tmp29, tmp30, tmp31, tmp32, tmp33;
-          tmp24 = argListsLength - 1;
-          scrut1 = i < tmp24;
+          let scrut1, argListLength1, tmp16, tmp17, tmp18, tmp19, tmp20, tmp21, tmp22, tmp23, tmp24, tmp25;
+          tmp16 = argListsLength - 1;
+          scrut1 = i < tmp16;
           if (scrut1 === true) {
             argListLength1 = this.saved.at(currentArgList);
-            tmp25 = this.saved.at(4);
-            tmp26 = currentArgList + 1;
-            tmp27 = currentArgList + 1;
-            tmp28 = tmp27 + argListLength1;
-            tmp29 = runtime.safeCall(this.saved.slice(tmp26, tmp28));
-            tmp30 = runtime.safeCall(f.apply(tmp25, tmp29));
-            f = tmp30;
-            tmp31 = argListLength1 + 1;
-            tmp32 = currentArgList + tmp31;
-            currentArgList = tmp32;
-            tmp33 = i + 1;
-            i = tmp33;
+            tmp17 = this.saved.at(4);
+            tmp18 = currentArgList + 1;
+            tmp19 = currentArgList + 1;
+            tmp20 = tmp19 + argListLength1;
+            tmp21 = runtime.safeCall(this.saved.slice(tmp18, tmp20));
+            tmp22 = runtime.safeCall(f.apply(tmp17, tmp21));
+            f = tmp22;
+            tmp23 = argListLength1 + 1;
+            tmp24 = currentArgList + tmp23;
+            currentArgList = tmp24;
+            tmp25 = i + 1;
+            i = tmp25;
             continue lbl
           }
           break;
         }
         argListLength = this.saved.at(currentArgList);
-        tmp17 = currentArgList + argListLength;
-        tmp18 = tmp17 + 2;
-        Runtime.resumeIdx = tmp18;
-        tmp19 = this.saved.at(4);
-        tmp20 = currentArgList + 1;
-        tmp21 = currentArgList + 1;
-        tmp22 = tmp21 + argListLength;
-        tmp23 = runtime.safeCall(this.saved.slice(tmp20, tmp22));
-        return runtime.safeCall(f.apply(tmp19, tmp23))
+        tmp9 = currentArgList + argListLength;
+        tmp10 = tmp9 + 2;
+        Runtime.resumeIdx = tmp10;
+        tmp11 = this.saved.at(4);
+        tmp12 = currentArgList + 1;
+        tmp13 = currentArgList + 1;
+        tmp14 = tmp13 + argListLength;
+        tmp15 = runtime.safeCall(this.saved.slice(tmp12, tmp14));
+        return runtime.safeCall(f.apply(tmp11, tmp15))
       }
       get getLocals() {
         let debugInfo, i, cur, res, i1;
@@ -496,16 +481,16 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         i = 0;
         cur = 6;
         lbl: while (true) {
-          let scrut, tmp16, tmp17, tmp18, tmp19, tmp20;
-          tmp16 = this.saved.at(5);
-          scrut = i < tmp16;
+          let scrut, tmp8, tmp9, tmp10, tmp11, tmp12;
+          tmp8 = this.saved.at(5);
+          scrut = i < tmp8;
           if (scrut === true) {
-            tmp17 = this.saved.at(cur);
-            tmp18 = tmp17 + 1;
-            tmp19 = cur + tmp18;
-            cur = tmp19;
-            tmp20 = i + 1;
-            i = tmp20;
+            tmp9 = this.saved.at(cur);
+            tmp10 = tmp9 + 1;
+            tmp11 = cur + tmp10;
+            cur = tmp11;
+            tmp12 = i + 1;
+            i = tmp12;
             continue lbl
           }
           break;
@@ -513,21 +498,21 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         res = [];
         i1 = 1;
         lbl1: while (true) {
-          let scrut, tmp16, tmp17, tmp18, arg, tmp19, tmp20, tmp21, tmp22, tmp23, tmp24;
-          tmp16 = debugInfo.length;
-          scrut = i1 < tmp16;
+          let scrut, tmp8, tmp9, tmp10, arg, tmp11, tmp12, tmp13, tmp14, tmp15, tmp16;
+          tmp8 = debugInfo.length;
+          scrut = i1 < tmp8;
           if (scrut === true) {
-            tmp17 = i1 + 1;
-            tmp18 = debugInfo.at(tmp17);
-            arg = tmp18;
-            tmp19 = cur + 1;
-            tmp20 = debugInfo.at(i1);
-            tmp21 = tmp19 + tmp20;
-            tmp22 = this.saved.at(tmp21);
-            tmp23 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp22));
-            runtime.safeCall(res.push(tmp23));
-            tmp24 = i1 + 2;
-            i1 = tmp24;
+            tmp9 = i1 + 1;
+            tmp10 = debugInfo.at(tmp9);
+            arg = tmp10;
+            tmp11 = cur + 1;
+            tmp12 = debugInfo.at(i1);
+            tmp13 = tmp11 + tmp12;
+            tmp14 = this.saved.at(tmp13);
+            tmp15 = globalThis.Object.freeze(new Runtime.LocalVarInfo.class(arg, tmp14));
+            runtime.safeCall(res.push(tmp15));
+            tmp16 = i1 + 2;
+            i1 = tmp16;
             continue lbl1
           }
           break;
@@ -535,16 +520,16 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return res;
       }
       get getNme() {
-        let tmp16;
-        tmp16 = this.saved.at(3);
-        return tmp16.at(0);
+        let tmp8;
+        tmp8 = this.saved.at(3);
+        return tmp8.at(0);
       }
       get getLoc() {
-        let loc, tmp16;
+        let loc, tmp8;
         loc = this.saved.at(2);
         if (loc === null) {
-          tmp16 = this.saved.at(1);
-          return "pc=" + tmp16
+          tmp8 = this.saved.at(1);
+          return "pc=" + tmp8
         }
         return loc;
       }
@@ -698,15 +683,15 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       }
       #v;
       zext() {
-        let tmp16, tmp17;
-        tmp16 = runtime.safeCall(Runtime.shl(1, 31));
-        tmp17 = runtime.safeCall(Runtime.bitnot(tmp16));
-        return runtime.safeCall(Runtime.bitand(this.#v, tmp17))
+        let tmp8, tmp9;
+        tmp8 = runtime.safeCall(Runtime.shl(1, 31));
+        tmp9 = runtime.safeCall(Runtime.bitnot(tmp8));
+        return runtime.safeCall(Runtime.bitand(this.#v, tmp9))
       }
       sext() {
-        let tmp16;
-        tmp16 = runtime.safeCall(Runtime.shl(1, 31));
-        return runtime.safeCall(Runtime.bitor(this.#v, tmp16))
+        let tmp8;
+        tmp8 = runtime.safeCall(Runtime.shl(1, 31));
+        return runtime.safeCall(Runtime.bitor(this.#v, tmp8))
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "Int31", [null]];

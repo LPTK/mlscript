@@ -15,3 +15,7 @@ module LiveImportSnapshot with
   fun passToGetter() =
     let host = globalThis.eval("swap => ({get run() { swap(); return x => x }})")(() => Foreign.swap())
     host.run(Foreign) === Foreign
+
+  fun callWithSwap() =
+    let before = Foreign
+    Foreign.swap(Foreign.swap()) === before

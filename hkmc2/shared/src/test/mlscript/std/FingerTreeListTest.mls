@@ -103,11 +103,11 @@ if xs is
 //│ let scrut, element0$;
 //│ scrut = xs1;
 //│ if (runtime.Tuple.isArrayLike(scrut) && scrut.length >= 1) {
-//│   let inlinedVal27, tmp59, tmp60;
+//│   let inlinedVal27, tmp56, tmp57;
 //│   element0$ = runtime.Tuple.get(scrut, 0);
-//│   tmp59 = scrut.length;
-//│   tmp60 = tmp59 - 0;
-//│   inlinedVal27 = runtime.safeCall(scrut.slice(1, tmp60));
+//│   tmp56 = scrut.length;
+//│   tmp57 = tmp56 - 0;
+//│   inlinedVal27 = runtime.safeCall(scrut.slice(1, tmp57));
 //│   return globalThis.Object.freeze([
 //│     element0$,
 //│     inlinedVal27
@@ -141,19 +141,19 @@ fun popByIndex(start, end, acc, lft: Indexable) =
 //│ let popByIndex;
 //│ popByIndex = function popByIndex(start, end, acc, lft) {
 //│   loopLabel: while (true) {
-//│     let scrut1, tmp60, tmp61, tmp62;
+//│     let scrut1, tmp56, tmp57, tmp58;
 //│     scrut1 = start >= end;
 //│     if (scrut1 === true) {
 //│       return acc
 //│     }
-//│     tmp60 = start + 1;
-//│     tmp61 = runtime.safeCall(lft.at(start /* as! Int */));
-//│     tmp62 = globalThis.Object.freeze([
+//│     tmp56 = start + 1;
+//│     tmp57 = runtime.safeCall(lft.at(start /* as! Int */));
+//│     tmp58 = globalThis.Object.freeze([
 //│       ...acc,
-//│       tmp61
+//│       tmp57
 //│     ]);
-//│     start = tmp60;
-//│     acc = tmp62;
+//│     start = tmp56;
+//│     acc = tmp58;
 //│     continue loopLabel;
 //│   }
 //│ };

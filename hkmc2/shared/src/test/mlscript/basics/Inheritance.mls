@@ -55,15 +55,15 @@ data class Baz(z) extends Bar(z * 1) with
 //│     Baz1.class = this
 //│   }
 //│   constructor(z) {
-//│     let tmp5;
-//│     tmp5 = z * 1;
-//│     super(tmp5);
+//│     let tmp4;
+//│     tmp4 = z * 1;
+//│     super(tmp4);
 //│     this.z = z;
 //│   }
 //│   get baz() {
-//│     let tmp5;
-//│     tmp5 = this.bar;
-//│     return tmp5 * 2;
+//│     let tmp4;
+//│     tmp4 = this.bar;
+//│     return tmp4 * 2;
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Baz", ["z"]];

@@ -45,7 +45,7 @@ h.y
 :expect 2
 A(1)(2).y
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp2; tmp2 = globalThis.Object.freeze(new A1.class(1, 2)); return tmp2.y
+//│ let tmp; tmp = globalThis.Object.freeze(new A1.class(1, 2)); return tmp.y
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 2
 
@@ -64,15 +64,15 @@ h.y
 :expect 5
 new A(...[4])(...[5]).y
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp6, tmp7, tmp8;
-//│ tmp6 = globalThis.Object.freeze([
+//│ let tmp1, tmp2, tmp3;
+//│ tmp1 = globalThis.Object.freeze([
 //│   4
 //│ ]);
-//│ tmp7 = globalThis.Object.freeze([
+//│ tmp2 = globalThis.Object.freeze([
 //│   5
 //│ ]);
-//│ tmp8 = globalThis.Object.freeze(new A1.class(...tmp6, ...tmp7));
-//│ return tmp8.y
+//│ tmp3 = globalThis.Object.freeze(new A1.class(...tmp1, ...tmp2));
+//│ return tmp3.y
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = 5
 

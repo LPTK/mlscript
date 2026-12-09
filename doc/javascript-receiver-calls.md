@@ -24,6 +24,13 @@ requires building an argument array in the generated code. The built-in
 `call` takes positional and spread arguments directly. Generated code
 assumes the standard JavaScript intrinsics are intact.
 
+Lowering also snapshots mutable receiver bindings, including live JavaScript
+imports. The JS emitter can fold a copy into the next statement when the
+temporary's sole use is the first read in that statement. This gives
+`Rendering.render(l.value)` its native evaluation order. In
+`[Foreign, Foreign.swap(), Foreign]`, the first element keeps its snapshot
+because the call can rebind the export before the array is built.
+
 For `super.run(arg)`, the IR records the original receiver and the parent
 where lookup starts. The JS emitter uses native `super` when both operands
 match the enclosing method. In a local function or an inlined body with a

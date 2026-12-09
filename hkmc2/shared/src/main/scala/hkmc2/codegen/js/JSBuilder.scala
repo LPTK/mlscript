@@ -49,6 +49,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   val freeze = if !config.noFreeze then "globalThis.Object.freeze" else ""
   lazy val freezeDefns = if freezeDefinitions && !config.noFreeze then "globalThis.Object.freeze" else ""
   private val privateAccessorSymbols = LinkedHashMap.empty[DefinitionSymbol[?], semantics.TempSymbol]
+  private var immediateCopies = Map.empty[Symbol, LocalVarSymbol]
   
   // TODO use this to avoid parens when we generate recomposed expressions later
   enum Context:
@@ -298,6 +299,44 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   private def throughCasts(r: Result): Result = r match
     case Cast(value, _, _) => throughCasts(value)
     case _ => r
+
+  /** Finds temporary copies of variables that JavaScript can read directly at their sole use.
+    * Only the first read of the immediately following statement can consume a copy here.
+    * A getter, a computed key, or a call could otherwise change a live binding before the read.
+    */
+  private def findImmediateCopies(p: Program): Map[Symbol, LocalVarSymbol] =
+    val copies = List.newBuilder[(TempSymbol, LocalVarSymbol)]
+    val occurrences = collection.mutable.Map.empty[TempSymbol, Int]
+    @tailrec def readsFirst(r: Result, tmp: TempSymbol): Bool = r match
+      case Value.SimpleRef(sym) => sym is tmp
+      case Cast(value, _, _) => readsFirst(value, tmp)
+      case sel @ Select(qual, name) =>
+        // A checked selection emits its qualifier twice. A builtin operator can omit it entirely.
+        !(checkSelections && sel.sanitize) && ctx.builtins.getBuiltinOp(name.name).isEmpty && readsFirst(qual, tmp)
+      case DynSelect(qual, _, _) => readsFirst(qual, tmp)
+      case Call(fun, _) => readsFirst(fun, tmp)
+      case Instantiate(_, cls, _) => readsFirst(cls, tmp)
+      case _ => false
+    new BlockTraverser:
+      override def applySymbol(sym: Symbol): Unit = sym match
+        case tmp: TempSymbol => occurrences(tmp) = occurrences.getOrElse(tmp, 0) + 1
+        case _ =>
+      override def applyBlock(b: Block): Unit =
+        b match
+        case Assign(tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol), next) =>
+          val immediate = next match
+            case Assign(_, rhs, _) => readsFirst(rhs, tmp)
+            case store: AssignField => readsFirst(store.lhs, tmp)
+            case store: AssignDynField => readsFirst(store.lhs, tmp)
+            case Return(rhs) => readsFirst(rhs, tmp)
+            case Throw(rhs, _) => readsFirst(rhs, tmp)
+            case _ => false
+          if immediate then copies += tmp -> source
+        case _ =>
+        super.applyBlock(b)
+      applyProgram(p)
+    // Count both the assignment and the read, including uses in other branches and closures.
+    copies.result().iterator.filter((tmp, _) => occurrences(tmp) == 2 && !p.main.freeVars(tmp)).toMap
   
   def subexpression(r: Result)(using Raise, Scope): Document = throughCasts(r) match
     case _: Lambda => doc"(${result(r)})"
@@ -347,6 +386,8 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
       errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
+    case Value.SimpleRef(tmp: TempSymbol) if immediateCopies.contains(tmp) =>
+      result(immediateCopies(tmp).asSimpleRef)
     case Value.SimpleRef(l) => scope.lookup_!(l, r.toLoc)
     case Cast(value, target, check) =>
       val valueDoc = result(value)
@@ -538,6 +579,8 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
     t match
+    case Assign(tmp: TempSymbol, _, rst) if immediateCopies.contains(tmp) =>
+      returningTerm(rst, endSemi)
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
     case assign @ Assign(l: (LocalVarSymbol | TermSymbol), r, rst) =>
@@ -1031,6 +1074,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
 
   private def programBodyImpl(p: Program, exprt: Opt[BlockMemberSymbol], wd: io.Path, exportPrivates: Bool)
       (using Raise, Scope): Document =
+    immediateCopies = findImmediateCopies(p)
     collectExternalPrivateAccessors(p)
     allocatePrivateAccessorNames()
     reserveNames(p)
@@ -1055,6 +1099,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       case N => doc""
   
   def worksheet(p: Program)(using Raise, Scope): (Document, Document) =
+    immediateCopies = findImmediateCopies(p)
     collectExternalPrivateAccessors(p)
     allocatePrivateAccessorNames()
     reserveNames(p)
@@ -1089,7 +1134,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       :: doc";"
   
   private def allocateScopedBindings(ss: Iterable[ScopedSymbol])(using Raise, Scope): Iterator[ScopedSymbol -> Str] =
-    ss.toArray.sortBy(_.uid).iterator.map: l =>
+    ss.iterator.filterNot(immediateCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
       whenValidatingIR:
         if scope.lookup(l).isDefined then // * It is invalid to shadow symbols in the IR
           raise:
