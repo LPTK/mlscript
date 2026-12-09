@@ -1116,10 +1116,11 @@ xs.(0)               // dynamic property access
 set xs.[0] = v       // index assignment
 ```
 
-The resolver uses the known array shapes of `xs` to resolve members on
-`xs.[i]`. For example, `Array[A] & Array[B]` supplies members from both
-`A` and `B`. Shapes with no array interface contribute no element
-information. The index operation itself is allowed in either case.
+The resolver follows the same array type arguments as a generic parameter
+`xs: Array[T]`. For `Array[A] & Array[B]`, reads can resolve members from
+both element interfaces, and writes accept `A | B`. A known non-array
+shape contributes no elements. A receiver of unknown shape can supply an
+unknown element. Neither prevents indexing itself.
 
 The unchecked form `xs![i]` gives the result type `dyn`. Both forms
 of array indexing assume that the receiver supports the operation.

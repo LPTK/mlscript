@@ -2117,6 +2117,35 @@ class NewResolver:
       case value: TermShape => inferTypeArguments(upper.tpe, value, upper.marks, site)
       case NoShape => ()
 
+  /** Visit the arguments that a value supplies for `cls`, following its nominal parents.
+    * Each argument belongs to the scope reached through the returned marks. An unknown
+    * value has no declared arguments and can itself flow to an inferred output.
+    */
+  private def withNominalArguments(value: TermShape, cls: ClassLikeDef, unknown: Listener)
+      (found: (TyParam => Opt[TypeArgument], Ls[Marks]) => ResolutionContext ?=> Unit)(using ResolutionContext): Unit =
+    val ShapeParts(actual, instances, _) = shapeParts(value)
+    val (head, context) = actual.applicationHead
+    def original(param: TyParam): Opt[TypeArgument] =
+      val bound = parameterType(rctx.typeParameter(param.sym))
+      S(argumentType(TypeArgument.invariant(bound), param, bound.resolution.source).instantiate(instances))
+    def parent(ext: TermShape)(using ResolutionContext): Unit =
+      // Parent arguments can cross both class and enclosing scopes. Carry the child's
+      // substitution and those marks through every step of the ancestry.
+      transportShape(instantiateShape(ext, instances), context) match
+        case value: TermShape => withNominalArguments(value, cls, unknown)(found)
+        case NoShape => ()
+    head match
+      case _: UnknownValueShape => unknown(value)
+      case ds: DefnShape =>
+        if ds.clsDef.contains(cls) then found(original, context) else ds.ext.foreach(parent)
+      case base: BaseShape =>
+        if base.defn is cls then found(original, context) else base.ext.foreach(parent)
+      case nominal: NominalInstanceView =>
+        if nominal.defn is cls then found(param => nominal.bindings.get(param.sym).map(_.instantiate(instances)), context)
+        else nominalParent(nominal).foreach(parent)
+      case tuple: TupleShape => parent(tuple.runtimeParent)
+      case _ => ()
+
   /** Constraints carry the uses of nested arguments as well as their interfaces. One
     * observation key covers both inference and namespace probes; a separate semantic
     * relation cache would discard a later use's namespaces before projecting its fields.
@@ -2212,40 +2241,14 @@ class NewResolver:
                 case NoShape => ()
             case _ => ()
           val arguments = variantArguments(tpe, args, cls.tparams, tpe.positive).map(_.map(transportType(_, captures)))
-          def constrainNominal(value: TermShape)(using ResolutionContext): Unit =
-            val ShapeParts(actual, instances, _) = shapeParts(value)
-            val (head, context) = actual.applicationHead
-            def constrain(bound: TypeArgument, expected: TypeArgument)(using ResolutionContext): Unit =
-              val actual = bound.instantiate(instances)
-              constrainTypes(ContextualType(actual.output, context), ContextualType(expected.output, Nil), site)
-              constrainTypes(ContextualType(expected.input, Nil), ContextualType(actual.input, context), site)
-            def originalParameters()(using ResolutionContext): Unit = cls.tparams.zip(arguments).foreach: (param, pattern) =>
-              val bound = parameterType(rctx.typeParameter(param.sym))
-              constrain(argumentType(TypeArgument.invariant(bound), param, bound.resolution.source), pattern)
-            def parent(ext: TermShape)(using ResolutionContext): Unit =
-              // Parent arguments live at the parent's endpoint, which can cross
-              // both class and enclosing scopes. Preserve those marks together
-              // with the child's substitution on every step of the ancestry.
-              transportShape(instantiateShape(ext, instances), context) match
-                case value: TermShape => constrainNominal(value)
-                case NoShape => ()
-            head match
-              case _: UnknownValueShape =>
-                arguments.foreach: argument =>
-                  inferTypeArguments(argument.output, value, marks, site)
-              case ds: DefnShape =>
-                if ds.clsDef.contains(cls) then originalParameters() else ds.ext.foreach(parent)
-              case base: BaseShape =>
-                if base.defn is cls then originalParameters() else base.ext.foreach(parent)
-              case nominal: NominalInstanceView =>
-                if nominal.defn is cls then cls.tparams.zip(arguments).foreach: (param, pattern) =>
-                  nominal.bindings.get(param.sym).foreach(constrain(_, pattern))
-                else nominalParent(nominal).foreach(parent)
-              case tuple: TupleShape => parent(tuple.runtimeParent)
-              case _ => ()
-          // The ancestry traversal relates corresponding type arguments. A monomorphic target
-          // has no such constraints, including when it is one alternative of a nominal union.
-          if arguments.nonEmpty then constrainNominal(value)
+          def unknown(value: TermShape)(using ResolutionContext): Unit =
+            arguments.foreach(arg => inferTypeArguments(arg.output, value, marks, site))
+          // A monomorphic target has no corresponding arguments to constrain, including in a nominal union.
+          if arguments.nonEmpty then withNominalArguments(value, cls, unknown): (argument, context) =>
+            cls.tparams.lazyZip(arguments).foreach: (param, expected) =>
+              argument(param).foreach: actual =>
+                constrainTypes(ContextualType(actual.output, context), ContextualType(expected.output, Nil), site)
+                constrainTypes(ContextualType(expected.input, Nil), ContextualType(actual.input, context), site)
         case TypeShape.Alias(_, N) => observeNamespaces
         case TypeShape.Top => ()
         case _ => value match
@@ -3029,6 +3032,17 @@ class NewResolver:
     val cls = prelude.builtins.Array.defn.get
     array.ancestor(cls).flatMap(_.bindings.get(cls.tparams.head.sym))
 
+  /** Visit the element bounds supplied by the receiver of an index. A read forwards unknowns
+    * and namespace probes to its result. A write constrains the input bound of each matching array.
+    */
+  private def listenIndexedArgument(prefix: Term, forward: Listener)
+      (found: (TypeArgument, Ls[Marks]) => ResolutionContext ?=> Unit)(using ResolutionContext): Unit =
+    val cls = prelude.builtins.Array.defn.get
+    def element(receiver: TermShape)(using ResolutionContext): Unit =
+      withNominalArguments(receiver, cls, forward): (argument, marks) =>
+        argument(cls.tparams.head).foreach(found(_, marks))
+    listenTerm(prefix)(value => listenInstanceFlow(value, TypeView.Provided)(ShapeObserver(element, forward)))
+
   /** Element writes constrain the same declared parameter as Array's methods.
     * An annotated element type receives input constraints without exposing
     * additional members from the assigned value.
@@ -3040,16 +3054,11 @@ class NewResolver:
       case DynSel(prefix, _, true, _) => S(prefix)
       case _ => N
     receiver.foreach: prefix =>
-      listenTerm(prefix): shape =>
-        listenConstraintViews(shape): array =>
-          val (head, context) = array.applicationHead
-          head match
-            case nominal: NominalInstanceView => arrayElementType(nominal).foreach: element =>
-              listenTerm(rhs): value =>
-                value.enter(context) match
-                  case value: TermShape => inferTypeArguments(element.input, value, context, S(rhs))
-                  case NoShape => ()
-            case _ => ()
+      listenIndexedArgument(prefix, _ => ()): (element, context) =>
+        listenTerm(rhs): value =>
+          value.enter(context) match
+            case value: TermShape => inferTypeArguments(element.input, value, context, S(rhs))
+            case NoShape => ()
 
   private[semantics] def listenTupleField(field: TupleShape.Fixed)(listener: Listener)(using ResolutionContext): Unit =
     listenTupleFieldContents(field)(listener, argument => listener(instanceShape(argument.output)))
@@ -3087,24 +3096,20 @@ class NewResolver:
           shape => receive(instantiateShape(shape, instances)),
           bound => declared(bound.instantiate(instances)))(using rctx.withInstances(instances))
 
-  /** Indexing, array patterns, and rest-parameter constraints read Array's element bound.
+  /** Observe the elements of a tuple layout or array for argument matching and interface exposure.
     * A receiver with no known element bound contributes no candidates.
     * Spreads instead observe the iteration protocol below. Never recover array
     * elements from constructor values: arrays are mutable, and the one-number
     * constructor creates empty slots.
     */
   private[semantics] def listenArrayElements(shape: TermShape)(listener: Listener)(using ResolutionContext): Unit =
-    def elementOf(shape: TermShape): Opt[DeclaredType] = shape match
-      case Marked(tuple: TupleShape, marks) =>
-        elementOf(tuple.arrayParent).map(transportType(_, marks :: Nil))
-      case Marked(view: IntersectionView, marks) =>
-        // Each array component describes the same element. Keep its bounds symbolic so member
-        // lookup can combine them without enumerating the alternatives of every component here.
-        val element = view.values.iterator.flatMap(elementOf).reduceOption: (left, right) =>
-          combinedType(left.resolution, left, right, union = false, Set.empty)
-        element.map(transportType(_, marks :: Nil))
-      case _ => classArgumentOutput(shape, prelude.builtins.Array.defn.get)
-    elementOf(shape).foreach(tpe => listener(instanceShape(tpe)))
+    shape.applicationHead._1 match
+      case tuple: TupleShape =>
+        listenArrayElements(tuple.arrayParent)(element =>
+          transportShape(element, shape.applicationHead._2) match
+            case value: TermShape => listener(value)
+            case NoShape => ())
+      case _ => listenClassArgument(shape, prelude.builtins.Array.defn.get)(listener)
 
   /** Follow the actual iteration protocol. Each spread owns stable selection and
     * application sites; all operand alternatives contribute to one element host.
@@ -3156,25 +3161,29 @@ class NewResolver:
           method => applyShape(method, flow.iterator.rhs, flow.iterator, checked = false)
 
   private[semantics] def listenPromisePayload(shape: TermShape)(listener: Listener)(using ResolutionContext): Bool =
-    val payload = classArgumentOutput(shape, prelude.builtins.Promise.defn.get)
-    payload.foreach(tpe => listener(instanceShape(tpe)))
-    payload.isDefined
+    listenClassArgument(shape, prelude.builtins.Promise.defn.get)(listener)
 
-  /** The read bound of the sole type parameter of `cls`, as seen from the receiver.
-    * An inferred construction refers to the parameter that receives values from its allocation.
+  /** Read the sole type argument of a nominal instance or an inferred construction.
+    * Marks leave the allocation and enclosing scopes before the payload is observed.
     */
-  private def classArgumentOutput(shape: TermShape, cls: ClassLikeDef)(using ResolutionContext): Opt[DeclaredType] =
+  private def listenClassArgument(shape: TermShape, cls: ClassLikeDef)(listener: Listener)(using ResolutionContext): Bool =
     softAssert(cls.tparams.length == 1, "The observed class must have one type parameter")
     val param = cls.tparams.head.sym
     val ShapeParts(source, instances, _) = shapeParts(shape)
     val (head, context) = source.applicationHead
-    val bound = head match
+    def receive(element: TermShape)(using ResolutionContext): Unit = transportShape(element, context) match
+      case value: TermShape => listener(value)
+      case NoShape => ()
+    head match
       case nominal: NominalInstanceView =>
-        nominal.ancestor(cls).flatMap(_.bindings.get(param)).map(_.output.instantiate(instances))
+        val argument = nominal.ancestor(cls).flatMap(_.bindings.get(param))
+        argument.foreach(bound => listenTypeInstances(bound.output.instantiate(instances))(receive))
+        argument.isDefined
       case defn: DefnShape if defn.clsDef.contains(cls) && source.isInstanceOfClass(cls) =>
-        S(parameterType(rctx.typeParameter(instances.getOrElse(param, param))))
-      case _ => N
-    bound.map(tpe => transportType(tpe.instantiate(rctx.instances), context))
+        val parameter = instances.getOrElse(param, param)
+        listenTypeParameterValues(rctx.typeParameter(parameter))(receive)
+        true
+      case _ => false
 
   /** Subscribe once to complete argument-tuple candidates. A pending spread is not
     * an argument, nor evidence of an arity mismatch; each resolved combination is.
@@ -5592,7 +5601,8 @@ class NewResolver:
       lastWords("Synthetic selections must not enter new resolution")
     case Asc(_, sign) => listenTypeInstances(sign)(listener)
     case DynSel(prefix, _, true, true) =>
-      listenTermViewsOrProbe(prefix)(listenArrayElements(_)(listener), listener)
+      listenIndexedArgument(prefix, listener): (element, marks) =>
+        listener(instanceShape(transportType(element.output.instantiate(rctx.instances), marks)))
     // Dynamic accesses and instantiations pass on the probes of their operands, as the
     // static ones do (see NamespaceProbe).
     case DynSel(prefix, _, _, _) =>

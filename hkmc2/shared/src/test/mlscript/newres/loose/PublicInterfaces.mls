@@ -113,10 +113,27 @@ tupleSpread([{value: 6}])
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
-// The known array argument supplies the element field even though the public parameter also admits unknown shapes.
+// Indexing an unannotated public parameter can return an element of unknown shape.
+:expect 7
+fun element(xs) = xs.[0]
+element([7])
+//│ = 7
+
+// An external caller can supply an array whose elements have no known value field.
+:ge
 fun indexed(xs) = xs.[0].value
 indexed([{value: 7}])
-//│ = 7
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
+//│ ║        	                    ^^^^^^^^^^
+//│ ╟── Cannot resolve member 'value' of a value with unknown shape.
+//│ ╟── Parameter 'xs' admits values of unknown shape.
+//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
+//│ ║        	            ^^
+//│ ╟── 'indexed' is exposed by this compilation unit.
+//│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
+//│ ╙──      	^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Type substitution must keep the public input distinct from ordinary unknowns.
 :e

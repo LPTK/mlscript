@@ -14,17 +14,16 @@ fun sum(xs: Array[{x: Int}] & Array[{y: Int}]) =
 sum([{x: 30, y: 12}])
 //│ = 42
 
-// A downstream lookup on the combined interface can also diagnose a missing member.
+// Both element candidates contribute to the diagnostic for a missing member.
 :ge
 fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
 //│ ║        	                                                       ^^^^^^
-//│ ╟── Intersection of record types does not contain member 'z'
-//│ ╟── This record type contributes to the intersection.
+//│ ╟── Record type does not contain member 'z'
 //│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
 //│ ║        	                       ^^^^^^
-//│ ╟── This record type contributes to the intersection.
+//│ ╟── Record type does not contain member 'z'
 //│ ║  l.+1: 	fun missing(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].z
 //│ ╙──      	                                         ^^^^^^
 
@@ -52,3 +51,85 @@ globalThis.Object.assign(empty, {tag: 1})
 put(empty, {value: 42}).value
 //│ = 42
 //│ empty = [{value: 42}]
+
+// The call infers T from the constructed array. Its element and the declared array
+// element each supply one field on the result.
+:expect 42
+private fun taggedArray[T](xs: T): T & Array[{right: Int}] = xs
+let lefts = new mut Array[{left: Int}](1)
+set lefts.[0] = {left: 20, right: 22}
+let both = taggedArray(lefts).[0]
+both.left + both.right
+//│ = 42
+//│ both = {left: 20, right: 22}
+//│ lefts = [{left: 20, right: 22}]
+
+// Compare indexing with the element inferred at an ordinary Array[T] parameter.
+private fun firstViaConstraint[T](xs: Array[T]): T = xs.[0]
+
+:expect 42
+fun sumViaConstraint(xs: Array[{x: Int}] & Array[{y: Int}]) =
+  let item = firstViaConstraint(xs)
+  item.x + item.y
+sumViaConstraint([{x: 30, y: 12}])
+//│ = 42
+
+// Either input to the intersected arrays can be stored through the same receiver.
+:expect [42, "ok"]
+fun writeEither(xs: Array[Int] & Array[Str], value: Int | Str, index: Int) =
+  set xs.[index] = value
+let slots = mut []
+writeEither(slots, 42, 0)
+writeEither(slots, "ok", 1)
+slots
+//│ = [42, "ok"]
+//│ slots = [42, "ok"]
+
+// A member absent from both element interfaces is also absent through the generic function.
+:ge
+fun missingViaConstraint(xs: Array[{x: Int}] & Array[{y: Int}]) = firstViaConstraint(xs).z
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+1: 	fun missingViaConstraint(xs: Array[{x: Int}] & Array[{y: Int}]) = firstViaConstraint(xs).z
+//│ ║        	                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Record type does not contain member 'z'
+//│ ║  l.+1: 	fun missingViaConstraint(xs: Array[{x: Int}] & Array[{y: Int}]) = firstViaConstraint(xs).z
+//│ ║        	                                    ^^^^^^
+//│ ╟── Record type does not contain member 'z'
+//│ ║  l.+1: 	fun missingViaConstraint(xs: Array[{x: Int}] & Array[{y: Int}]) = firstViaConstraint(xs).z
+//│ ╙──      	                                                      ^^^^^^
+
+// Writes to an inferred array supply the element that subsequent reads observe.
+:expect 42
+let allocated = new mut Array(1)
+set allocated.[0] = {value: 42}
+allocated.[0].value
+//│ = 42
+//│ allocated = [{value: 42}]
+
+// Public callers can supply an array with unknown elements, even with a known local call.
+:ge
+fun publicFirst(xs) = firstViaConstraint(xs).value
+publicFirst([{value: 7}])
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+1: 	fun publicFirst(xs) = firstViaConstraint(xs).value
+//│ ║        	                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Parameter 'xs' admits values of unknown shape.
+//│ ║  l.+1: 	fun publicFirst(xs) = firstViaConstraint(xs).value
+//│ ║        	                ^^
+//│ ╟── 'publicFirst' is exposed by this compilation unit.
+//│ ║  l.+1: 	fun publicFirst(xs) = firstViaConstraint(xs).value
+//│ ║        	^^^^^^^^^^^^^^^^^^^
+//│ ╟── Cannot resolve member 'value' of a value with unknown shape.
+//│ ║  l.XX: 	private fun firstViaConstraint[T](xs: Array[T]): T = xs.[0]
+//│ ╙──      	                                                 ^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+// Direct indexing and the generic parameter also resolve the same member in strict mode.
+:expect [21, 21]
+#lang(strictResolution: true)
+fun directX(xs: Array[{x: Int}] & Array[{y: Int}]) = xs.[0].x
+fun genericX(xs: Array[{x: Int}] & Array[{y: Int}]) = firstViaConstraint(xs).x
+let pair = [{x: 21, y: 0}]
+[directX(pair), genericX(pair)]
+//│ = [21, 21]
+//│ pair = [{x: 21, y: 0}]
