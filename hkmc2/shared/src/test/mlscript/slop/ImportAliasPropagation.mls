@@ -55,6 +55,18 @@ LiveImportSnapshot.passToGetter()
 LiveImportSnapshot.callWithSwap()
 //│ = true
 
+// A worksheet does not treat its JavaScript imports as live bindings. The program of `readOperands`
+// reads both tuple operands here once the second operand has replaced the export, so they are equal,
+// unlike in the compiled client above.
+:expect false
+import "../../js/LiveDefault.mjs" as Foreign
+fun readOperandsInWorksheet() = {
+  let values = [Foreign, Foreign.swap(), Foreign]
+  values.[0] !== values.[2]
+}
+readOperandsInWorksheet()
+//│ = false
+
 // Reading the getter can rebind the local. Only the instrumented access needs the receiver twice.
 let current = null
 fun resetReceiver() = set current = null
@@ -68,20 +80,20 @@ fun readTag(make: dyn) =
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
-//│   let tmp;
-//│   tmp = runtime.safeCall(make(resetReceiver));
-//│   current = tmp;
+//│   let tmp3;
+//│   tmp3 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp3;
 //│   return current.tag
 //│ };
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
 //│   runtime.checkArgs("readTag", 1, arguments.length);
-//│   let tmp, tmp1;
-//│   tmp = runtime.safeCall(make(resetReceiver));
-//│   current = tmp;
-//│   tmp1 = current;
-//│   return runtime.checkSelect(tmp1.tag, "tag", tmp1)
+//│   let tmp3, tmp4;
+//│   tmp3 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp3;
+//│   tmp4 = current;
+//│   return runtime.checkSelect(tmp4.tag, "tag", tmp4)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
