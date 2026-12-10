@@ -94,3 +94,67 @@ readSteps({next: () =>
 })
 //│ = [1, false, 2, true]
 //│ result = {value: 2, done: true}
+
+// FIXME: the programs below violate nothing that resolution checks. A mutable record, an instance
+// with a mutable field, and an instance with a getter each pass through the record type `{n: Int}`,
+// whose field lowering treats as stable. The read of `obj.n` then moves after the call of `change`,
+// which should follow it: each sum should be 11.
+:sir
+fun sumAround(obj: {n: Int}, change: () -> Int) = obj.n + change()
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sumAround⁰ as fun sumAround¹(obj, change) {
+//│   let tmp;
+//│   set tmp = change();
+//│   return (+⁰(obj.n⁰, tmp) as! Int⁰)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+class Counter {
+  mut val n = 1
+  fun bump() = {
+    set n = 100
+    10
+  }
+}
+
+class Ticker {
+  mut val ticks = 0
+  fun n = {
+    set ticks += 1
+    ticks
+  }
+}
+
+:fixme
+:expect [11, 11, 11]
+fun sumThroughRecordTypes() = {
+  let record = {mut n: 1}
+  fun bump() = {
+    set record.n = 100
+    10
+  }
+  let counter = new mut Counter
+  let ticker = new mut Ticker
+  [sumAround(record, bump), sumAround(counter, () => counter.bump()), sumAround(ticker, () => ticker.ticks * 10)]
+}
+sumThroughRecordTypes()
+//│ ═══[RUNTIME ERROR] Expected: '[11, 11, 11]', got: '[110, 110, 1]'
+//│ = [110, 110, 1]
+
+// The same reads keep their order through a getter field.
+fun sumAroundGetter(obj: {fun n: Int}, change: () -> Int) = obj.n + change()
+
+:expect [11, 11, 11]
+fun sumThroughGetterTypes() = {
+  let record = {mut n: 1}
+  fun bump() = {
+    set record.n = 100
+    10
+  }
+  let counter = new mut Counter
+  let ticker = new mut Ticker
+  [sumAroundGetter(record, bump), sumAroundGetter(counter, () => counter.bump()), sumAroundGetter(ticker, () => ticker.ticks * 10)]
+}
+sumThroughGetterTypes()
+//│ = [11, 11, 11]
