@@ -105,6 +105,11 @@ class ReplHost(rootPath: Str)(using TL):
     (parseQueryResult() match
       case output: Str =>
         ReplHost.Result(output)
+      // Some Node versions echo the rejected input and underline the error with carets.
+      // Omit that diagnostic excerpt when it accounts for all the text preceding the syntax error.
+      case ReplHost.Error(true, message, prefix) if prefix.startsWith(wrapped)
+          && prefix.view.drop(wrapped.length).forall(c => c.isWhitespace || c == '^') =>
+        ReplHost.Error(true, message, "")
       case error: ReplHost.Error => error
     , consumeStderr())
   

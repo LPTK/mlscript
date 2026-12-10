@@ -1,0 +1,14 @@
+:staging
+:.
+
+:staging
+staged module ReadGlobal with
+  fun read() = globalThis
+//│ > fun ctor_() = ()
+//│ > fun read() = globalThis
+
+:staging
+staged module MutableTuple with
+  fun wrap(x) = mut [x]
+//│ > fun ctor_() = ()
+//│ > fun wrap(x) = mut [x]

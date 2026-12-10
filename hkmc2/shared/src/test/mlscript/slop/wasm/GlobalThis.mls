@@ -14,3 +14,13 @@ globalReceiver()
 //│ ╔══[COMPILATION ERROR] The global object is not supported in Wasm.
 //│ ║  l.+1: 	fun globalReceiver() = globalThis
 //│ ╙──      	                       ^^^^^^^^^^
+
+// Dynamic property lookup is rejected on Wasm before any JavaScript invocation could take place.
+:noInline
+:ge
+fun nextArg() = 1
+fun invokeDynamic(obj: dyn) = obj.run(nextArg())
+invokeDynamic(0)
+//│ ╔══[COMPILATION ERROR] WatBuilder::result for field selection without a resolved symbol is not implemented (field `run`). Use `_.[_]` for index-based accesses.
+//│ ║  l.+2: 	fun invokeDynamic(obj: dyn) = obj.run(nextArg())
+//│ ╙──      	                              ^^^^^^^

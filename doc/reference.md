@@ -1111,14 +1111,25 @@ Here `a: expression` is a field value, not a type annotation.
 mut [1, 2, 3]        // mutable array
 
 xs.[0]               // index access (uses .at() internally)
-xs![0]               // dynamic index access
-xs.(0)               // dynamic index access
+xs![0]               // unchecked array-style index access
+xs.(0)               // dynamic property access
 set xs.[0] = v       // index assignment
 ```
 
-Under new resolution, `xs.[i]` is checked like the array's methods: `xs` must be
-an array, and the result has its element type. A dynamic access such as `xs![i]`
-is only checked at runtime, and so are operations on its result.
+The resolver follows the same array type arguments as a generic parameter
+`xs: Array[T]`. For `Array[A] & Array[B]`, reads can resolve members from
+both element interfaces, and writes accept `A | B`. A known non-array
+shape contributes no elements. A receiver of unknown shape can supply an
+unknown element. Neither prevents indexing itself. A `dyn` receiver has `dyn`
+elements, so `d.items.[0].name` is checked at run time. A tuple literal supplies its
+element shapes even when it contains a lazy spread.
+
+The unchecked form `xs![i]` gives the result type `dyn`. Both forms
+of array indexing assume that the receiver supports the operation.
+On JavaScript a read requires an ordinary `at` method whose lookup has
+no side effects. Array indexing counts negative read indices from the end.
+Dynamic property access uses the key as written, so `xs.(-1)` reads the
+property named `"-1"`.
 
 **Spread syntax:**
 ```mlscript
@@ -2178,11 +2189,18 @@ type CursorView = { mut position: in Int out (Int | Str), label: Str }
 ```
 
 `CursorView` accepts an `Int` on writes to `position` and exposes `Int | Str` on reads.
-Its `label` field supplies a read-only `Str`.
+Its `label` field promises a stable `Str`. In a structural record type,
+`{label: Str}` is shorthand for `{val label: Str}`. Reading a stable field runs no code
+and yields the same value throughout the record's lifetime. Use `{fun label: Str}`
+for a getter that may run code or return a different value on each read. A mutable
+data field can be read through a getter interface. The resolver currently trusts
+stability declarations, including when a mutable record passes through a stable interface.
 
 As in function signatures, a field type that spells out parameter lists declares a method:
 `{ next: () -> Int }` has a method `next` with an empty parameter list, whereas
-`{ next: (() -> Int) }` has a field holding a function value. A mutable field cannot be a method,
+`{ next: (() -> Int) }` holds a stable function value. In `{ fun next: (() -> Int) }`,
+each read calls a getter that returns a function. Both `{ fun next: () -> Int }` and
+`{ fun next(): Int }` declare a method. A mutable field cannot be a method,
 so its function type must be parenthesized, as in `{ mut f: (Int -> Int) }`.
 With `#config(funcToCls: true)`, selecting a structural method such as `next` is a compilation
 error when the receiver could supply either a class method or a field holding a function.
@@ -2698,6 +2716,8 @@ id"with"            // the identifier `with`
 ```
 
 This is used for interop (e.g., `xs.id"with"(...)` calls the JS method `.with(...)`).
+Identifier names cannot contain `$`, including when a Unicode escape spells it in `id"..."`.
+Use a string key such as `obj.("price$")` to access a property with a dollar sign.
 
 ### `set` Inside Pattern Matching
 

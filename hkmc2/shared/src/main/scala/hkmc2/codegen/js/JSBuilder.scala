@@ -270,6 +270,16 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def runtimeVar(using Raise, Scope): Document = scope.lookup_!(State.runtimeSymbol, N)
   private def unitValue(using Raise, Scope): Document = doc"$runtimeVar.Unit"
   
+  /** Whether `sym` is a binding that this emitter reads in JavaScript whose IR does not mention it:
+    * the runtime module, in the checks and calls that the emitter adds, and the two keys under which
+    * a class stores its metadata and its printer.
+    * The free variables of a block therefore do not tell whether its JavaScript reads such a binding.
+    */
+  private def isEmitterBinding(sym: Symbol): Bool =
+    // The emitter also reads the proxy of a receiver that a nested function captures. A proxy's name
+    // contains `$`, which the lexer rejects in source identifiers, so no source function shares it.
+    (sym is State.runtimeSymbol) || (sym is State.definitionMetadataSymbol) || (sym is State.prettyPrintSymbol)
+  
   def argument(a: Arg)(using Raise, Scope): Document =
     val spd = a.spread match
       case S(SpreadKind.Eager) => doc"..."
@@ -293,6 +303,44 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   private def throughCasts(r: Result): Result = r match
     case Cast(value, _, _) => throughCasts(value)
     case _ => r
+
+  /** Finds temporary copies of variables that JavaScript can read directly at their sole use.
+    * Only the first read of the immediately following statement can consume a copy here.
+    * A getter, a computed key, or a call could otherwise change a live binding before the read.
+    */
+  private lazy val immediateCopies: Map[Symbol, LocalVarSymbol] =
+    val copies = List.newBuilder[(TempSymbol, LocalVarSymbol)]
+    val occurrences = collection.mutable.Map.empty[TempSymbol, Int]
+    @tailrec def readsFirst(r: Result, tmp: TempSymbol): Bool = r match
+      case Value.SimpleRef(sym) => sym is tmp
+      case Cast(value, _, _) => readsFirst(value, tmp)
+      case sel @ Select(qual, name) =>
+        // A checked selection emits its qualifier twice. A builtin operator can omit it entirely.
+        !(checkSelections && sel.sanitize) && ctx.builtins.getBuiltinOp(name.name).isEmpty && readsFirst(qual, tmp)
+      case DynSelect(qual, _, _) => readsFirst(qual, tmp)
+      case Call(fun, _) => readsFirst(fun, tmp)
+      case Instantiate(_, cls, _) => readsFirst(cls, tmp)
+      case _ => false
+    new BlockTraverser:
+      override def applySymbol(sym: Symbol): Unit = sym match
+        case tmp: TempSymbol => occurrences(tmp) = occurrences.getOrElse(tmp, 0) + 1
+        case _ =>
+      override def applyBlock(b: Block): Unit =
+        b match
+        case Assign(tmp: TempSymbol, Value.SimpleRef(source: LocalVarSymbol), next) =>
+          val immediate = next match
+            case Assign(_, rhs, _) => readsFirst(rhs, tmp)
+            case store: AssignField => readsFirst(store.lhs, tmp)
+            case store: AssignDynField => readsFirst(store.lhs, tmp)
+            case Return(rhs) => readsFirst(rhs, tmp)
+            case Throw(rhs, _) => readsFirst(rhs, tmp)
+            case _ => false
+          if immediate then copies += tmp -> source
+        case _ =>
+        super.applyBlock(b)
+      applyProgram(p)
+    // Count both the assignment and the read, including uses in other branches and closures.
+    copies.result().iterator.filter((tmp, _) => occurrences(tmp) == 2 && !p.main.freeVars(tmp)).toMap
   
   def subexpression(r: Result)(using Raise, Scope): Document = throughCasts(r) match
     case _: Lambda => doc"(${result(r)})"
@@ -327,6 +375,13 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Value.SimpleRef(sym) => sym is State.wasmSymbol
     case _ => false
 
+  /** Native super syntax supplies both the lookup base and the receiver from the enclosing method.
+    * A lifted helper can carry either operand as a parameter and must use the explicit IR operands.
+    */
+  private def hasLexicalSuper(sel: SuperSelect)(using Scope): Bool = (sel.qual, scope.jsSuper) match
+    case (Value.This(receiver), S((owner, base))) => (receiver is owner) && sel.base == base
+    case _ => false
+
   def result(r: Result)(using Raise, Scope): Document = r match
     case Value.This(ts: semantics.ModuleOrObjectSymbol) if ts.asMod.isDefined =>
       // * Module self-references use the module name itself instead of `this`
@@ -340,6 +395,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
       errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
+    case Value.SimpleRef(tmp: TempSymbol) if immediateCopies.contains(tmp) =>
+      result(immediateCopies(tmp).asSimpleRef)
     case Value.SimpleRef(l) => scope.lookup_!(l, r.toLoc)
     case Cast(value, target, check) =>
       val valueDoc = result(value)
@@ -369,19 +426,16 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
       val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"
       if needsParens(jsOp) then doc"(${res})" else res
-    case c @ Call(fun: SuperSelect, argss) =>
-      val first = argss.head.map(argument)
-      val base = doc"${result(fun)}.call(${(result(fun.qual) :: first).mkDocument(", ")})"
-      val calls = argss.tail.foldLeft(base): (acc, args) =>
-        doc"${acc}(${args.map(argument).mkDocument(", ")})"
-      if c.metadata.isMlsFun then
-        if checkMLsCalls then doc"$runtimeVar.checkCall($calls)" else calls
-      else doc"$runtimeVar.safeCall($calls)"
     case c @ Call(fun, _) if isWasmIntrinsic(fun) =>
       locatedErrExpr(msg"WebAssembly intrinsics are not available when targeting JavaScript", c.toLoc)
     case c @ Call(fun, argss) =>
-      val base = subexpression(fun)
-      val calls = argss.foldLeft(base): (acc, args) =>
+      val (base, rest) = fun match
+        case sel: SuperSelect if !hasLexicalSuper(sel) =>
+          // Reflect.get returns a detached value. Invoke it with the same receiver the getter saw.
+          val args = (result(sel) :: result(sel.qual) :: argss.head.map(argument)).mkDocument(", ")
+          (doc"${result(Call.jsReceiverCallTarget)}($args)", argss.tail)
+        case _ => (subexpression(fun), argss)
+      val calls = rest.foldLeft(base): (acc, args) =>
         val argsDoc = args.map(argument).mkDocument(", ")
         doc"${acc}(${argsDoc})"
       if c.metadata.isMlsFun
@@ -389,16 +443,21 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         then doc"$runtimeVar.checkCall(${calls})"
         else doc"${calls}"
       else doc"$runtimeVar.safeCall(${calls})"
-    case lam @ Lambda(ps, bod) => scope.nest givenIn:
-      val (params, bodyDoc) = setupFunction(none, ps, bod, isLambda = true)
-      if lam.annot.exists(_.isInstanceOf[Annot.Generator])
-      then
-        // JavaScript has no generator arrows, so bind `this` to preserve the
-        // lexical-`this` behavior of the Lambda IR.
-        doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
-      else doc"($params) => ${ braced(bodyDoc) }"
-    case s @ SuperSelect(qual, base, key) =>
-      doc"Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
+    case lam @ Lambda(ps, bod) =>
+      val generator = lam.annot.exists(_.isInstanceOf[Annot.Generator])
+      val inner = if generator then scope.nestWithSuper(N) else scope.nest
+      inner.givenIn:
+        val (params, bodyDoc) = setupFunction(none, ps, bod, isLambda = true)
+        if generator then
+          // JavaScript has no generator arrows, so bind `this` to preserve the
+          // lexical-`this` behavior of the Lambda IR.
+          doc"(function* ($params) ${ braced(bodyDoc) }).bind(this)"
+        else doc"($params) => ${ braced(bodyDoc) }"
+    case sel: SuperSelect if hasLexicalSuper(sel) => sel.key match
+      case Value.Lit(Tree.StrLit(name)) if isValidFieldName(name) => doc"super.$name"
+      case key => doc"super[${result(key)}]"
+    case SuperSelect(qual, base, key) =>
+      doc"globalThis.Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
     // * JS represents the `Int64` values as `BigInt`s, and the values of the other fixed-size number types as numbers.
     case MachineNumValueRead(tpe, qual) => tpe match
       case syntax.MachineNumType.Int64 => doc"globalThis.Number(${result(qual)})"
@@ -528,6 +587,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
     t match
+    case Assign(tmp: TempSymbol, _, rst) if immediateCopies.contains(tmp) =>
+      returningTerm(rst, endSemi)
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
     case assign @ Assign(l: (LocalVarSymbol | TermSymbol), r, rst) =>
@@ -569,10 +630,11 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       case defn: (FunDefn | ClsLikeDefn) =>
         
         val outerScope = scope
-        val (thisProxy, res) = scope.nestRebindThis(
-            // * Either this is an InnerSymbol or this is a Fun,
-            // * and we need to rebind `this` to None to shadow it.
-            defn.defnSym.collectFirst{ case s: InnerSymbol => s }):
+        // A JavaScript function shadows the enclosing `this`. A class binds its own receiver and parent.
+        val (receiver, parent) = defn match
+          case cls: ClsLikeDefn => (S(cls.isym), cls.parentPath)
+          case _: FunDefn => (N, N)
+        val (thisProxy, res) = scope.nestRebindThis(receiver, parent):
           defn match
             
           case FunDefn(params = Nil) =>
@@ -595,7 +657,10 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
               scope.reverseLookup(sym.nme) match
               // * Maybe the function's internal name was already bound in scope;
               // * in that case, we can't really use it as an inner name, as this would result in unintended capture.
-              case S(otherSym: FreeSymbol) if (otherSym isnt sym) && bod.freeVars.contains(otherSym) =>
+              // The body reads that other binding either as one of its free variables or through a reference
+              // that the emitter adds. A function named `runtime` would otherwise call its own `checkArgs`.
+              case S(otherSym: FreeSymbol) if (otherSym isnt sym) &&
+                  (bod.freeVars.contains(otherSym) || isEmitterBinding(otherSym)) =>
                 doc"${varName} = $functionKeyword ($params) ${ braced(bodyDoc) };"
               case _ =>
                 doc"${varName} = $functionKeyword ${sym.nme}($params) ${ braced(bodyDoc) };"
@@ -701,7 +766,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
             val modDoc = modo match
               case N => doc""
               case S(mod) =>
-                val (thisProxy, res) = outerScope.nestRebindThis(S(mod.isym)):
+                val (thisProxy, res) = outerScope.nestRebindThis(S(mod.isym), N):
                   val mtdPrefix = "static "
                   val privs = mkPrivs(mod.publicFields, mod.privateFields, mod.methods, mod.ctor, mtdPrefix, mod.isym)
                   val ctorCode = if mod.ctor.isEmpty then doc"" else doc" # static " :: braced:
@@ -1103,7 +1168,7 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       :: doc";"
   
   private def allocateScopedBindings(ss: Iterable[ScopedSymbol])(using Raise, Scope): Iterator[ScopedSymbol -> Str] =
-    ss.toArray.sortBy(_.uid).iterator.map: l =>
+    ss.iterator.filterNot(immediateCopies.contains).toArray.sortBy(_.uid).iterator.map: l =>
       whenValidatingIR:
         if scope.lookup(l).isDefined then // * It is invalid to shadow symbols in the IR
           raise:

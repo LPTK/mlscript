@@ -164,8 +164,8 @@ type NoSymbol = NoSymbol.type
 
 /** Symbols bound by `Program.imports`.
   *
-  * Imports bind member symbols or immutable variable symbols. Compiler-generated
-  * prelude/runtime imports use the same immutable bindings as source import aliases.
+  * Source imports bind member symbols for MLscript definitions and read-only variable symbols for
+  * JavaScript exports. The compiler also uses variable symbols for its runtime module imports.
   */
 type ImportSymbol = VarSymbol | BlockMemberSymbol
 
@@ -243,7 +243,7 @@ sealed abstract class LocalVarSymbol(name: Str)(using State) extends FlowSymbol(
   var decl: Opt[Declaration] = N
   /** The [[ErasedValueType]] of this variable, or `N` if the erased type is not known. */
   def erasedType: Opt[ErasedValueType]
-  /** Whether the binding may be reassigned after initialization. Initializing an immutable
+  /** Whether this scope may reassign the binding after initialization. Initializing an immutable
     * binding is allowed. Forwarding an uninitialized value (e.g. as an argument) is not a use;
     * actually using it before initialization is undefined behavior. */
   def mut: Bool
@@ -286,9 +286,8 @@ class InstSymbol(val origin: Symbol)(using State) extends LocalSymbol:
   def subst(using sub: SymbolSubst): InstSymbol = sub.mapInstSym(this)
 
 
-/** A named binding. When mut is false, its value is fixed after initialization;
-  * imports and lowered immutable vals use this to retain stability through IR rewrites.
-  */
+/** A named binding. `mut` permits assignment in the declaring scope. A JavaScript import is
+  * read-only here, but its exporting module can replace the value. */
 class VarSymbol(val id: Ident, val mut: Bool)(using State)
     extends LocalVarSymbol(id.name)
     with HasDelayedErasedType[ErasedValueType]
@@ -599,7 +598,7 @@ class ClassCtorSymbol(
     super.mayRaiseEffects || config.checkInstantiateEffect
 
 /** The definition symbol of a record field: a property of the records that a record literal creates, or of the
-  * records that a record type describes. `mutable` tells whether the field can be assigned through such a record,
+  * records that a record type describes. `access` tells whether the field is stable, computed, or assignable,
   * and `origin` how the record or the record type comes to have the field.
   *
   * A spread copies a field without converting its value. The copy shares the original field's representation,
@@ -608,9 +607,11 @@ class ClassCtorSymbol(
   * so its erasure is the intersection of their erasures. A selection that reads one of several fields has
   * the join of their erasures, through a target that is no field itself (see RecordFieldAlternativesSymbol).
   */
-final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: RecordFieldSymbol.Origin)(using State)
+final class RecordFieldSymbol(id: Tree.Ident, val access: RecordFieldSymbol.Access, val origin: RecordFieldSymbol.Origin)(using State)
     extends TermSymbol(syntax.RecordField, N, id):
-  import RecordFieldSymbol.Origin
+  import RecordFieldSymbol.{Access, Origin}
+  def mutable: Bool = access == Access.Mutable
+  def isStable: Bool = access == Access.Stable
   def member: BlockMemberSymbol = defn.get.bsym
   /** The fields that this one derives from, if resolution created it. */
   def origins: Ls[RecordFieldSymbol] = origin match
@@ -637,6 +638,15 @@ final class RecordFieldSymbol(id: Tree.Ident, val mutable: Bool, val origin: Rec
     fieldErasure(super.irErasure)(_.erasedType)
 
 object RecordFieldSymbol:
+  /** The guarantees a record makes about a property. A stable field yields the same value without
+    * running code. This includes a method whose type spells out parameter lists (`at: Int -> A`)
+    * and a field holding a function value (`at: (Int -> A)`). A getter such as `fun at: (Int -> A)`
+    * may run code and return a new function on each read. A mutable field admits writes. */
+  enum Access:
+    case Stable, Getter, Mutable
+  object Access:
+    def data(mutable: Bool): Access = if mutable then Mutable else Stable
+  
   /** How a record or a record type comes to have a field. */
   enum Origin:
     /** A record literal or a record type declares the field. */
@@ -661,6 +671,8 @@ object RecordFieldSymbol:
 final class RecordFieldAlternativesSymbol(val fields: Ls[RecordFieldSymbol])(using State)
     extends TermSymbol(syntax.RecordField, N, new Tree.Ident(fields.head.nme)):
   require(fields.sizeIs >= 2, "Alternatives stand for several fields")
+  /** A read can move past an effect only if every candidate field promises a stable value. */
+  def isStable: Bool = fields.forall(_.isStable)
   override protected def ownsErasureSlot: Bool = false
   override def isErasureReady: Bool = fields.forall(_.isErasureReady)
   // Unknown is one of the joined representations: it has no common representation with an unboxed primitive.
@@ -787,6 +799,10 @@ sealed trait DefinitionSymbol[Defn <: Definition] extends MemberSymbol:
     case _ =>
       defn.exists:
         case d: ClassDef => true
+        // Reading a declared host property can run an accessor. A declaration with a parameter list
+        // states that the property is a method, and reading a method runs no code.
+        case d: TermDefinition if d.owner.nonEmpty && Inheritance.isExternal(d) =>
+          (d.k is syntax.Fun) && d.physicalParams.nonEmpty
         case TermDefinition(k = syntax.MutVal) => false
         case TermDefinition(k = _: syntax.ValLike) => true
         // References to functions are only guaranteed to be pure when the functions have parameter lists

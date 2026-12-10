@@ -107,8 +107,8 @@ fun reversedRest(values) = if values is [..rest] then rest.toReversed()
 //│ ║        	                                                      ^^^^^^^^^^^^^^^
 //│ ╟── Record type does not contain member 'toReversed'
 //│ ║  in ../decls/Prelude.mls
-//│ ║  l.XX: 	type Indexable[out A] = {length: Int, at: Int -> A, slice: Function}
-//│ ╙──      	                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.XX: 	type Indexable[out A] = {fun length: Int, at: Int -> A, slice: (Int?, Int?) -> Indexable[A]}
+//│ ╙──      	                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 // A string in the input union cannot reach the tuple branch.
 :expect ["C", "B"]

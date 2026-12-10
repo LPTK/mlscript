@@ -43,6 +43,12 @@ Worksheets are diff-test infrastructure. Keep compiler behavior and complexity d
 compilation units. When a limitation only affects a later worksheet block, adjust the test or
 document the limitation in the fixture. Avoid adding compiler state or recovery logic solely for diff-tests.
 
+**Never remove test coverage because a change alters a test's outcome.** When a change makes an existing
+test behave differently, keep the test's program as it is and update its expectations: the golden output,
+the `:expect` value, or flags such as `:re`. Recording such changes is the purpose of diff tests.
+Do not delete the test or rewrite its program so that it avoids the changed behavior.
+State the recorded behavior in a comment when it is surprising, and add separate tests for new cases.
+
 Before adding new diff tests, make sure they are not already covered by existing tests.
 All new diff-test files you create should go into `hkmc2/shared/src/test/mlscript/slop/`
 unless there is a good reason to put them elsewhere.
@@ -101,6 +107,7 @@ rather than to introduce temporary workarounds that bypass bugs just to make the
 Never use `asInstanceOf` unless absolutely necessary. If you find yourself using `asInstanceOf`, it's a sign that your code may need to be refactored to be more type-safe.
 
 Never use non-local mutation unless absolutely necessary.
+Ask the user before adding any new compiler state, including a field introduced through an existing trait.
 In particular, you should always refrain from adding new global mutable state to things like the Symbol classes
 unless there is no reasonable alternative, in which case you should document in the code
 exactly where the mutable state is supposed to be defined and used.

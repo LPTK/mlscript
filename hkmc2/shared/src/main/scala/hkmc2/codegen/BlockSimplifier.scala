@@ -850,6 +850,7 @@ class BlockSimplifier
           // * Cross-unit inlining may expose a local owned by another compilation unit. This
           // * intraprocedural analysis does not see that unit's assignments or captures, so only
           // * locals declared in the program being analyzed may participate in alias propagation.
+          // * This also excludes imports: their exporting module can reassign the binding during a call.
           if !localVars(sym) || capturedVars(sym) then N
           else S(r -> accessAssignedResults(sym))
         case r: Value.RefLike => S(r -> Unknown)

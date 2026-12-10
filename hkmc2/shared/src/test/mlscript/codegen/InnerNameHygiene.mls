@@ -209,3 +209,65 @@ module M with
 M.F1.res is F
 //│ = true
 
+
+// * Bindings that the emitter references on its own
+
+
+// The emitter adds an argument check that reads the runtime module.
+// A function named `runtime` would call its own `checkArgs` if that name bound the function in its body.
+:sjs
+fun runtime(x: Int) = x + 1
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let runtime1; runtime1 = function (x) { return x + 1 };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect 2
+runtime(1)
+//│ = 2
+
+// The same holds for the call check that the emitter adds around a dynamic call.
+fun runtime(f: dyn) = f(1)
+
+:expect 2
+runtime(x => x + 1)
+//│ = 2
+
+// A class stores its metadata under a key that the emitter binds to the name `definitionMetadata`.
+:sjs
+fun definitionMetadata() =
+  class Inner(val n: Int)
+  Inner(1)
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let definitionMetadata1;
+//│ definitionMetadata1 = function () {
+//│   let Inner1;
+//│   Inner1 = function Inner(n) {
+//│     return globalThis.Object.freeze(new Inner.class(n));
+//│   };
+//│   (class Inner {
+//│     static {
+//│       Inner1.class = this
+//│     }
+//│     constructor(n) {
+//│       this.n = n;
+//│     }
+//│     toString() { return runtime.render(this); }
+//│     static [definitionMetadata] = ["class", "Inner", ["n"]];
+//│   });
+//│   return Inner1(1)
+//│ };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect "Inner(1)"
+render(definitionMetadata())
+//│ = "Inner(1)"
+
+// A class with its own `toString` stores its printer under a key bound to the name `prettyPrint`.
+fun prettyPrint() =
+  class Shown with
+    fun toString() = "shown"
+  new Shown
+
+:expect "shown"
+render(prettyPrint())
+//│ = "shown"

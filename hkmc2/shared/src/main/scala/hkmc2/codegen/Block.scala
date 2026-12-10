@@ -36,12 +36,18 @@ must satisfy the explicit-return invariant.
 Lowering only puts stable paths in the nested positions of the IR: the arguments and callees of calls, operands,
 the prefixes and keys of selections, the elements of tuples and records, and the scrutinees of matches.
 A stable path yields the same value wherever the code that follows evaluates it (see `Lowering.isStable`).
-Lowering reads the other paths, such as the variables that the program assigns with `set` and mutable fields,
-into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
-There are two exceptions. A selection `p.m` in callee position stays on the call when `m` can be a method of a
-foreign object, which needs its receiver: a member that resolution did not identify, or a record field. The
-call reads `m` when it applies it, and only `p` is stable. A record field written with an identifier, as in
-`x: e`, declares a variable of the record's block, which the record reads once the block has run
+Lowering reads the other paths, such as variables assigned with `set`, live JavaScript imports, and mutable
+fields, into temporaries where the source program evaluates them, so the IR evaluates subexpressions in source order.
+A JavaScript member call can read a foreign getter. If argument evaluation can observe or affect that
+lookup, lowering saves the method before evaluating the arguments, then invokes it with its receiver
+using `Function.prototype.call.call(method, receiver, ...args)` (see `Lowering.lowerReceiverCall`).
+A direct member call can follow local closure definitions and referentially transparent argument setup.
+A member that a declaration gives a parameter list is a method: its selection is stable and stays on its call.
+A record type declares one with unparenthesized arrows, as in `at: Int -> A`, whereas the field of
+`at: (Int -> A)` holds a function value, whose read is ordered like that of any other value.
+A pass that moves argument evaluation across a member lookup must preserve their order when observable.
+A record field written with an identifier, as in `x: e`, declares a variable of the record's block,
+which the record reads once the block has run
 (see `RcdField`). A pass that moves or duplicates a nested path must preserve the value that it yields.
 Intrinsic selections name instructions and must stay on their calls so the backend can recognize them.
 
@@ -1207,6 +1213,30 @@ sealed abstract class Result extends Located:
     // case Instantiate(mut, cls, args) => // TODO?
     case _ => false
   
+  /** Whether evaluating this result anywhere within its initialized bindings yields the same value
+    * without effects or failure. Such a computation can move across a call to arbitrary user code.
+    * Property access can run a getter or throw, and allocations can produce distinguishable identities.
+    */
+  def isReferentiallyTransparent(using Ctx, State): Bool = this match
+    case v @ (_: Value.SimpleRef | _: Value.Lit | _: Value.This) => v.isStable
+    case Cast(value, _, false) => value.isReferentiallyTransparent
+    case Call(Value.SimpleRef(op: BuiltinSymbol), args :: Nil) =>
+      def operands(accepts: Path => Bool): Bool =
+        args.forall(a => a.spread.isEmpty && a.value.isReferentiallyTransparent && accepts(a.value))
+      // Object operands can run conversion methods. BigInt operations can throw on mixed operands
+      // or division by zero. Binary + can exceed the engine's string length limit during concatenation.
+      def primitive(operand: Path): Bool =
+        ErasedType.primitiveClassOf(operand).exists:
+          case BuiltinOperatorResults.PrimitiveClass.BigInt => false
+          case BuiltinOperatorResults.PrimitiveClass.Str => !op.binary || op.nme =/= "+"
+          case _ => true
+      op.nme match
+        // These operators inspect their operands without converting them.
+        case "===" | "!==" | "!" | "typeof" | "&&" | "||" | "," => operands(_ => true)
+        case "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "~" => operands(primitive)
+        case _ => false
+    case _ => false
+
   // TODO rm Lam from values and thus the need for this method
   def subBlocks: Ls[Block] = this match
     case Call(fun, argss) => fun.subBlocks ::: argss.flatten.flatMap(_.value.subBlocks)
@@ -1458,6 +1488,12 @@ case class Call(fun: Path, argss: NELs[Ls[Arg]])(val metadata: CallMetadata, val
     (fun, argss, metadata).hashCode
 
 object Call:
+  /** The JavaScript built-in that invokes a saved function with an explicit receiver and positional arguments.
+    * Selecting `call` on the built-in itself preserves JavaScript's callable check even when the saved
+    * value has its own `call` property.
+    */
+  def jsReceiverCallTarget(using State): Path =
+    State.globalThisSymbol.asThis.selSN("Function").selSN("prototype").selSN("call").sel(State.receiverCallSymbol)
   
   def raw(fun: Path, argss: NELs[Ls[Arg]])(metadata: CallMetadata, toLoc: Opt[Loc]): Call =
     new Call(fun, argss)(metadata, toLoc)
@@ -1646,11 +1682,11 @@ case class Record(mut: Bool, elems: Ls[RcdArg])(val toLoc: Opt[Loc]) extends Res
 sealed abstract class Path extends TrivialResult:
   override def withLoc(loc: Opt[Loc]): Path
   override def withLocOf(source: Located): Path = withLoc(source.toLoc)
-  /** Whether repeated reads denote the same value, even across calls that mutate state.
-    * That is to say, whether the value is referentially transparent.
-    * This is a stronger property than "purity" as the absence of side effects:
-    * local variables may be reassigned, and pure getters may allocate fresh objects,
-    * with different identities.
+  /** Whether successful reads denote the same value, even across calls that mutate state.
+    * A stable selection can still fail on a null qualifier. [[Result.isReferentiallyTransparent]]
+    * also requires that moving the evaluation preserve which failures and effects are observed.
+    * Reading a local variable is pure even if it can be reassigned, and pure getters may allocate
+    * fresh objects with different identities.
     * Immutable members require a stable qualifier too.
     */
   lazy val isStable: Bool =
@@ -1750,8 +1786,8 @@ case class DynSelect(qual: Path, fld: Path, kind: DynSelectKind)(val toLoc: Opt[
 
 /** How the computed field operand of a [[DynSelect]] or an [[AssignDynField]] is interpreted. */
 enum DynSelectKind:
-  /** An integer index into an array-like value. When reading, a negative index counts from the end,
-    * as with JavaScript's `Array.prototype.at`. */
+  /** An integer index into an array-like value. On JavaScript the receiver supplies an `at`
+    * method whose lookup runs no user code. A negative read index counts from the end. */
   case ArrayIdx
   /** The runtime key of the statically resolved member `symbol`, such as a method declared with
     * `@jsSymbol(key)`. The key is an ordinary operand rather than a name, so that captures, imports,

@@ -42,7 +42,7 @@ fun changeOwner() = {
   set owner = Owner(2)
   [child.direct(), read(), owner.Unit.size]
 }
-//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4763'
+//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4762'
 //│ ╟── The compilation result may be incorrect.
 //│ ╙── This is a compiler bug; please report it to the maintainers.
 
@@ -151,9 +151,9 @@ if not Observed.seenByParent and Observed.seenByChild then 1 else 0
 //│     Observer1 = this
 //│   }
 //│   constructor() {
-//│     let tmp38;
-//│     tmp38 = this.bound();
-//│     this.seenByParent = tmp38;
+//│     let tmp33;
+//│     tmp33 = this.bound();
+//│     this.seenByParent = tmp33;
 //│   }
 //│   bound() {
 //│     return false
@@ -176,9 +176,9 @@ if not Observed.seenByParent and Observed.seenByChild then 1 else 0
 //│         value: Observed
 //│       });
 //│     }
-//│     let tmp38;
-//│     tmp38 = this.bound();
-//│     this.seenByChild = tmp38;
+//│     let tmp33;
+//│     tmp33 = this.bound();
+//│     this.seenByChild = tmp33;
 //│   }
 //│   bound() {
 //│     return this === Observed1

@@ -1,0 +1,158 @@
+:.
+
+// Inlining a getter that returns an imported variable leaves an alias of that variable at each call.
+// Each alias captures the export at the point where the getter reads it.
+:soir
+import "../../mlscript-compile/Runtime.mjs"
+fun runtime: {mkEffect: (handler: Any, handlerFun: Function | Bool | null) -> Any, FatalEffect: Object} = Runtime
+fun raise() = runtime.mkEffect(runtime.FatalEffect, null)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ import "..." as Runtime;
+//│ define runtime⁰ as fun runtime¹() {
+//│   return Runtime
+//│ };
+//│ define raise⁰ as fun raise¹() {
+//│   let inlinedVal, inlinedVal1;
+//│   set inlinedVal = Runtime;
+//│   set inlinedVal1 = Runtime;
+//│   return inlinedVal.mkEffect⁰(inlinedVal1.FatalEffect⁰, null)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// A later worksheet block also keeps the reads introduced by inlining.
+:soir
+fun raiseLater() = runtime.mkEffect(runtime.FatalEffect, null)
+//│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
+//│ define raiseLater⁰ as fun raiseLater¹() {
+//│   let inlinedVal, inlinedVal1;
+//│   set inlinedVal = Runtime;
+//│   set inlinedVal1 = Runtime;
+//│   return inlinedVal.mkEffect⁰(inlinedVal1.FatalEffect⁰, null)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// The compiled client imports a live default binding. Only the second read should see the new value.
+import "../../mlscript-compile/LiveImportSnapshot.mjs"
+
+:expect ["original", "replacement"]
+LiveImportSnapshot.read()
+//│ = ["original", "replacement"]
+
+// The first tuple operand reads the binding before the second operand replaces the export.
+:expect true
+LiveImportSnapshot.readOperands()
+//│ = true
+
+// A method getter replaces the export before its argument reads the binding.
+:expect true
+LiveImportSnapshot.passToGetter()
+//│ = true
+
+// The outer receiver is used for both method lookup and invocation. The inner call changes the export.
+:expect true
+LiveImportSnapshot.callWithSwap()
+//│ = true
+
+// A worksheet binds a JavaScript import to the value that the export holds when the import runs.
+// Each read of `Foreign` returns that value, including the one that follows the replacement of the export
+// by the second tuple operand. The program of `readOperands` therefore gives `false` here.
+:expect [false, true]
+import "../../js/LiveDefault.mjs" as Foreign
+fun readOperandsInWorksheet() = {
+  let before = Foreign
+  let values = [Foreign, Foreign.swap(), Foreign]
+  [values.[0] !== values.[2], values.[2] === before]
+}
+readOperandsInWorksheet()
+//│ = [false, true]
+
+// Reading the getter can rebind the local. Only the instrumented access needs the receiver twice.
+let current = null
+fun resetReceiver() = set current = null
+//│ current = null
+
+:sjs
+:ssjs
+fun readTag(make: dyn) =
+  set current = make(resetReceiver)
+  current.tag
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readTag;
+//│ readTag = function readTag(make) {
+//│   let tmp6;
+//│   tmp6 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp6;
+//│   return current.tag
+//│ };
+//│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
+//│ let readTag;
+//│ readTag = function readTag(make) {
+//│   runtime.checkArgs("readTag", 1, arguments.length);
+//│   let tmp6, tmp7;
+//│   tmp6 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp6;
+//│   tmp7 = current;
+//│   return runtime.checkSelect(tmp7.tag, "tag", tmp7)
+//│ };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:expect 7
+readTag(globalThis.eval("reset => ({ get tag() { reset(); return 7 } })"))
+//│ = 7
+
+// Even when the child getter returns the same object each time, the checked read calls it once.
+fun readNestedTag(holder: {fun child: dyn}) = holder.child.tag
+
+:expect [7, 1]
+globalThis.eval("""read => {
+  let count = 0
+  const child = {tag: 7}
+  const value = read({get child() { ++count; return child }})
+  return [value, count]
+}""")(readNestedTag)
+//│ = [7, 1]
+
+// Without selection checks, the field reads the receiver only once.
+:noSanityCheck
+:sjs
+@annotations.inline fun readUncheckedTag() = current.tag
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let readUncheckedTag; readUncheckedTag = function readUncheckedTag() { return current.tag };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// Inlining the unchecked read into a checked caller preserves its field-access behavior.
+:expect 7
+set current = globalThis.eval("({tag: 7, get tag$__checkNotMethod() { throw new Error('checked') }})")
+readUncheckedTag()
+//│ = 7
+
+// An unchecked read can observe a missing JavaScript property as undefined after inlining.
+:noSanityCheck
+@annotations.inline fun optionalTagAbsent(value: dyn) = value.tag === unsafe.undefined
+
+:expect true
+optionalTagAbsent(globalThis.eval("({})"))
+//│ = true
+
+// Unchecked array indexing asserts a proper at method. Dynamic property access uses the key itself.
+:expect [42, 7]
+fun readUncheckedIndices(xs: dyn) = [xs![-1], xs.(-1)]
+readUncheckedIndices(globalThis.eval("({at(i) { return i === -1 ? 42 : 0 }, '-1': 7})"))
+//│ = [42, 7]
+
+// A dynamic receiver supplies no element constraint for a write.
+fun writeDynamicIndex(xs: dyn) = set xs.[0] = 1
+
+// Comparing the result does not require an element interface.
+fun matchesFirst(xs: Array[Int] | dyn) = xs.[0] === 42
+
+// A dynamic element type places no restriction on indexing the array itself.
+:expect true
+fun matchesDynamicElement(xs: Array[dyn]) = xs.[0] === 42
+matchesDynamicElement([42])
+//│ = true
+
+// Nothing supplies no receiver shapes.
+fun unreachableIndex(xs: Nothing) = xs.[0]

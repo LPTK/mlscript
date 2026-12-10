@@ -317,6 +317,9 @@ class Lexer(origin: Origin, dbg: Bool)(using raise: Raise):
       val l = closeStr(k, false)
       val tok =
         if l === k then ERROR
+        else if n.contains('$') then
+          raise(ErrorReport(msg"Identifier names cannot contain '$$'" -> S(loc(j, l)) :: Nil, source = Lexing))
+          ERROR
         else if n.nonEmpty then mk(n)
         else
           raise(ErrorReport(msg"unexpected identifier escape" -> S(loc(j, j + 1)) :: Nil, source = Lexing))

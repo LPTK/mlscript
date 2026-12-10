@@ -252,17 +252,9 @@ fun inspect(callback: Int -> Int) = callback.missing
 //│ ║  l.+1: 	fun inspect(callback: Int -> Int) = callback.missing
 //│ ╙──      	                      ^^^^^^^^^^
 
-// Checked indexing reports the annotation that does not expose an array.
-:ge
+// An annotation with no array interface supplies no element information.
 class Base
 fun inspect(value: Base) = value.[0]
-//│ ╔══[COMPILATION ERROR] Resolution error in array index
-//│ ║  l.+2: 	fun inspect(value: Base) = value.[0]
-//│ ║        	                           ^^^^^^^^
-//│ ╟── Value of type 'Base' does not support checked array indexing.
-//│ ║  l.+2: 	fun inspect(value: Base) = value.[0]
-//│ ║        	                   ^^^^
-//│ ╙── Use '![...]' for a dynamic access.
 
 // An annotated instance cannot be used as a constructor.
 :ge

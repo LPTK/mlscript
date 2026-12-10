@@ -128,14 +128,14 @@ let t = test()
 :expect Foo
 new t
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp; tmp = t; return globalThis.Object.freeze(new tmp())
+//│ return globalThis.Object.freeze(new t())
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > hi
 //│ = Foo
 
 new! t
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp1; tmp1 = t; return globalThis.Object.freeze(new tmp1())
+//│ return globalThis.Object.freeze(new t())
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > hi
 //│ = Foo
@@ -143,14 +143,14 @@ new! t
 :expect Foo
 new t()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp2; tmp2 = t; return globalThis.Object.freeze(new tmp2())
+//│ return globalThis.Object.freeze(new t())
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > hi
 //│ = Foo
 
 new! t()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp3; tmp3 = t; return globalThis.Object.freeze(new tmp3())
+//│ return globalThis.Object.freeze(new t())
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > hi
 //│ = Foo
@@ -172,9 +172,9 @@ class Foo with
 //│   }
 //│   #y;
 //│   z() {
-//│     let tmp4;
-//│     tmp4 = this.#y;
-//│     return tmp4 + this.x
+//│     let tmp;
+//│     tmp = this.#y;
+//│     return tmp + this.x
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Foo"];
@@ -230,9 +230,9 @@ class Foo with
 //│     return this.x + y
 //│   }
 //│   bar(z) {
-//│     let tmp4;
-//│     tmp4 = this.foo(z);
-//│     return tmp4 + 1
+//│     let tmp;
+//│     tmp = this.foo(z);
+//│     return tmp + 1
 //│   }
 //│   toString() { return runtime.render(this); }
 //│   static [definitionMetadata] = ["class", "Foo"];
@@ -244,16 +244,14 @@ print(a.x)
 print(a.foo(1))
 print(a.bar(1))
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let a, tmp4, tmp5, tmp6, tmp7, tmp8;
+//│ let a, tmp, tmp1, tmp2;
 //│ a = globalThis.Object.freeze(new Foo12());
-//│ tmp4 = a;
-//│ Predef.print(tmp4.x);
-//│ tmp5 = a;
-//│ tmp6 = tmp5.foo(1);
-//│ Predef.print(tmp6);
-//│ tmp7 = a;
-//│ tmp8 = tmp7.bar(1);
-//│ return Predef.print(tmp8)
+//│ tmp = a;
+//│ Predef.print(tmp.x);
+//│ tmp1 = a.foo(1);
+//│ Predef.print(tmp1);
+//│ tmp2 = a.bar(1);
+//│ return Predef.print(tmp2)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ > 1
 //│ > 2

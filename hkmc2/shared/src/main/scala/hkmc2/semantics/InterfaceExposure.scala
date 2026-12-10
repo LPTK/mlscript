@@ -382,7 +382,7 @@ final class InterfaceExposure(resolver: NewResolver)(using ResolutionContext, TL
         // Array element bindings may contain escaping closures. Follow only the
         // declared binding; concrete annotations still hide implementation shapes.
         resolver.arrayElementType(nominal).foreach: binding =>
-          watch((ShapeIdentity.key(shape), "array elements"))(listener => { resolver.listenArrayElements(shape)(listener); () }): element =>
+          watch((ShapeIdentity.key(shape), "array elements"))(resolver.listenArrayElements(shape)(_)): element =>
             emit(element, path.via(msg"This value is stored in this array." -> binding.output.resolution.source.toLoc))
       // The written type already visits every structural field. Projecting these fields here
       // would generate a new record interface for every permutation in a recursive alias.

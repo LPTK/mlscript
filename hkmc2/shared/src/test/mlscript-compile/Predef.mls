@@ -13,6 +13,12 @@ import "./Term.mjs"
 open annotations.{ noInline }
 
 
+fun runtime: {
+    enterHandleBlock: (handler: Any, body: () -> Any) -> Any
+    mkEffect: (handler: Any, handlerFun: Function | Bool | null) -> Any
+    FatalEffect: Object
+  } = Runtime
+
 
 module Predef with ...
 
@@ -144,10 +150,10 @@ fun use[T](using instance: T) = instance
 fun enterHandleBlock(handler, body) =
   // This is a simple wrapper of a handler runtime function, which must not be instrumented so cannot be directly implemented here.
   // It also calls other internal runtime functions as well.
-  Runtime.enterHandleBlock(handler, body)
+  runtime.enterHandleBlock(handler, body)
 
 fun raiseUnhandledEffect() =
-  Runtime.mkEffect(Runtime.FatalEffect, null)
+  runtime.mkEffect(runtime.FatalEffect, null)
 
 module meta with
   fun codegen(t, file) = Term.codegen(t, file)

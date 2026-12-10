@@ -248,7 +248,7 @@ dispatcher.handle(swapHandler())
 //│ = "old"
 
 // A member that resolution did not identify can be a method of a foreign object, which needs its receiver.
-// Its selection stays on the call, which reads the member after the arguments.
+// A call with a literal argument can select and invoke the method directly.
 :sjs
 :expect "b"
 fun foreign(target: dyn) = target.charAt(1)

@@ -4,12 +4,10 @@
 :silent
 import "node:fs" as fs
 import "node:url" as urls
+import "../../js/importWasmLoader.mjs" as importWasmLoader
 let fixturePath = "hkmc2/shared/src/test/mlscript/slop/wasm/FailedImportFixture.mjs"
 // A failed rebuild must invalidate an existing executable loader.
 fs.writeFileSync(fixturePath, "export const wasmExports = {}; export default () => 42;")
-// A static default and named import must reach the compilation failure, with no missing-export error.
-let importStatically = globalThis.eval("""url => import("data:text/javascript," + encodeURIComponent(
-  "import value, {wasmExports} from " + JSON.stringify(url) + "; export default value;"))""")
 
 // Compile the existing unsupported-feature fixture to produce its diagnostic loader.
 :!js
@@ -23,9 +21,11 @@ import "./wasm/FailedImportFixture.mls"
 //│ ║  l.+1: 	import "./wasm/FailedImportFixture.mls"
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+// Static requests for both exports must link successfully and reach the compilation failure during evaluation.
 :js
 :await
-:re
-:silent
-importStatically(urls.pathToFileURL(fixturePath).href)
-//│ ═══[RUNTIME ERROR] Error: Cannot run FailedImportFixture.mls because its compilation failed.
+:expect "Cannot run FailedImportFixture.mls because its compilation failed."
+importWasmLoader(urls.pathToFileURL(fixturePath).href).then(
+  _ => "unexpected success",
+  (error: dyn) => error.message)
+//│ = "Cannot run FailedImportFixture.mls because its compilation failed."

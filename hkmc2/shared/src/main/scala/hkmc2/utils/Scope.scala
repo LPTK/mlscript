@@ -16,6 +16,7 @@ import hkmc2.semantics.VarSymbol
 import hkmc2.semantics.Elaborator
 import hkmc2.semantics.TopLevelSymbol
 import semantics.Elaborator.State
+import hkmc2.codegen.Path
 import hkmc2.codegen.js.JSBuilder
 
 
@@ -27,7 +28,7 @@ import hkmc2.codegen.js.JSBuilder
   * Note: I made `Scope` a case class just so that it can benefit from `printAsTree`. */
 case class Scope
     (val parentOrCfg: Cfg \/ Scope, val curThis: Opt[Opt[ThisSymbol]], private val bindings: MutMap[Symbol, Str],
-      private val defaultImportBindings: MutMap[Str, Str])
+      private val defaultImportBindings: MutMap[Str, Str], val jsSuper: Opt[(InnerSymbol, Path)])
     (using State):
   
   lazy val parent: Opt[Scope] = parentOrCfg.toOption
@@ -92,14 +93,20 @@ case class Scope
       case S(S(`thisSym`)) => thisProxy
       case _ => parent.fold(thisError(thisSym))(_.findThisProxy_!(thisSym))
   
-  def nest: Scope = Scope(R(this), N, MutMap.empty, MutMap.empty)
+  def nest: Scope = nestWithSuper(jsSuper)
+
+  /** Create a lexical scope with the given JavaScript super binding. A bound generator function
+    * keeps the enclosing receiver via `.bind(this)`, but has no lexical super binding of its own.
+    */
+  def nestWithSuper(binding: Opt[(InnerSymbol, Path)]): Scope =
+    Scope(R(this), N, MutMap.empty, MutMap.empty, binding)
   
   def getThisScope: Opt[Scope] = curThis.fold(parent.flatMap(_.getThisScope))(_ => S(this))
   
   def getOuterThisScope: Opt[Scope] = parent.flatMap(_.getThisScope)
   
-  def nestRebindThis[R](thisSym: Opt[InnerSymbol])(k: Scope ?=> R): (Opt[Str], R) =
-    val nested = Scope(R(this), S(thisSym), MutMap.empty, MutMap.empty)
+  def nestRebindThis[R](thisSym: Opt[InnerSymbol], superBase: Opt[Path])(k: Scope ?=> R): (Opt[Str], R) =
+    val nested = Scope(R(this), S(thisSym), MutMap.empty, MutMap.empty, thisSym.zip(superBase))
     val res = k(using nested)
     // A proxy emitted here captures this scope's JavaScript `this`. Returning a
     // more distant receiver would rebind its proxy to an intervening class or function.
@@ -216,7 +223,7 @@ object Scope:
   def scope(using scp: Scope): Scope = scp
   
   def empty(cfg: Cfg)(using State): Scope =
-    Scope(L(cfg), S(S(State.globalThisSymbol)), MutMap.empty, MutMap.empty)
+    Scope(L(cfg), S(S(State.globalThisSymbol)), MutMap.empty, MutMap.empty, N)
   
   def replaceInvalidCharacters(str: Str): Str =
     val escaped = str.iterator.map:

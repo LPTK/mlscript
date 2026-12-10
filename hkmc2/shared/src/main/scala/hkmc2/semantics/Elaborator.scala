@@ -660,6 +660,12 @@ object Elaborator:
       tuple: ModuleOrObjectSymbol,
       str: ModuleOrObjectSymbol,
       unreachable: TermSymbol,
+      bitand: TermSymbol,
+      bitnot: TermSymbol,
+      bitor: TermSymbol,
+      shl: TermSymbol,
+      tryCatch: TermSymbol,
+      raisePrintStackEffect: TermSymbol,
       assertFail: TermSymbol,
       checkVariadicArgs: TermSymbol,
       continue: ModuleOrObjectSymbol,
@@ -724,6 +730,12 @@ object Elaborator:
         tuple = tuple,
         str = str,
         unreachable = term("unreachable"),
+        bitand = term("bitand"),
+        bitnot = term("bitnot"),
+        bitor = term("bitor"),
+        shl = term("shl"),
+        tryCatch = term("try_catch"),
+        raisePrintStackEffect = term("raisePrintStackEffect"),
         assertFail = term("assertFail"),
         checkVariadicArgs = term("checkVariadicArgs"),
         continue = modOrObj("Continue"),
@@ -809,6 +821,11 @@ object Elaborator:
     def compilationUnitConfig: Opt[Config] =
       _compilationUnit.map(_.config)
     val globalThisSymbol = TopLevelSymbol("globalThis")
+    /** Identifies the final selection in a compiler-generated `Function.prototype.call.call`.
+      * Function-to-class conversion uses it to recover the saved callee and its calling convention.
+      * A source selection of `call` has its own resolution.
+      */
+    lazy val receiverCallSymbol = TermSymbol(syntax.Fun, N, Ident("call"), erasure = N)
     private var cachedRuntimeSymbols: Opt[RuntimeSymbols] = N
     def initRuntimeSymbolsFromBlock(blk: Term.Blk): Unit =
       cachedRuntimeSymbols = S(RuntimeSymbols.fromBlock(blk))
@@ -848,6 +865,12 @@ object Elaborator:
       val id = new Ident("ret")
       BlockMemberSymbol(id.name, Nil, true)
     def unreachableSymbol: TermSymbol = runtimeSymbols.unreachable
+    def bitandSymbol: TermSymbol = runtimeSymbols.bitand
+    def bitnotSymbol: TermSymbol = runtimeSymbols.bitnot
+    def bitorSymbol: TermSymbol = runtimeSymbols.bitor
+    def shlSymbol: TermSymbol = runtimeSymbols.shl
+    def tryCatchSymbol: TermSymbol = runtimeSymbols.tryCatch
+    def raisePrintStackEffectSymbol: TermSymbol = runtimeSymbols.raisePrintStackEffect
     def assertFailSymbol: TermSymbol = runtimeSymbols.assertFail
     def checkVariadicArgsSymbol: TermSymbol = runtimeSymbols.checkVariadicArgs
     def continueSymbol: ModuleOrObjectSymbol = runtimeSymbols.continue
@@ -2825,17 +2848,34 @@ extends Importer:
       case _ => ()
     inherited ::: extras
   
+  /** Put a structural field's declaration keyword on its key. The parser also uses `TermDef` for
+    * local bindings; a field declaration introduces no local name in the types of sibling fields. */
+  private def recordTypeEntry(tree: Tree): Tree = tree.desugared match
+    case PossiblyAnnotated(annotations, TermDef(k @ (Fun | ImmutVal | MutVal),
+        InfixApp(Apps(key, paramLists), colon @ Keywrd(Keyword.`:`), result), N)) =>
+      // A result annotation following explicit parameter lists describes the returned value.
+      // Its arrows cannot add parameter lists to the method.
+      val signature = if paramLists.isEmpty then result else
+        paramLists.foldRight[Tree](Bra(Round, result).withLocOf(result))(InfixApp(_, Keywrd(Keyword.`->`), _))
+      val field = TermDef(k, key, N).withLocOf(key)
+      PossiblyAnnotated(annotations, InfixApp(field, colon, signature)).withLocOf(tree)
+    case _ => tree
+  
   // * Some blocks do not have a meaningful result,
   // * e.g., constructor blocks or top-level blocks (in MLscript files and diff-tests);
   // * for these, elaborate with `hasResult = false`, which uses `undefined` as the result
   // * when there is no other result available. This is fine since the value is never used.
   // * These useless trailing `undefined`s are then removed by `Lowering`.
-  def blockOrRcd(blk: Block, hasResult: Bool, resultInterp: Interpretation, mutableRecord: Bool)(using UnderCtx)
+  def blockOrRcd(sourceBlock: Block, hasResult: Bool, resultInterp: Interpretation, mutableRecord: Bool)(using UnderCtx)
     : Ctxl[(Blk | Rcd, Ctx)]
     = trace[(Blk | Rcd, Ctx)](
-        pre = dbg"Elab block ${blk.desugStmts.showAsPlain.truncate(100, "[...]")} ${ctx.outer}", r => s"~> ${r._1.showDbg}"
+        pre = dbg"Elab block ${sourceBlock.desugStmts.showAsPlain.truncate(100, "[...]")} ${ctx.outer}", r => s"~> ${r._1.showDbg}"
       ):
     
+    val fieldInterpretation = resultInterp.elements
+    val blk = if fieldInterpretation == Tpe && newResolution
+      then sourceBlock.withStmts(sourceBlock.stmts.mapConserve(recordTypeEntry))
+      else sourceBlock
     val members = blk.definedSymbols.toMap
     // A qualified annotation can need a preceding val's receiver before the
     // enclosing block finishes. Publish a member once all its overloads have
@@ -2846,7 +2886,6 @@ extends Importer:
           case td: Tree.TypeDef => td.symbol.defn.nonEmpty
           case td: Tree.TermDef => member.asTrm.flatMap(_.defn).exists(defn => td.rhs.isEmpty || defn.body.nonEmpty)
       then member.complete()
-    val fieldInterpretation = resultInterp.elements
     
     // * Check for double/incompatible definitions and declarations
     blk.definedSymbols.foreach: (name, sym) =>
@@ -3012,9 +3051,13 @@ extends Importer:
         reportUnusedAnnotations
         go(sts, Nil, RcdSpread(term(body, fieldInterpretation)).withLocOf(spread) :: acc)(N)
       case InfixApp(key, Keywrd(Keyword.`:`), rhs) :: sts =>
-        val (lhs, fieldMut) = key match
-          case Modified(Keywrd(Keyword.`mut`), name) => (name, true)
-          case name => (name, false)
+        val (lhs, modifier) = key match
+          case Modified(Keywrd(Keyword.`mut`), name) => (name, S(MutVal))
+          case TermDef(k @ (Fun | ImmutVal | MutVal), name, N) if fieldInterpretation == Tpe && newResolution =>
+            (name, S(k))
+          case name => (name, N)
+        val fieldMut = modifier.contains(MutVal)
+        val writable = mutableRecord || fieldMut
         var newCtx = ctx
         // A record type field whose type spells out parameter lists is a method (see TermDefinition).
         val (rlhs, rhs_t, fieldParams) = rhs match
@@ -3024,20 +3067,24 @@ extends Importer:
             case Apps(base, tups) =>
               val rrhs = tups.foldRight(rhs):
                 InfixApp(_, Keywrd(Keyword.`=>`), _)
-              val bounds = if (mutableRecord || fieldMut) && fieldInterpretation == Tpe then wildcardType(rrhs) else N
+              val bounds = if writable && fieldInterpretation == Tpe then wildcardType(rrhs) else N
               val rhs_t = bounds.getOrElse(term(rrhs, fieldInterpretation))
               val fieldParams = if newResolution && fieldInterpretation == Tpe && bounds.isEmpty
-                then recordFieldParamLists(rrhs, rhs_t, mutableRecord || fieldMut)
+                then recordFieldParamLists(rrhs, rhs_t, writable, modifier.contains(ImmutVal))
                 else Nil
               (base, rhs_t, fieldParams)
+        def signature(key: Term, symbol: Opt[SymbolKey]): RcdField =
+          import RecordFieldSymbol.Access
+          val access = if !writable && modifier.contains(Fun) && fieldParams.isEmpty
+            then Access.Getter else Access.data(writable)
+          RcdField.signature(key, rhs_t, fieldParams, fieldMut, access, symbol)
         val newAcc = rlhs match
           case id: Ident if fieldInterpretation == Tpe =>
             // Record type fields declare interfaces, not local value bindings.
             // Keep their types directly so lookup never follows initializer flow.
             reportUnused(annotations.filterNot(_.isInstanceOf[Annot.JsSymbol]))
             val field = Term.Lit(StrLit(id.name)).withLocOf(id)
-            recordFieldScope(RcdField.signature(field, rhs_t, fieldParams, fieldMut, mutableRecord,
-              MemberKey.symbol(annotations))) :: acc
+            recordFieldScope(signature(field, MemberKey.symbol(annotations))) :: acc
           case id: Ident =>
             val sym = new VarSymbol(id, mut = true)
             newCtx += id.name -> sym
@@ -3050,13 +3097,13 @@ extends Importer:
             reportUnusedAnnotations
             val field = Term.Lit(lit).withLocOf(lit)
             recordFieldScope(if fieldInterpretation == Tpe
-              then RcdField.signature(field, rhs_t, fieldParams, fieldMut, mutableRecord, N)
+              then signature(field, N)
               else RcdField.source(field, rhs_t, fieldMut, mutableRecord, declaresVariable = false)
             ) :: acc
           case Bra(Round, inner) =>
             reportUnusedAnnotations
             val key = term(inner, Trm)
-            recordFieldScope(if fieldInterpretation == Tpe then RcdField.signature(key, rhs_t, fieldParams, fieldMut, mutableRecord, N)
+            recordFieldScope(if fieldInterpretation == Tpe then signature(key, N)
               else RcdField.source(key, rhs_t, fieldMut, mutableRecord, declaresVariable = false)) :: acc
           case _ =>
             raise(ErrorReport(msg"Unexpected record key shape." -> rlhs.toLoc :: Nil))
@@ -3959,11 +4006,11 @@ extends Importer:
   
   /** The parameter lists of a record type field whose type is `tree`, elaborated as `tpe`. A field whose
     * type spells out parameter lists is a method (see TermDefinition). A method cannot be assigned, so
-    * a `mutable` field must parenthesize its function type to hold a function value.
+    * mutable fields and explicit `val` fields must parenthesize their function types to hold function values.
     */
-  private def recordFieldParamLists(tree: Tree, tpe: Term, mutable: Bool)(using State): Ls[ParamList] =
-    if mutable then
-      rejectParamLists(tree, "mutable record field")
+  private def recordFieldParamLists(tree: Tree, tpe: Term, mutable: Bool, explicitVal: Bool)(using State): Ls[ParamList] =
+    if mutable || explicitVal then
+      rejectParamLists(tree, if mutable then "mutable record field" else "val field")
       Nil
     else signatureParamLists(tree, tpe)
   

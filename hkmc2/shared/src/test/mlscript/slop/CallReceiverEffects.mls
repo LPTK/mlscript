@@ -1,0 +1,42 @@
+:js
+:effectHandlers
+:lift
+
+// Resumable handlers currently require legacy resolution, which leaves the selected methods unresolved.
+
+abstract class Effect with
+  fun perform(arg): Any
+
+fun makeHost() = globalThis.eval("""({
+  log: "",
+  get run() {
+    this.log += "g"
+    return function(x) { this.log += "r"; return this.log + x }
+  },
+  swap() {
+    this.log += "s"
+    Object.defineProperty(this, "run", {value: x => "replacement"})
+    return 0
+  }
+})""")
+
+// The argument suspends after the method lookup. The handler replaces the method before it resumes
+// the computation, which applies the method it had read to the original receiver.
+:expect "gsr5"
+fun suspended(obj) =
+  handle h = Effect with
+    fun perform(x)(k) =
+      obj.swap()
+      k(x)
+  obj.run(h.perform(5))
+suspended(makeHost())
+//│ = "gsr5"
+
+// A handler that never resumes abandons the call after its getter has run.
+:expect "g"
+fun abandoned(obj) =
+  handle h = Effect with
+    fun perform(x)(k) = obj.log
+  obj.run(h.perform(5))
+abandoned(makeHost())
+//│ = "g"

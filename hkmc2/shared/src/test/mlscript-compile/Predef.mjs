@@ -4,7 +4,7 @@ import runtime from "./Runtime.mjs";
 import RuntimeJS from "./RuntimeJS.mjs";
 import Rendering from "./Rendering.mjs";
 import Term from "./Term.mjs";
-let Predef1, lambda, lambda1, lambda2, lambda$, lambda$1, lambda$2;
+let runtime1, Predef1, lambda, lambda1, lambda2, lambda$, lambda$1, lambda$2;
 lambda$2 = (undefined, function (Predef2) {
   return (acc, x) => {
     return lambda2(Predef2, acc, x)
@@ -52,6 +52,9 @@ lambda = (undefined, function (Predef2, a, b, field) {
   }
   return false;
 });
+runtime1 = function () {
+  return runtime
+};
 (class Predef {
   static {
     Predef1 = this
@@ -374,13 +377,15 @@ lambda = (undefined, function (Predef2, a, b, field) {
     return runtime.safeCall(runtime.enterHandleBlock(handler, body))
   }
   static raiseUnhandledEffect() {
-    let tmp;
-    tmp = runtime.FatalEffect;
-    return runtime.safeCall(runtime.mkEffect(tmp, null))
+    let inlinedVal, inlinedVal1;
+    inlinedVal = runtime;
+    inlinedVal1 = runtime;
+    return runtime.safeCall(inlinedVal.mkEffect(inlinedVal1.FatalEffect, null))
   }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Predef"];
 });
+export { runtime1 as _$_modulePrivate_$_runtime };
 export { Predef1 as _$_modulePrivate_$_Predef };
 export { lambda as _$_modulePrivate_$_lambda };
 export { lambda1 as _$_modulePrivate_$_lambda1 };

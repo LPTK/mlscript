@@ -346,8 +346,6 @@ final class NewResolverState(val owner: Elaborator.State):
     new Seen(_.typeConstraints)
   val typeArgumentArityErrors: Seen[(TyApp, Int)] =
     new Seen(_.typeArgumentArityErrors)
-  val arrayIndexErrors: Seen[Term] =
-    new Seen(_.arrayIndexErrors)
 
 object ResolutionContext:
   type Listener = TermShape => ResolutionContext ?=> Unit
