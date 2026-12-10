@@ -2746,7 +2746,16 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                         resultTypes = Result(I32Type) :: Nil,
                       )
                     def matchesInt(value: BigInt): FoldedInstr =
-                      if MachineNumType.fitsInInt31(value) then matchesI31(getScrutExpr, i32.const(value.toInt))
+                      if MachineNumType.fitsInInt31(value) then
+                        val small = matchesI31(getScrutExpr, i32.const(value.toInt))
+                        // * Zero also matches the negative zero, which is a boxed `Float64`, as with `===`.
+                        if value =/= 0 then small
+                        else `if`(
+                          condition = small,
+                          ifTrue = i32.const(1),
+                          ifFalse = S(matchesBoxed(linking.runtime.boxedFloat, intLiteral(value, lit.toLoc))),
+                          resultTypes = Result(I32Type) :: Nil,
+                        )
                       else matchesBoxed(linking.runtime.boxedInt, intLiteral(value, lit.toLoc))
                     val testExpr: FoldedInstr = lit match
                       case BoolLit(value) => matchesI31(getScrutExpr, i32.const(if value then 1 else 0))

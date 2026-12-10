@@ -660,15 +660,17 @@ object Normalization:
     case (ClassLike(_, cs, _, _), ClassLike(symbol = blt.`Object`)) => ErasedType.isSubtypeOf(cs, blt.Object).contains(true)
     case (Tuple(n1, false), Tuple(n2, false)) if n1 === n2 => true
     case (Tuple(n1, _), Tuple(n2, true)) if n2 <= n1 => true
-    // An `Int` is an `Int31` when it fits in 31 bits, and a decimal literal denotes an `Int` when the `Float64` it
-    // denotes is a safe integer.
+    // A number literal pattern matches the `Num` that the literal denotes: an `Int` when it is a safe integer, which is
+    // an `Int31` when it fits in 31 bits. A zero literal pattern also matches the negative zero, which is not an `Int`
+    // (see `matchesSomeOf`).
+    case (Lit(lit), ClassLike(symbol = blt.`Int` | blt.`Int31`)) if isZero(lit) => false
     case (Lit(Tree.IntLit(value)), ClassLike(symbol = blt.`Int31`)) => syntax.MachineNumType.fitsInInt31(value)
-    case (Lit(Tree.IntLit(_)), ClassLike(symbol = blt.`Int` | blt.`Num`)) => true
+    case (Lit(Tree.IntLit(_)), ClassLike(symbol = blt.`Int`)) => true
+    case (Lit(Tree.IntLit(_) | Tree.DecLit(_)), ClassLike(symbol = blt.`Num`)) => true
     case (Lit(Tree.StrLit(_)), ClassLike(symbol = blt.`Str`)) => true
     case (Lit(Tree.DecLit(value)), ClassLike(symbol = blt.`Int31`)) =>
       Literal.decimalInt(value).exists(syntax.MachineNumType.fitsInInt31)
     case (Lit(Tree.DecLit(value)), ClassLike(symbol = blt.`Int`)) => Literal.decimalInt(value).isDefined
-    case (Lit(Tree.DecLit(_)), ClassLike(symbol = blt.`Num`)) => true
     case (Lit(Tree.BoolLit(_)), ClassLike(symbol = blt.`Bool`)) => true
     case (Lit(Tree.MachineNumLit(num)), ClassLike(symbol = cls)) => isSubclassOf(blt.machineNumClass(num.tpe), cls)
     case (Record(entries1), Record(entries2)) =>
@@ -694,8 +696,8 @@ object Normalization:
     case (Tuple(n1, false), Tuple(n2, false)) => n1 =/= n2
     case (Tuple(n1, true), Tuple(n2, false)) => n2 < n1
     case (Tuple(n1, false), Tuple(n2, true)) => n1 < n2
-    case (Lit(_), _: ClassLike) => !compareCasePattern(lhs, rhs)
-    case (_: ClassLike, Lit(_)) => !compareCasePattern(rhs, lhs)
+    case (Lit(lit), cls: ClassLike) => !compareCasePattern(lhs, rhs) && !matchesSomeOf(lit, cls)
+    case (cls: ClassLike, Lit(lit)) => !compareCasePattern(rhs, lhs) && !matchesSomeOf(lit, cls)
     case (Lit(_), Tuple(_, _)) | (Tuple(_, _), Lit(_)) => true
     case (Record(_), Lit(_)) | (Lit(_), Record(_)) => true
     // A collection can satisfy a tuple's length test and expose the fields of a record pattern.
@@ -710,6 +712,21 @@ object Normalization:
       !compareCasePattern(lhs, rhs) && !compareCasePattern(rhs, lhs)
     case _ => false
   
+  /** Whether `lit` is a zero number literal. */
+  private def isZero(lit: Literal): Bool = lit match
+    case Tree.IntLit(value) => value.signum === 0
+    case Tree.DecLit(value) => value.signum === 0
+    case _ => false
+
+  /** Whether the literal pattern `lit` matches both instances of the class of `cls` and values outside of it, so that
+    * neither pattern includes the other and they are not disjoint.
+    *
+    * A zero literal pattern matches the `Int` zero, which is an `Int` and an `Int31`, and the negative zero, as `===`
+    * does. The negative zero is a `Num`, but not an `Int`, so `Int` operations never give it.
+    */
+  private def matchesSomeOf(lit: Literal, cls: FlatPattern.ClassLike)(using ctx: Elaborator.Ctx): Bool =
+    isZero(lit) && ((cls.symbol is ctx.builtins.Int) || (cls.symbol is ctx.builtins.Int31))
+
   /** Check if `child` is a subclass of `parent` by traversing the class hierarchy.
     * Uses a visited set to avoid infinite loops in case of cyclic inheritance.
     * TODO: Cache the subclasses set!! */

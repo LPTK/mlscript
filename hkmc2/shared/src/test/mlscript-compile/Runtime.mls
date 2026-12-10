@@ -30,6 +30,7 @@ val minus = RuntimeJS.minus
 val times = RuntimeJS.times
 val div = RuntimeJS.div
 val mod = RuntimeJS.mod
+val neg = RuntimeJS.neg
 val pos = RuntimeJS.pos
 val isInt = RuntimeJS.isInt
 val isNum = RuntimeJS.isNum

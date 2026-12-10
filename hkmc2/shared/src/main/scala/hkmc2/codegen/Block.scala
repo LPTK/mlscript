@@ -1501,6 +1501,9 @@ object Call:
     (sym.nme, arg1) match
     case ("+", Lit(Tree.IntLit(v1))) => k(Lit(Tree.IntLit(v1))(toLoc))
     case ("-", Lit(Tree.IntLit(v1))) => k(Lit(Tree.IntLit(-v1))(toLoc))
+    // * No decimal literal denotes the negative zero, so the negation of a zero literal is the `Int` zero, which `-`
+    // * gives for the `Int` zero.
+    case ("-", Lit(Tree.DecLit(v1))) => k(Lit(Tree.DecLit(-v1))(toLoc))
     case ("!", Lit(Tree.BoolLit(v))) => k(Lit(Tree.BoolLit(!v))(toLoc))
     case _ =>
   

@@ -198,6 +198,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     Runtime.times = RuntimeJS.times;
     Runtime.div = RuntimeJS.div;
     Runtime.mod = RuntimeJS.mod;
+    Runtime.neg = RuntimeJS.neg;
     Runtime.pos = RuntimeJS.pos;
     Runtime.isInt = RuntimeJS.isInt;
     Runtime.isNum = RuntimeJS.isNum;
@@ -308,7 +309,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         if (scrut === true) {
           throw runtime.safeCall(globalThis.RangeError("Tuple.get: index out of bounds"))
         }
-        tmp = - xs.length;
+        tmp = runtime.neg(xs.length);
         scrut1 = i < tmp;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.RangeError("Tuple.get: negative index out of bounds"))

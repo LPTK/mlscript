@@ -116,7 +116,8 @@ final case class FileCompilation(
   * An `Int` is an `i31ref` when it fits in 31 bits, and an instance of the runtime class `boxedInt` otherwise. The
   * runtime only creates instances of `boxedInt` for values outside the `i31ref` range, so each `Int` has a single
   * representation: code can compare two `Int`s that are not both boxed by comparing their references. A `Num` that is
-  * not an `Int` is an instance of the runtime class `boxedFloat`, which holds a `Float64` that is not a safe integer.
+  * not an `Int` is an instance of the runtime class `boxedFloat`, which holds the negative zero or a `Float64` that is
+  * not a safe integer.
   *
   * @param operators
   *   The function implementing each builtin operator, keyed by its name in [[WasmRuntimeSymbols.binaryOperators]] and

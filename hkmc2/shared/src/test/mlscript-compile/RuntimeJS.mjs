@@ -1,11 +1,17 @@
 // An `Int` is a number when it is a safe integer, and a BigInt otherwise, so each integer has a single
-// representation. A `Num` that is not an `Int` is a number.
+// representation. A `Num` that is not an `Int` is a number. The negative zero is a `Num` but not an `Int`: the
+// operations on numbers produce it as JS does, but the arithmetic operators on `Int`s give the `Int` zero.
 const maxSafe = Number.MAX_SAFE_INTEGER;
 const maxSafeBig = BigInt(maxSafe);
 
 // A top-level `let` of a script, such as a REPL input, shadows the JS global of the same name in modules too. The
 // arithmetic operators refer to the globals they use through these constants, which are bound when this module loads.
 const toNumber = Number, toBigInt = BigInt, isSafeInteger = Number.isSafeInteger;
+
+// Whether the number `n` is an `Int`: a safe integer other than the negative zero.
+function isIntNumber(n) {
+  return isSafeInteger(n) && (n !== 0 || 1 / n > 0);
+}
 
 // Whether the BigInt `n` is the representation of an `Int`, which it is outside the safe integers.
 function isBigIntInt(n) {
@@ -31,10 +37,10 @@ function rejectString(value) {
 const INT = 0, FLOAT = 1, NATIVE = 2;
 function alignment(lhs, rhs) {
   if (typeof lhs === "bigint" && isBigIntInt(lhs)) {
-    if (typeof rhs === "number") return isSafeInteger(rhs) ? INT : FLOAT;
+    if (typeof rhs === "number") return isIntNumber(rhs) ? INT : FLOAT;
     return typeof rhs === "bigint" && isBigIntInt(rhs) ? INT : NATIVE;
   }
-  if (typeof rhs === "bigint" && isBigIntInt(rhs) && typeof lhs === "number") return isSafeInteger(lhs) ? INT : FLOAT;
+  if (typeof rhs === "bigint" && isBigIntInt(rhs) && typeof lhs === "number") return isIntNumber(lhs) ? INT : FLOAT;
   return NATIVE;
 }
 
@@ -79,6 +85,8 @@ const RuntimeJS = {
   times(lhs, rhs) {
     if (typeof lhs === "number" && typeof rhs === "number") {
       const result = lhs * rhs;
+      // The product of a zero and a negative number is the negative zero, which is not an `Int`.
+      if (result === 0) return isIntNumber(lhs) && isIntNumber(rhs) ? 0 : result;
       return exactOnNumbers(result, lhs, rhs) ? result : intOfBigInt(toBigInt(lhs) * toBigInt(rhs));
     }
     rejectString(lhs);
@@ -99,10 +107,14 @@ const RuntimeJS = {
       default: return toNumber(lhs) / toNumber(rhs);
     }
   },
-  // The remainder has the sign of the dividend. The remainder of two numbers is exact, and a remainder of `Int`s by
-  // zero is NaN, as for numbers, where BigInts throw.
+  // The remainder has the sign of the dividend, except that a zero remainder of `Int`s is the `Int` zero. The
+  // remainder of two numbers is exact, and a remainder of `Int`s by zero is NaN, as for numbers, where BigInts throw.
   mod(lhs, rhs) {
-    if (typeof lhs === "number" && typeof rhs === "number") return lhs % rhs;
+    if (typeof lhs === "number" && typeof rhs === "number") {
+      const result = lhs % rhs;
+      // A zero remainder of a negative dividend is the negative zero, which is not an `Int`.
+      return result === 0 && isIntNumber(lhs) && isIntNumber(rhs) ? 0 : result;
+    }
     rejectString(lhs);
     rejectString(rhs);
     switch (alignment(lhs, rhs)) {
@@ -114,8 +126,8 @@ const RuntimeJS = {
   // The quotient of two `Int`s rounded toward zero (`Int.div`). It throws for a zero divisor, as BigInts do, and for
   // operands that are not `Int`s.
   intDiv(dividend, divisor) {
-    if (typeof dividend === "number" && typeof divisor === "number" && isSafeInteger(dividend) &&
-        isSafeInteger(divisor)) {
+    if (typeof dividend === "number" && typeof divisor === "number" && isIntNumber(dividend) &&
+        isIntNumber(divisor)) {
       if (divisor === 0) throw new RangeError("Division by zero");
       // `dividend - dividend % divisor` is a multiple of `divisor` no larger than `dividend` in magnitude, so it and
       // the quotient are safe integers, which the operations on numbers compute exactly. Adding zero turns the
@@ -126,13 +138,19 @@ const RuntimeJS = {
       throw new TypeError("`Int.div` was applied to a value that is not an `Int`");
     return intOfBigInt(toBigInt(dividend) / toBigInt(divisor));
   },
+  // Negation, which gives the `Int` zero for the `Int` zero, and the zero for the negative zero.
+  neg(value) {
+    if (typeof value === "number") return 0 - value;
+    rejectString(value);
+    return -value;
+  },
   // Unary plus is the identity on `Int`s and `Num`s.
   pos(value) {
     rejectString(value);
     return typeof value === "bigint" && isBigIntInt(value) ? value : +value;
   },
   isInt(value) {
-    return typeof value === "number" ? isSafeInteger(value) : typeof value === "bigint" && isBigIntInt(value);
+    return typeof value === "number" ? isIntNumber(value) : typeof value === "bigint" && isBigIntInt(value);
   },
   isNum(value) {
     return typeof value === "number" || typeof value === "bigint" && isBigIntInt(value);

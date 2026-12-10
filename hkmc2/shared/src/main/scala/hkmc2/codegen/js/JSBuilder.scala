@@ -343,9 +343,10 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
     * operator does not implement it.
     *
     * An `Int` is a number when it is a safe integer, and a BigInt otherwise, and a `Num` can be an `Int`. The JS
-    * operators throw when they mix BigInts and numbers, and lose precision beyond the safe integers, so arithmetic on
-    * `Int`s and `Num`s goes through runtime functions that align their operands (see `RuntimeJS.mjs`). The runtime
-    * functions reject strings, except that `+` concatenates two strings.
+    * operators throw when they mix BigInts and numbers, lose precision beyond the safe integers, and produce the
+    * negative zero, which is not an `Int`, from `Int`s (as in `0 * -1` and `-0`). So arithmetic on `Int`s and `Num`s
+    * goes through runtime functions that align their operands (see `RuntimeJS.mjs`). The runtime functions reject
+    * strings, except that `+` concatenates two strings.
     *
     * Operands that are statically of the `BigInt` type or of a fixed-size number type keep the semantics of the JS
     * operators. The runtime functions apply the JS operators to BigInts within the safe integers, which are not
@@ -363,7 +364,10 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         case "/" => S("div")
         case "%" => S("mod")
         case _ => N
-      case _ :: Nil => if op === "+" then S("pos") else N
+      case _ :: Nil => op match
+        case "+" => S("pos")
+        case "-" => S("neg")
+        case _ => N
       case _ => N
     def keepsOperator(arg: Arg) = arg.spread.isDefined || ErasedType.isFixedSizeNumber(arg.value) ||
       ErasedType.primitiveClassOf(arg.value).contains(PrimitiveClass.BigInt)

@@ -470,6 +470,54 @@ bit(nan === nan) * 1000 + bit(nan < 1) * 100 + bit(nan >= 1) * 10 + bit(7 / 2 ==
 //│ = 1
 
 
+// The negative zero is a boxed `Float64`, as it is not an `Int`. The operations on `Float64`s produce it as in JS,
+// but the arithmetic operators give the `Int` zero for `Int` operands, and a zero literal pattern matches it, as
+// `===` does.
+let negZero = 0 / -1
+negZero
+//│ Wasm result:
+//│ = -0
+
+
+fun bit(b) = if b then 1 else 0
+bit(negZero is Int) * 10000 + bit(negZero is Num) * 1000 + bit(negZero === 0) * 100 + bit(0 === negZero) * 10
+  + bit(negZero !== 0)
+//│ Wasm result:
+//│ = 1110
+
+
+fun bit(b) = if b then 1 else 0
+bit(negZero < 0) * 1000 + bit(negZero <= 0) * 100 + bit(0 < negZero) * 10 + bit(negZero >= 0)
+//│ Wasm result:
+//│ = 101
+
+
+// Each pair of digits is a sign: 1 for -Infinity, and 2 for Infinity.
+fun sign(x) = if 1 / x < 0 then 1 else 2
+sign(negZero) * 100000000000 + sign(0.5 * negZero) * 10000000000 + sign(negZero + negZero) * 1000000000
+  + sign(+negZero) * 100000000 + sign(100000000000000000000 * negZero) * 10000000 + sign(-negZero) * 1000000
+  + sign(negZero + 0) * 100000 + sign(0 * -1) * 10000 + sign((0 - 4) % 2) * 1000 + sign((-1.5) % 0.5) * 100
+  + sign(-0.0) * 10 + sign(Int.div(0, -5))
+//│ Wasm result:
+//│ = 111112222122
+
+
+fun classify(x) = if x is
+  0 and x is Int then 1
+  0 then 2
+  Int then 3
+  else 4
+classify(0) * 1000 + classify(negZero) * 100 + classify(5) * 10 + classify(1 / 2)
+//│ Wasm result:
+//│ = 1234
+
+
+:re
+Int.div(negZero, 1)
+//│ Wasm result:
+//│ ═══[RUNTIME ERROR] RuntimeError: illegal cast
+
+
 // A boxed `Float64` is a `Num` but not an `Int`, and it is not an `Object`.
 fun classify(x) = if x is
   Int then 1

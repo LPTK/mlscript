@@ -94,6 +94,28 @@ let quotientFun = Int.div
 [1 is Int, big is Int, 0.5 is Int, 1e20 is Int, big is Num, 0.5 is Num, "1" is Num]
 //│ = [true, true, false, false, true, true, false]
 
+// The negative zero is a `Num` but not an `Int`. The operations on numbers produce it as in JS, but the arithmetic
+// operators give the `Int` zero for `Int` operands, and a zero literal pattern matches it, as `===` does.
+let negZero = 0 / -1
+[negZero, 1 / negZero, negZero is Int, negZero is Num, negZero === 0, 1 / (0.5 * negZero), 1 / +negZero]
+//│ = [-0, -Infinity, false, true, true, -Infinity, -Infinity]
+//│ negZero = -0
+
+[1 / -0, 1 / -0.0, 1 / -negZero, 1 / (0 * -1), 1 / ((0 - 4) % 2), 1 / ((-1.5) % 0.5), 1 / Int.div(0, -5)]
+//│ = [Infinity, Infinity, Infinity, Infinity, Infinity, -Infinity, Infinity]
+
+fun classify(x) = if x is
+  0 and x is Int then 1
+  0 then 2
+  Int then 3
+  else 4
+[classify(0), classify(negZero), classify(5), classify(0.5)]
+//│ = [1, 2, 3, 4]
+
+:re
+Int.div(negZero, 1)
+//│ ═══[RUNTIME ERROR] TypeError: `Int.div` was applied to a value that is not an `Int`
+
 // A decimal literal denotes its nearest number, which is an `Int` when it is a safe integer: the compiler decides
 // equalities and patterns of literals by the numbers they denote.
 let two = 2
@@ -151,20 +173,20 @@ fun concat(x: Str, y: Str) = x + y
 fun bigSum(x: BigInt, y: BigInt) = x + y
 [sum(1, 2), concat("a", "b"), bigSum(BigInt(1), BigInt(2))]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let bigSum, sum, concat, tmp40, tmp41, inlinedVal6;
-//│ sum = function sum(x, y) {
-//│   return runtime.plus(x, y)
+//│ let bigSum, sum, concat, tmp58, tmp59, inlinedVal9;
+//│ sum = function sum(x1, y) {
+//│   return runtime.plus(x1, y)
 //│ };
-//│ concat = function concat(x, y) {
-//│   return x + y
+//│ concat = function concat(x1, y) {
+//│   return x1 + y
 //│ };
-//│ bigSum = function bigSum(x, y) {
-//│   return x + y
+//│ bigSum = function bigSum(x1, y) {
+//│   return x1 + y
 //│ };
-//│ tmp40 = runtime.safeCall(globalThis.BigInt(1));
-//│ tmp41 = runtime.safeCall(globalThis.BigInt(2));
-//│ inlinedVal6 = tmp40 + tmp41;
-//│ return globalThis.Object.freeze([ 3, "ab", inlinedVal6 ])
+//│ tmp58 = runtime.safeCall(globalThis.BigInt(1));
+//│ tmp59 = runtime.safeCall(globalThis.BigInt(2));
+//│ inlinedVal9 = tmp58 + tmp59;
+//│ return globalThis.Object.freeze([ 3, "ab", inlinedVal9 ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [3, "ab", 3n]
 
