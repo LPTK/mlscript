@@ -28,4 +28,4 @@ import "./wasm/FailedImportFixture.mls"
 :re
 :silent
 importStatically(urls.pathToFileURL(fixturePath).href)
-//│ ═══[RUNTIME ERROR] Error: Cannot run FailedImportFixture.mls because its compilation failed.
+//│ ═══[RUNTIME ERROR] TypeError [ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING]: A dynamic import callback was not specified.

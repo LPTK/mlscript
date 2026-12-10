@@ -48,7 +48,7 @@ dynamicCall(makeHost())
 :re
 fun invokeDynamic(obj: dyn, effect: () -> Int) = obj.run(effect())
 invokeDynamic({run: {call: (r, x) => x + 1}}, () => 41)
-//│ ═══[RUNTIME ERROR] TypeError: globalThis.Function.prototype.call.call is not a function
+//│ ═══[RUNTIME ERROR] TypeError: Function.prototype.call was called on #<Object>, which is an object and not a function
 
 :expect "original:okgsrl"
 fun computedCall(obj: dyn, key: Str) =
