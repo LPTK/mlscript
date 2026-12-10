@@ -55,17 +55,18 @@ LiveImportSnapshot.passToGetter()
 LiveImportSnapshot.callWithSwap()
 //│ = true
 
-// A worksheet does not treat its JavaScript imports as live bindings. The program of `readOperands`
-// reads both tuple operands here once the second operand has replaced the export, so they are equal,
-// unlike in the compiled client above.
-:expect false
+// A worksheet binds a JavaScript import to the value that the export holds when the import runs.
+// Each read of `Foreign` returns that value, including the one that follows the replacement of the export
+// by the second tuple operand. The program of `readOperands` therefore gives `false` here.
+:expect [false, true]
 import "../../js/LiveDefault.mjs" as Foreign
 fun readOperandsInWorksheet() = {
+  let before = Foreign
   let values = [Foreign, Foreign.swap(), Foreign]
-  values.[0] !== values.[2]
+  [values.[0] !== values.[2], values.[2] === before]
 }
 readOperandsInWorksheet()
-//│ = false
+//│ = [false, true]
 
 // Reading the getter can rebind the local. Only the instrumented access needs the receiver twice.
 let current = null
@@ -80,20 +81,20 @@ fun readTag(make: dyn) =
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
-//│   let tmp3;
-//│   tmp3 = runtime.safeCall(make(resetReceiver));
-//│   current = tmp3;
+//│   let tmp6;
+//│   tmp6 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp6;
 //│   return current.tag
 //│ };
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
 //│ let readTag;
 //│ readTag = function readTag(make) {
 //│   runtime.checkArgs("readTag", 1, arguments.length);
-//│   let tmp3, tmp4;
-//│   tmp3 = runtime.safeCall(make(resetReceiver));
-//│   current = tmp3;
-//│   tmp4 = current;
-//│   return runtime.checkSelect(tmp4.tag, "tag", tmp4)
+//│   let tmp6, tmp7;
+//│   tmp6 = runtime.safeCall(make(resetReceiver));
+//│   current = tmp6;
+//│   tmp7 = current;
+//│   return runtime.checkSelect(tmp7.tag, "tag", tmp7)
 //│ };
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
