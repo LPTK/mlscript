@@ -253,3 +253,31 @@ fun first(xs: Array[Int]) = [xs![0].whatever, xs.[0].whatever]
 //│ ╟── Value of type 'Int' does not contain member 'whatever'
 //│ ║  l.+1: 	fun first(xs: Array[Int]) = [xs![0].whatever, xs.[0].whatever]
 //│ ╙──      	                    ^^^
+
+// A dynamic receiver has dynamic elements: reads, writes, and operations on the elements
+// are checked at run time.
+:expect ["a", "b", true]
+fun firstName(d: dyn) = d.items.[0].name
+fun renameFirst(d: dyn) =
+  set d.items.[0] = {name: "b"}
+  let item = d.items.[0]
+  item.name
+fun firstIsSmall(d: dyn, bound: Int) = d.sizes.[0] <= bound
+fun indexHost() = {items: mut [{name: "a"}], sizes: [1]}
+[firstName(indexHost()), renameFirst(indexHost()), firstIsSmall(indexHost(), 2)]
+//│ = ["a", "b", true]
+
+// A union with a dynamic alternative also admits dynamic elements.
+:expect "a"
+fun eitherName(xs: Array[{name: Str}] | dyn) = xs.[0].name
+eitherName([{name: "a"}])
+//│ = "a"
+
+// FIXME: a receiver that declares no array elements gives the result of an index no shape, and
+// the selection on that result reports no cause. Resolution should explain that 'Str' supplies
+// no elements, as it does for a missing member.
+:fixme
+fun firstLength(s: Str) = s.[0].length
+//│ ╔══[COMPILATION ERROR] This selection of member 'length' has no resolved target
+//│ ║  l.+1: 	fun firstLength(s: Str) = s.[0].length
+//│ ╙──      	                           ^^^^^^^^^^^

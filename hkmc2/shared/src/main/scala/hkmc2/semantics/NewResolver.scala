@@ -3032,19 +3032,24 @@ class NewResolver:
     val cls = prelude.builtins.Array.defn.get
     array.ancestor(cls).flatMap(_.bindings.get(cls.tparams.head.sym))
 
-  /** Visit the element bounds supplied by the receiver of an index. A read forwards unknowns
-    * and namespace probes to its result. A write constrains the input bound of each matching array.
+  /** Visit the element bounds supplied by the receiver of an index. A read forwards unknowns,
+    * dynamic receivers, and namespace probes to its result. A write constrains the input bound
+    * of each matching array.
     */
   private def listenIndexedArgument(prefix: Term, forward: Listener)
       (found: (TypeArgument, Ls[Marks]) => ResolutionContext ?=> Unit)(using ResolutionContext): Unit =
     val cls = prelude.builtins.Array.defn.get
-    def element(receiver: TermShape)(using ResolutionContext): Unit =
-      // A lazy tuple's runtime parent describes its iterator. Its positional layout supplies the indexed elements.
-      val indexed = receiver match
-        case Marked(tuple: TupleShape, marks) => Marked(tuple.arrayParent, marks)
-        case _ => receiver
-      withNominalArguments(indexed, cls, forward): (argument, marks) =>
-        argument(cls.tparams.head).foreach(found(_, marks))
+    def element(receiver: TermShape)(using ResolutionContext): Unit = receiver match
+      // A dynamic receiver has dynamic elements, like its other members: `d.items.[0].name` is
+      // checked at run time when `d` is dynamic. It declares no element bound for a write to constrain.
+      case Marked(_: DynShape, _) => forward(receiver)
+      case _ =>
+        // A lazy tuple's runtime parent describes its iterator. Its positional layout supplies the indexed elements.
+        val indexed = receiver match
+          case Marked(tuple: TupleShape, marks) => Marked(tuple.arrayParent, marks)
+          case _ => receiver
+        withNominalArguments(indexed, cls, forward): (argument, marks) =>
+          argument(cls.tparams.head).foreach(found(_, marks))
     listenTerm(prefix)(value => listenInstanceFlow(value, TypeView.Provided)(ShapeObserver(element, forward)))
 
   /** Element writes constrain the same declared parameter as Array's methods.

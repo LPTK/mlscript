@@ -1120,7 +1120,8 @@ The resolver follows the same array type arguments as a generic parameter
 `xs: Array[T]`. For `Array[A] & Array[B]`, reads can resolve members from
 both element interfaces, and writes accept `A | B`. A known non-array
 shape contributes no elements. A receiver of unknown shape can supply an
-unknown element. Neither prevents indexing itself. A tuple literal supplies its
+unknown element. Neither prevents indexing itself. A `dyn` receiver has `dyn`
+elements, so `d.items.[0].name` is checked at run time. A tuple literal supplies its
 element shapes even when it contains a lazy spread.
 
 The unchecked form `xs![i]` gives the result type `dyn`. Both forms
