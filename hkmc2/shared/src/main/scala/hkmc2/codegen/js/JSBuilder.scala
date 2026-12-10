@@ -270,6 +270,16 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   def runtimeVar(using Raise, Scope): Document = scope.lookup_!(State.runtimeSymbol, N)
   private def unitValue(using Raise, Scope): Document = doc"$runtimeVar.Unit"
   
+  /** Whether `sym` is a binding that this emitter reads in JavaScript whose IR does not mention it:
+    * the runtime module, in the checks and calls that the emitter adds, and the two keys under which
+    * a class stores its metadata and its printer.
+    * The free variables of a block therefore do not tell whether its JavaScript reads such a binding.
+    */
+  private def isEmitterBinding(sym: Symbol): Bool =
+    // The emitter also reads the proxy of a receiver that a nested function captures. A proxy's name
+    // contains `$`, which the lexer rejects in source identifiers, so no source function shares it.
+    (sym is State.runtimeSymbol) || (sym is State.definitionMetadataSymbol) || (sym is State.prettyPrintSymbol)
+  
   def argument(a: Arg)(using Raise, Scope): Document =
     val spd = a.spread match
       case S(SpreadKind.Eager) => doc"..."
@@ -647,7 +657,10 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
               scope.reverseLookup(sym.nme) match
               // * Maybe the function's internal name was already bound in scope;
               // * in that case, we can't really use it as an inner name, as this would result in unintended capture.
-              case S(otherSym: FreeSymbol) if (otherSym isnt sym) && bod.freeVars.contains(otherSym) =>
+              // The body reads that other binding either as one of its free variables or through a reference
+              // that the emitter adds. A function named `runtime` would otherwise call its own `checkArgs`.
+              case S(otherSym: FreeSymbol) if (otherSym isnt sym) &&
+                  (bod.freeVars.contains(otherSym) || isEmitterBinding(otherSym)) =>
                 doc"${varName} = $functionKeyword ($params) ${ braced(bodyDoc) };"
               case _ =>
                 doc"${varName} = $functionKeyword ${sym.nme}($params) ${ braced(bodyDoc) };"
