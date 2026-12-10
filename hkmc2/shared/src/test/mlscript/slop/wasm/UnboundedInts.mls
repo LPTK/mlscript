@@ -470,6 +470,26 @@ bit(nan === nan) * 1000 + bit(nan < 1) * 100 + bit(nan >= 1) * 10 + bit(7 / 2 ==
 //│ = 1
 
 
+// Division converts its operands to `Float64`s, so it gives NaN for `Int`s beyond the range of `Float64`s, while
+// `Int.div` is exact. An integral `Float64` beyond the safe integers differs from the `Int` of the same integer.
+fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
+fact(200) / fact(199)
+//│ Wasm result:
+//│ = NaN
+
+
+fun fact(n) = if n === 0 then 1 else n * fact(n - 1)
+Int.div(fact(200), fact(199))
+//│ Wasm result:
+//│ = 200
+
+
+fun bit(b) = if b then 1 else 0
+bit(1e20 === 100000000000000000000)
+//│ Wasm result:
+//│ = 0
+
+
 // The negative zero is a boxed `Float64`, as it is not an `Int`. The operations on `Float64`s produce it as in JS,
 // but the arithmetic operators give the `Int` zero for `Int` operands, and a zero literal pattern matches it, as
 // `===` does.

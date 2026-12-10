@@ -94,12 +94,22 @@ let quotientFun = Int.div
 [1 is Int, big is Int, 0.5 is Int, 1e20 is Int, big is Num, 0.5 is Num, "1" is Num]
 //│ = [true, true, false, false, true, true, false]
 
+// Division converts its operands to numbers, so it is inexact beyond 2^53, and gives NaN for `Int`s beyond the
+// range of numbers, while `Int.div` is exact. An integral number beyond the safe integers differs from the `Int` of
+// the same integer, which is a BigInt and matches `BigInt`.
+[fact(200) / fact(199), Int.div(fact(200), fact(199)), 1e20 === 100000000000000000000, fact(25) is BigInt]
+//│ = [NaN, 200, false, true]
+
 // The negative zero is a `Num` but not an `Int`. The operations on numbers produce it as in JS, but the arithmetic
 // operators give the `Int` zero for `Int` operands, and a zero literal pattern matches it, as `===` does.
 let negZero = 0 / -1
 [negZero, 1 / negZero, negZero is Int, negZero is Num, negZero === 0, 1 / (0.5 * negZero), 1 / +negZero]
 //│ = [-0, -Infinity, false, true, true, -Infinity, -Infinity]
 //│ negZero = -0
+
+// JS functions can return it.
+Math.round(-0.2)
+//│ = -0
 
 [1 / -0, 1 / -0.0, 1 / -negZero, 1 / (0 * -1), 1 / ((0 - 4) % 2), 1 / ((-1.5) % 0.5), 1 / Int.div(0, -5)]
 //│ = [Infinity, Infinity, Infinity, Infinity, Infinity, -Infinity, Infinity]
@@ -173,7 +183,7 @@ fun concat(x: Str, y: Str) = x + y
 fun bigSum(x: BigInt, y: BigInt) = x + y
 [sum(1, 2), concat("a", "b"), bigSum(BigInt(1), BigInt(2))]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let bigSum, sum, concat, tmp58, tmp59, inlinedVal9;
+//│ let bigSum, sum, concat, tmp64, tmp65, inlinedVal9;
 //│ sum = function sum(x1, y) {
 //│   return runtime.plus(x1, y)
 //│ };
@@ -183,9 +193,9 @@ fun bigSum(x: BigInt, y: BigInt) = x + y
 //│ bigSum = function bigSum(x1, y) {
 //│   return x1 + y
 //│ };
-//│ tmp58 = runtime.safeCall(globalThis.BigInt(1));
-//│ tmp59 = runtime.safeCall(globalThis.BigInt(2));
-//│ inlinedVal9 = tmp58 + tmp59;
+//│ tmp64 = runtime.safeCall(globalThis.BigInt(1));
+//│ tmp65 = runtime.safeCall(globalThis.BigInt(2));
+//│ inlinedVal9 = tmp64 + tmp65;
 //│ return globalThis.Object.freeze([ 3, "ab", inlinedVal9 ])
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [3, "ab", 3n]
