@@ -408,7 +408,7 @@ private[logicsub] object TypeSimplifier:
     require(tvs.forall(!_.isSkolem))
     val bounds = tvs.flatMap: v =>
       ctx.varSt.get(v.sym).toList.flatMap: st =>
-        st.lowerBounds.map(t => Bound(SubOr(t, v), Some(v))) :::
+        st.lowerBounds.iterator.map(Bound(_, Some(v))).toList :::
           st.upperBounds.iterator.map(Bound(_, Some(v))).toList
     val raw = Result(body, bounds ::: extruded.map(Bound(_, None)))
     val view = simplify(raw, tvs.toSet)
@@ -426,9 +426,9 @@ private[logicsub] object TypeSimplifier:
           val st = ctx.varSt.getOrElseUpdate(v.sym, new InfVarState)
           // The scheme is frozen. Each instantiation registers its own guarded bounds.
           st.upperBounds.prepend(c)
-        case Some(v) if c.y === v && c.cs.isEmpty =>
+        case Some(v) if c.y === v =>
           val st = ctx.varSt.getOrElseUpdate(v.sym, new InfVarState)
-          st.lowerBounds = c.x :: st.lowerBounds
+          st.lowerBounds.prepend(c)
         case _ => extra += c
     val stored = PolyType(vars.map(fresh), outer.filter(used), extra.result().reverse, rename.body(view.body))
     InferredSignature(PolyType(tvs, outer, extruded, body), stored, fresh)

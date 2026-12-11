@@ -41,7 +41,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
     ctx.varSt += s -> state
     val env = InfVar(ctx.lvl, s, false)
     state.upperBounds.prepend(SubOr(env, ctx.outRegAcc))
-    state.lowerBounds = ctx.outRegAcc :: Nil
+    state.lowerBounds.prepend(SubOr(ctx.outRegAcc, env))
     env
 
   private def mono(ty: InfType)(using InfCtx): Opt[Type] = ty match
@@ -139,7 +139,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
       case (tv, QuantVar(_, ub, lb)) =>
         val v = ctx.varSt.getOrElseUpdate(tv.sym, new InfVarState)
         ub.foreach(ub => v.upperBounds.prepend(SubOr(tv, typeMonoType(ub))))
-        lb.foreach(lb => v.lowerBounds = typeMonoType(lb) :: v.lowerBounds)
+        lb.foreach(lb => v.lowerBounds.prepend(SubOr(typeMonoType(lb), tv)))
         val lbty = ctx.lbs(tv.sym).foldLeft[Type](Bot)(_ | _)
         val ubty = ctx.ubs(tv.sym).foldLeft[Type](Top)(_ & _)
         constrain(lbty, ubty)
@@ -201,7 +201,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
       case x: Type => substMono(map)(x)
 
   /** Copies live scheme bounds onto fresh variables, preserving their order.
-    * Each copied upper bound gets its own entry in the caller's store, so
+    * Each copied guarded bound gets its own entry in the caller's store, so
     * selecting a fallback here leaves the frozen scheme available to other calls. */
   private def copyBounds(tvs: Ls[InfVar], map: Map[InfVarSymbol, InfVar])(using ctx: InfCtx, cc: CCtx): Unit =
     tvs.foreach: v =>
@@ -210,7 +210,8 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
         ctx.varSt += map(v.sym).sym -> ns
         st.upperBounds.reverseIterator.foreach: c =>
           ctx.constraintScope.store(substMono(map)(c), ns.upperBounds)
-        ns.lowerBounds = st.lowerBounds.map(substMono(map))
+        st.lowerBounds.reverseIterator.foreach: c =>
+          ctx.constraintScope.store(substMono(map)(c), ns.lowerBounds)
 
   private def instantiate(x: PolyType)(using ctx: InfCtx, cctx: CCtx) =
     val PolyType(tvs, outer, xbds, body) = x

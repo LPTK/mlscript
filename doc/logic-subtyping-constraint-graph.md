@@ -105,8 +105,12 @@ of field comparisons. An unmatched required field on the left can make
 the whole product empty. A right-hand alternative with two outstanding
 field comparisons keeps both together. This preserves correlations such
 as those in `(Int, Str) | (Str, Int)`. Joins beyond the single exposed
-variable of the normal form, and multiple general field comparisons that
-could need guarded lower bounds, go through Scala's discriminator rule.
+variable of the normal form go through Scala's discriminator rule. General
+comparisons at distinct labels can leave a guarded lower bound. For example,
+`{x: 1, y: 2} <: {x: α} | {y: β}` reduces to `(1 <: α) ∨ (2 <: β)`.
+Scala can store this on `α` and propagate it when `α` acquires an upper
+bound. Lean's canonical disjunctive store requires a variable in the left
+operand of the head.
 
 An overloaded function must cover the target domain. On each live
 overload the solver checks the portion of that domain matching its
@@ -131,7 +135,7 @@ correspondences below describe the Scala prototype.
 | Scala representation | Meaning |
 | --- | --- |
 | `InfCtx.varSt(α.sym)` | The state of one inference variable, shared by lexical contexts that refer to that variable. Variables mentioned inside a type or fallback can lead to other variable states. |
-| `InfVarState.lowerBounds` | A list of types `L`, each representing the unconditional bound `L <: α`. |
+| `InfVarState.lowerBounds` | A `StoredBounds` collection of clauses with head `L <: α`, each with its own optional fallback. |
 | `InfVarState.upperBounds` | A `StoredBounds` collection of clauses with head `α <: U`, each with its own optional fallback. |
 | `ConstraintScope.extruded` | The current level's collection of obligations too deep to attach to their variable. These are additional roots when generalizing. |
 | `ConstraintScope.pending` | A map from a whole fallback to handles for the live, registered parent occurrences in that scope. Those occurrences can reside in different collections. |
@@ -148,20 +152,24 @@ conjunction in the disjunctive normal form of `X & ¬Y` to be empty.
 `constrainConj` isolates a variable when possible and passes a lower or
 upper bound to the context. For example, the paper can keep the companions
 in `I & α <: J` and `L <: α | U` until closure. For complementable companions
-these read as `α <: ¬I | J` and `L & ¬U <: α`. This is why Scala can store a
-type at a lower endpoint and a subtype clause at an upper endpoint. With
-structural heads the solver decomposes comparisons into further obligations,
-including checks on fields and function branches.
+these read as `α <: ¬I | J` and `L & ¬U <: α`. Scala can index either form
+at its variable endpoint. With structural heads the solver decomposes
+comparisons into further obligations, including checks on fields and
+function branches.
 [Solver](../hkmc2/shared/src/main/scala/hkmc2/typing/ConstraintSolver.scala) · [Normal forms](../hkmc2/shared/src/main/scala/hkmc2/typing/NormalForm.scala)
 
-Both insertion orders have to work. `InfCtx.addub` registers an upper bound
-**before** propagating it against existing lowers, since the first pairing
-can already force its fallback. `addlb` prepends a lower bound and scans
-the live uppers. In either order a pairing submits the new head with the
-original fallback. These recursive calls perform the work represented by
+Both insertion orders use the same closure rule. An insertion registers its
+clause **before** scanning the live bounds on the opposite side of the
+variable, since the first pairing can force its fallback. Pairing
+`(L <: α) ∨ D` with `(α <: U) ∨ E` submits `(L <: U) ∨ D ∨ E`.
+An unconditional premise contributes no alternative. Contradicting
+`L <: U` requires the combined alternative. Either parent can survive
+while its individual fallback remains conditional. Equal fallbacks keep a
+single discharge key. These recursive calls perform the work represented by
 the paper's worklist. A bound that mentions a variable deeper than its
 chosen endpoint goes into the current scope's extruded collection for
 generalization and replay.
+[Both insertion orders and scoped fallback selection](../hkmc2/shared/src/test/mlscript/slop/GuardedLowerBounds.mls)
 
 ## Taking a fallback
 
@@ -201,8 +209,8 @@ inherited alternative is `D`, the resulting upper bound is
 `B ∨ ((P ∨ D) ∧ (Q ∨ D))`. `SuffixCtx.addub` uses `SubOr.appendResidual`
 to attach the same `D` to each leaf. If a comparison already occurs on
 the inherited disjunction's spine, the residual can omit its duplicate.
-A conjunction in `D` stays shared. The corresponding
-`SuffixCtx.addlb` operation is unimplemented.
+A conjunction in `D` stays shared. `SuffixCtx.addlb` attaches the same
+inherited fallback to a derived lower bound.
 
 **An outer guard changes what the solver can remove.** Under another
 alternative `E`, refuting `A` in `A ∨ D ∨ E` only forces `D ∨ E`. Similarly,
@@ -210,7 +218,7 @@ forcing `D` within a conditional arm can leave it optional outside the arm.
 `SuffixCtx.err` passes the obligations through the enclosing continuation in
 both cases. It calls scope-wide discharge only when the immediate continuation
 is an `InfCtx` with no active arm. Levels also limit which entries it can
-retire. An upper bound on a captured variable is registered at its owning
+retire. A bound on a captured variable is registered at its owning
 level, while an extrusion belongs to the current level. A discharge consults
 only the selected scope's index. [Conditional and level regressions](../hkmc2/shared/src/test/mlscript/logicsub/Simplify.mls)
 
@@ -289,8 +297,8 @@ quantified endpoint goes into the scheme's explicit `PolyType.xbds` list.
 An empty `xbds` is therefore compatible with a scheme carrying guarded bounds.
 
 At a call, `instantiate` allocates fresh quantified variables. `copyBounds`
-renames the bounds, registers the copied uppers with fresh entries in the
-caller's scope, and copies the lowers. The caller then enforces the renamed
+renames each live bound and registers the copied lowers and uppers with
+fresh entries in the caller's scope. The caller then enforces the renamed
 `xbds`. A call can retire its own entries while the frozen scheme retains
 its conditional information for the next call. For a concrete trace,
 `specialize` in the diff tests shows the forced result `1 <: 'res` even in
@@ -309,8 +317,17 @@ structured keys. The index stores one handle per registered guarded
 occurrence. Scope storage, the per-propagation caches, the recursion stack,
 and the types and suffixes themselves all contribute to space use.
 
+Copying a clause visits each distinct fallback node once and preserves
+references to shared tails. Each node caches its structural hash. Equality
+between two independently copied clauses descends through each aligned pair
+of nodes once. The growth regression builds 24 successive pairs of alternatives.
+The clause has 49 nodes and copying it visits 98 type endpoints.
+[Fallback sharing regression](../hkmc2/jvm/src/test/scala/hkmc2/GuardedBoundGrowthTest.scala)
+
 These bounds describe the local operations. Distributive normal form can
-produce a cross product, composing nested suffixes can expand them, and
-closure can generate more obligations. Sharing the continuation in `probe`
-avoids duplicating that arm per incoming path. It gives no polynomial bound
-on the size of an arbitrary inferred scheme or on the whole solver.
+produce a cross product, and closure can generate more obligations.
+The path-sensitive simplifier can visit a shared tail under different sets
+of failed guards. Its work can grow with the number of paths. Sharing the
+continuation in `probe` avoids duplicating that arm per incoming path.
+It gives no polynomial bound on the size of an arbitrary inferred scheme
+or on the whole solver.

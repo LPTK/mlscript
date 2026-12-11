@@ -18,7 +18,24 @@ import utils.Scope
   * obligation is `x <: y`. With a fallback it is `(x <: y) ∨ (c₁ ∧ … ∧ cₙ)`.
   * An empty conjunction is true, so `Some(Nil)` makes the whole clause vacuous. */
 final case class SubOr(x: Type, y: Type, cs: Opt[Ls[SubOr]] = N):
-  def lvl: Int = x.lvl max y.lvl max cs.fold(0)(_.map(_.lvl).max)
+  lazy val lvl: Int = x.lvl max y.lvl max cs.fold(0)(_.foldLeft(0)((l, c) => l.max(c.lvl)))
+  // A fallback can have many parents. Scope indices hash the whole clause,
+  // so each immutable node must hash its children only once.
+  override lazy val hashCode: Int = scala.util.hashing.MurmurHash3.caseClassHash(this)
+  override def equals(other: Any): Bool = other match
+    case c: SubOr if this eq c => true
+    case c: SubOr if hashCode === c.hashCode =>
+      // Two instantiations can have equal but separately allocated tails.
+      // Compare each pair once even if several paths lead to those tails.
+      lazy val seen = scala.collection.mutable.HashSet.empty[(Identity[SubOr], Identity[SubOr])]
+      def same(l: SubOr, r: SubOr): Bool = (l eq r) || l.hashCode === r.hashCode &&
+        l.x === r.x && l.y === r.y && ((l.cs, r.cs) match
+          case (None, None) => true
+          case (Some(a), Some(b)) => (a eq b) || !seen.add((new Identity(l), new Identity(r))) ||
+            a.length === b.length && a.lazyZip(b).forall(same)
+          case _ => false)
+      same(this, c)
+    case _ => false
   // Cache the arms up to the first conjunction. Persistent sets let several
   // derived clauses extend one long inherited spine without rescanning it.
   private lazy val spine: Set[(Type, Type)] = cs match
@@ -29,6 +46,14 @@ final case class SubOr(x: Type, y: Type, cs: Opt[Ls[SubOr]] = N):
     case S(cs) => SubOr(x, y, S(cs.map(_.or(k))))
 
 object SubOr:
+  /** The alternative to a transitive comparison is the disjunction of the
+    * two premises' fallbacks. No fallback means false. Equal alternatives
+    * keep their original discharge key, in either insertion order. */
+  def combine(left: Opt[Ls[SubOr]], right: Opt[Ls[SubOr]]): Opt[Ls[SubOr]] = (left, right) match
+    case (None, _) => right
+    case (_, None) => left
+    case (Some(a), Some(b)) => if a === b then left else Some(appendResidual(a, b))
+
   /** Disjoins the constraints left by decomposition with an inherited
     * alternative. Keep the inherited list itself at each leaf so all copies
     * refer to the same fallback for scoped discharge. An arm already present
@@ -74,7 +99,7 @@ final class ConstraintScope:
     * fallback. The caller then checks its obligations, which may report an error. */
   def discharge(cs: Ls[SubOr]): Unit = pending.remove(cs).foreach(_.foreach(_.retire()))
 
-/** Holds active constraints for one variable's upper bounds or one level's
+/** Holds active constraints for one side of a variable's bounds or one level's
   * extruded obligations. Insertion returns a handle to that occurrence so a
   * scope can remove it without searching the collection by value.
   *
@@ -110,7 +135,7 @@ final class StoredBounds:
     e
 
 class InfVarState:
-  var lowerBounds: Ls[Type] = Nil
+  val lowerBounds = new StoredBounds
   val upperBounds = new StoredBounds
 
 trait KCtx(using val prim: PrimCtx):
@@ -125,8 +150,8 @@ trait KCtx(using val prim: PrimCtx):
     else if x.sym.isLiteralOf(y) then S(InfCtx.mkTag(y))
     else N
 
-  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]] = N)(using CCtx, TL, Raise): Unit
-  def addlb(lb: Type, s: InfVar)(using CCtx, TL, Raise): Unit
+  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit
+  def addlb(lb: Type, s: InfVar, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit
   def err(parents: Ls[(Type, Type)], origin: Term, exp: Opt[InfType])
     (using CCtx, TL, Raise, Scope): Unit
 
@@ -151,22 +176,24 @@ class InfCtx(
   def nestWithOuter(outer: InfVar): InfCtx = InfCtx(Some(this), HashMap.empty, outRegAcc | outer, levelScopes :+ new ConstraintScope)
   def nextLevel: InfCtx = InfCtx(Some(this), HashMap.empty, outRegAcc, levelScopes :+ new ConstraintScope)
 
-  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]] = N)(using CCtx, TL, Raise): Unit =
-    val k = SubOr(s, ub, cs)
-    if s.lvl < k.lvl then constraintScope.store(k, constraintScope.extruded)
+  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit =
+    storeBound(s, SubOr(s, ub, cs), upper = true)
+  def addlb(lb: Type, s: InfVar, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit =
+    storeBound(s, SubOr(lb, s, cs), upper = false)
+
+  private def storeBound(s: InfVar, bound: SubOr, upper: Bool)(using CCtx, TL, Raise): Unit =
+    if bound.cs.contains(Nil) then ()
+    else if s.lvl < bound.lvl then constraintScope.store(bound, constraintScope.extruded)
     else
-      val v = varSt.getOrElseUpdate(s.sym, new InfVarState)
-      // A bound on a captured variable outlives this level. Only a discharge
-      // at its owning level can retire it. Extrusions belong to this level.
-      if levelScopes(s.lvl - 1).store(k, v.upperBounds) then
-        v.lowerBounds.foreach(lb => constrain(SubOr(lb, ub, cs)))
-  def addlb(lb: Type, s: InfVar)(using CCtx, TL, Raise): Unit =
-   val k = SubOr(lb, s, N)
-   if s.lvl < k.lvl then constraintScope.extruded.prepend(k)
-   else
-     val v = varSt.getOrElseUpdate(s.sym, new InfVarState)
-     v.lowerBounds = lb :: v.lowerBounds
-     v.upperBounds.iterator.foreach(p => constrain(SubOr(lb, p.y, p.cs)))
+      val state = varSt.getOrElseUpdate(s.sym, new InfVarState)
+      val (own, opposite) = if upper then (state.upperBounds, state.lowerBounds)
+        else (state.lowerBounds, state.upperBounds)
+      // Register at the endpoint's level before scanning. The first pairing
+      // may select its fallback, including when the endpoint is a capture.
+      if levelScopes(s.lvl - 1).store(bound, own) then
+        opposite.iterator.foreach: other =>
+          val (lb, ub) = if upper then (other, bound) else (bound, other)
+          constrain(SubOr(lb.x, ub.y, SubOr.combine(lb.cs, ub.cs)))
   def err(parents: Ls[(Type, Type)], origin: Term, exp: Opt[InfType])
      (using CCtx, TL, Raise, Scope) = 
    given InfCtx = this
@@ -181,8 +208,8 @@ class InfCtx(
        )
      ))
   // TODO
-  def ubs(s: InfVarSymbol): Ls[Type] = varSt.getOrElseUpdate(s, new InfVarState).upperBounds.iterator.map(_.y).toList
-  def lbs(s: InfVarSymbol): Ls[Type] = varSt.getOrElseUpdate(s, new InfVarState).lowerBounds
+  def ubs(s: InfVarSymbol): Ls[Type] = varSt.getOrElseUpdate(s, new InfVarState).upperBounds.iterator.filter(_.cs.isEmpty).map(_.y).toList
+  def lbs(s: InfVarSymbol): Ls[Type] = varSt.getOrElseUpdate(s, new InfVarState).lowerBounds.iterator.filter(_.cs.isEmpty).map(_.x).toList
   // def withPrefix(x: Type, y: Type) = ???
 
 class PrimCtx(using st: Elaborator.State, ctx: Elaborator.Ctx, cfg: Config):
@@ -227,16 +254,13 @@ object InfCtx:
     ClassLikeType(ctx.prim.objSym, Nil, r, Nil, N)
 
 /** Supplies the alternative while the solver checks the head of a disjunction.
-  * Derived upper bounds inherit that alternative. A failed head passes all
+  * Derived bounds on either endpoint inherit that alternative. A failed head passes all
   * `suffix` obligations to `cont`. Both fields participate in the solver's visit key. */
 final case class SuffixCtx(suffix: Ls[SubOr], cont: KCtx)(using PrimCtx) extends KCtx:
-  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]] = N)(using CCtx, TL, Raise) = cs match
-    case N => cont.addub(s, ub, S(suffix))
-    case S(Nil) =>
-    case S(cs) =>
-      val residual = SubOr.appendResidual(cs, suffix)
-      if residual.nonEmpty then cont.addub(s, ub, S(residual))
-  def addlb(lb: Type, s: InfVar)(using CCtx, TL, Raise) = ???
+  def addub(s: InfVar, ub: Type, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit =
+    cont.addub(s, ub, SubOr.combine(cs, Some(suffix)))
+  def addlb(lb: Type, s: InfVar, cs: Opt[Ls[SubOr]])(using CCtx, TL, Raise): Unit =
+    cont.addlb(lb, s, SubOr.combine(cs, Some(suffix)))
   def err(parents: Ls[(Type, Type)], origin: Term, exp: Opt[InfType])
       (using CCtx, TL, Raise, Scope) =
     // Selecting D under an outer alternative or an arm can establish D only

@@ -40,6 +40,9 @@ class TypeTraverser:
   * variable's state is visited once, including in recursive types. */
 class BoundTraverser(using ctx: InfCtx) extends TypeTraverser:
   private val visited = scala.collection.mutable.HashSet.empty[InfVarSymbol]
+  private val seenClauses = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[SubOr, java.lang.Boolean])
+
+  override def apply(c: SubOr): Unit = if seenClauses.add(c) then super.apply(c)
 
   // Reachability does not depend on variance. Walk nested invariant arguments once.
   override protected def invariant(pol: Bool, ty: Type): Unit = apply(pol)(ty)
@@ -60,7 +63,7 @@ class BoundTraverser(using ctx: InfCtx) extends TypeTraverser:
 
   protected def visitVariable(v: InfVar): Unit =
     ctx.varSt.get(v.sym).foreach: st =>
-      st.lowerBounds.foreach(lb => visitBound(SubOr(lb, v)))
+      st.lowerBounds.iterator.foreach(visitBound)
       st.upperBounds.iterator.foreach(visitBound)
 
   final override def apply(pol: Bool)(t: Type): Unit = t.toBasic match
@@ -70,7 +73,16 @@ class BoundTraverser(using ctx: InfCtx) extends TypeTraverser:
 
 class TypeMap:
   def apply(c: SubOr): SubOr =
-    SubOr(apply(true)(c.x), apply(false)(c.y), c.cs.map(_.map(apply)))
+    // Scheme copies and substitutions must preserve joins in a fallback DAG.
+    // Limit the memo to this application, as callers can change substitutions.
+    val seen = new java.util.IdentityHashMap[SubOr, SubOr]
+    def visit(c: SubOr): SubOr =
+      val prev = seen.get(c)
+      if prev != null then prev else
+        val mapped = SubOr(apply(true)(c.x), apply(false)(c.y), c.cs.map(_.map(visit)))
+        seen.put(c, mapped)
+        mapped
+    visit(c)
 
   def applyArg(pol: Bool)(t: TypeArg): TypeArg =
     Wildcard(apply(!pol)(t.negPart), apply(pol)(t.posPart))

@@ -1,0 +1,141 @@
+#config(language: Language(typeCheck: TypeChecking()))
+
+fun miss1: [A] -> (A -> Bool) -> (1 & ~A)
+fun miss2: [B] -> (B -> Bool) -> (2 & ~B)
+
+// The tuple can be empty if 1 is accepted by f or 2 is accepted by g.
+// Projecting its absent field requires that disjunction at every call.
+:ns
+fun either(f, g) = [miss1(f), miss2(g)].2
+//│ Signature of either: ['A, 'B] -> (('A) -> Bool, ('B) -> Bool) -> ⊥
+//│ Where:
+//│   1 <: 'A ∨ 2 <: 'B
+//│ Raw signature of either: [outer, 'f, 'A, 'B, 'g, 'tmp] -> ('f, 'g) -> 'tmp
+//│ Where:
+//│   'f <: ('A) -> Bool
+//│   1 <: 'A ∨ 2 & ¬'B <: ⊥
+//│   'g <: ('B) -> Bool
+//│ Simplified signature of either: ['A, 'B] -> (('A) -> Bool, ('B) -> Bool) -> ⊥
+//│ Where:
+//│   1 <: 'A ∨ 2 & ¬'B <: ⊥
+//│ Type: ()
+//│ Raw type: ()
+//│ Simplified type: ()
+
+fun one: 1 -> Bool
+fun two: 2 -> Bool
+fun neither: Str -> Bool
+
+either(one, neither)
+//│ Type: ⊥
+
+either(neither, two)
+//│ Type: ⊥
+
+:e
+either(neither, neither)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	either(neither, neither)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  (('A) -> Bool, ('B) -> Bool) -> ⊥  <:  ((Str) -> Bool, (Str) -> Bool) ->{'eff} 'app
+//│ ╟── because: cannot constrain  Array & {0: (Str) -> Bool, 1: (Str) -> Bool}  <:  Array & {0: ('A) -> Bool, 1: ('B) -> Bool}
+//│ ╟── because: cannot constrain  (Str) -> Bool  <:  ('B) -> Bool
+//│ ╟── because: cannot constrain  Array & {0: 'B}  <:  Array & {0: Str}
+//│ ╟── because: cannot constrain  'B  <:  Str
+//│ ╙── because: cannot constrain  2  <:  Str
+//│ Type: ⊥
+
+either(one, two)
+//│ Type: ⊥
+
+// Both projections constrain the same fresh A. Their heads (1 <: A and
+// A <: Nothing) conflict, so either y must be an Int or z must be a Str.
+fun nonInt: [A] -> A -> (A & ~Int)
+fun nonStr: [B] -> B -> (B & ~Str)
+fun connect: [A] -> ((1 & ~A, A) -> ()) -> ()
+fun lowerFirst(y, z) = connect((outside, a) =>
+  let lower = [outside, nonInt(y)].2
+  let upper = [a, nonStr(z)].2
+  ())
+fun upperFirst(y, z) = connect((outside, a) =>
+  let upper = [a, nonStr(z)].2
+  let lower = [outside, nonInt(y)].2
+  ())
+//│ Signature of lowerFirst: ['y, 'z] -> ('y, 'z) -> ()
+//│ Where:
+//│   'y <: Int ∨ 'z <: Str
+//│ Signature of upperFirst: ['y, 'z] -> ('y, 'z) -> ()
+//│ Where:
+//│   'y <: Int ∨ 'z <: Str
+
+lowerFirst(1, false)
+upperFirst(false, "")
+
+:e
+lowerFirst(false, false)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	lowerFirst(false, false)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  ('y, 'z) -> ()  <:  (false, false) ->{'eff} 'app
+//│ ╟── because: cannot constrain  Array & {0: false, 1: false}  <:  Array & {0: 'y, 1: 'z}
+//│ ╟── because: cannot constrain  false  <:  'z
+//│ ╙── because: cannot constrain  false  <:  Str
+
+:e
+upperFirst(false, false)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	upperFirst(false, false)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  ('y, 'z) -> ()  <:  (false, false) ->{'eff} 'app
+//│ ╟── because: cannot constrain  Array & {0: false, 1: false}  <:  Array & {0: 'y, 1: 'z}
+//│ ╟── because: cannot constrain  false  <:  'z
+//│ ╙── because: cannot constrain  false  <:  Str
+
+// Activating the combined fallback leaves each parent available. The
+// unconditional A <: Str must still force the lower bound's own fallback.
+fun later(y, z) = connect((outside, a) =>
+  let lower = [outside, nonInt(y)].2
+  let upper = [a, nonStr(z)].2
+  let force = a as Str
+  ())
+//│ Signature of later: (Int, ⊤) -> ()
+
+:e
+later(false, "")
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	later(false, "")
+//│ ║        	^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  (Int, ⊤) -> ()  <:  (false, "") ->{'eff} 'app
+//│ ╟── because: cannot constrain  Array & {0: false, 1: ""}  <:  Array & {0: Int, 1: ⊤}
+//│ ╙── because: cannot constrain  false  <:  Int
+
+// A failing head inside the conditional cannot force the alternative
+// outside that arm. Each call specializes its own copy of the scheme.
+fun conditional(b, f, g) = if b is true then either(f, g) else 0
+conditional(false, neither, neither)
+//│ Signature of conditional: ['b, 'eff, 'res, 'eff1, 'app, 'A, 'B, 'f, 'g] -> ('b, 'f, 'g) ->{'eff} 'res
+//│ Where:
+//│   'b <: true ∨ 0 <: 'res
+//│   'b >:< true =>
+//│       'eff1 <: 'eff
+//│       'app <: 'res
+//│       (('A) -> Bool, ('B) -> Bool) -> ⊥ <: ('f, 'g) ->{'eff1} 'app
+//│   1 <: 'A ∨ 2 <: 'B
+//│ Type: 0
+
+:e
+conditional(true, neither, neither)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	conditional(true, neither, neither)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  ('b, 'f, 'g) ->{'eff} 'res  <:  (true, (Str) -> Bool, (Str) -> Bool) ->{'eff1} 'app
+//│ ╟── because: cannot constrain  Array & {0: true, 1: (Str) -> Bool, 2: (Str) -> Bool}  <:  Array & {0: 'b, 1: 'f, 2: 'g}
+//│ ╟── because: cannot constrain  (Str) -> Bool  <:  'g
+//│ ╟── because: cannot constrain  (Str) -> Bool  <:  ('B) -> Bool
+//│ ╟── because: cannot constrain  Array & {0: 'B}  <:  Array & {0: Str}
+//│ ╟── because: cannot constrain  'B  <:  Str
+//│ ╙── because: cannot constrain  2  <:  Str
+//│ Type: ⊥
+
+conditional(true, neither, two)
+//│ Type: ⊥

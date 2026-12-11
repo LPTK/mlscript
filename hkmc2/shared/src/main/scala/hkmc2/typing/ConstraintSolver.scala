@@ -98,13 +98,11 @@ object ConstraintSolver:
             case prev => matches.update(label, prev.fold(field)(_ | field))
       case _ => return None
     val choices = matches.iterator.map((l, t) => SubOr(x.fieldsByLabel(l), t)).toList
-    // A general comparison can produce a lower bound on a variable. The graph
-    // can store this as the final obligation. Earlier alternatives must be
-    // checkable under a suffix, including after later instantiation.
-    val (guards, general) = choices.partition(m => m.y.partialpattern || m.x.lvl === 0 && m.y.lvl === 0)
-    if general.lengthCompare(1) > 0 then None else
-      val unmatched = x.refinement.iterator.collect { case (l, t) if !matches.contains(l) => t }
-      Some(emptyAlternatives(unmatched) ::: guards ::: general)
+    // Pattern tests make useful first guards. General comparisons can leave
+    // either a lower or an upper bound on the corresponding field variable.
+    val (guards, general) = choices.partition(_.y.partialpattern)
+    val unmatched = x.refinement.iterator.collect { case (l, t) if !matches.contains(l) => t }
+    Some(emptyAlternatives(unmatched) ::: guards ::: general)
 
   // D-Fun. Coverage and domain comparisons apply even if the result is never
   // observed. A result or effect comparison applies only on that arrow's domain.
@@ -136,19 +134,19 @@ object ConstraintSolver:
         val nc = rest.toDnf // always cache the normal form to avoid unexpected cache misses
         log(s"New bound: ${v.showDbg} >: ${nc.showDbg}")
         cctx.nest(nc -> w.toDnf) givenIn:
-          ctx.addlb(nc, w)
+          ctx.addlb(nc, w, None)
       case Conj(i, u, S(v), w, xs, ys) =>
         val rest = Conj(i, u, N, w, xs, ys)
         val nc = (~rest).toDnf // always cache the normal form to avoid unexpected cache misses
         log(s"New bound: ${v.showDbg} <: ${nc.showDbg}")
         cctx.nest(v.toDnf -> nc) givenIn:
-          ctx.addub(v, nc)
+          ctx.addub(v, nc, None)
       case Conj(i, u, N, S(v), xs,ys) =>
         val rest = Conj(i, u, N,N,xs,ys)
         val c = rest.toDnf // always cache the normal form to avoid unexpected cache misses
         log(s"New bound: ${v.showDbg} :> ${c.showDbg}")
         cctx.nest(c -> v.toDnf) givenIn:
-          ctx.addlb(c, v)
+          ctx.addlb(c, v, None)
       case Conj(NF.Inter(x :: Nil), NF.Union(Nil), N,N,_,_) =>
         requireAlternative(emptyAlternatives(x.strictComponents))
       case Conj(NF.Inter(xs @ (_ :: _)), NF.Union(y :: Nil), N,N,_,_)
