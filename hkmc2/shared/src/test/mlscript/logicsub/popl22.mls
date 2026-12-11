@@ -392,13 +392,12 @@ not_ as ~(Fls | Z) -> Fls
 //│ Type: (¬Fls & ¬Z) -> Fls
 
 fun to_bool(x) = x not_() not_()
-//│ Signature of to_bool: ['x, 'res, 'app, 'res1, 'app1] -> ('x) -> 'app1
+//│ Signature of to_bool: ['x, 'res, 'res1, 'app] -> ('x) -> 'app
 //│ Where:
-//│   'x <: ⊥ ∨ 'res <: 'app
-//│   'app <: ⊥ ∨ 'res1 <: 'app1
-//│   'app <: Fls | Z ∨ Fls <: 'res1
-//│   'app >:< Z => Tru <: 'res1
-//│   'app >:< Fls => Tru <: 'res1
+//│   'res <: ⊥ ∨ 'res1 <: 'app
+//│   'res <: Fls | Z ∨ Fls <: 'res1
+//│   'res >:< Z => Tru <: 'res1
+//│   'res >:< Fls => Tru <: 'res1
 //│   'x <: Fls | Z ∨ Fls <: 'res
 //│   'x >:< Z => Tru <: 'res
 //│   'x >:< Fls => Tru <: 'res
@@ -413,19 +412,17 @@ fun and_(x, y) = if x is
   Fls then fls
   Z then fls
   else to_bool(y)
-//│ Signature of and_: ['x, 'y, 'app, 'res, 'x1, 'res1, 'app1, 'res2] -> ('x, 'y) -> 'res
+//│ Signature of and_: ['x, 'y, 'app, 'res, 'res1, 'res2] -> ('x, 'y) -> 'res
 //│ Where:
 //│   'x <: Fls | Z ∨
 //│       'y <: ⊥ ∨ 'app <: 'res
-//│       'y <: 'x1
-//│       'x1 >:< Fls => Tru <: 'res1
-//│       'x1 >:< Z => Tru <: 'res1
-//│       'x1 <: Fls | Z ∨ Fls <: 'res1
-//│       'app1 >:< Fls => Tru <: 'res2
-//│       'app1 >:< Z => Tru <: 'res2
-//│       'app1 <: Fls | Z ∨ Fls <: 'res2
-//│   'x1 <: ⊥ ∨ 'res1 <: 'app1
-//│   'app1 <: ⊥ ∨ 'res2 <: 'app
+//│       'y >:< Fls => Tru <: 'res1
+//│       'y >:< Z => Tru <: 'res1
+//│       'y <: Fls | Z ∨ Fls <: 'res1
+//│       'res1 >:< Fls => Tru <: 'res2
+//│       'res1 >:< Z => Tru <: 'res2
+//│       'res1 <: Fls | Z ∨ Fls <: 'res2
+//│       'res1 <: ⊥ ∨ 'res2 <: 'app
 //│   'x >:< Z => Fls <: 'res
 //│   'x >:< Fls => Fls <: 'res
 
@@ -440,7 +437,7 @@ and_ as (~(Fls | Z), Fls | Z) -> Fls
 
 
 fun or_(x, y) = not_(x) and_(not_(y)) not_()
-//│ Signature of or_: ['x, 'res, 'app, 'app1, 'res1, 'app2, 'res2, 'app3, 'x1, 'y, 'app4, 'x2, 'res3, 'app5, 'res4, 'y1, 'res5] -> ('x, 'y1) -> 'app3
+//│ Signature of or_: ['x, 'res, 'app, 'app1, 'res1, 'app2, 'res2, 'app3, 'x1, 'y, 'app4, 'res3, 'res4, 'y1, 'res5] -> ('x, 'y1) -> 'app3
 //│ Where:
 //│   'x <: ⊥ ∨ 'res <: 'app
 //│   'app <: ⊥ ∨ 'app1 <: ⊥ ∨
@@ -450,15 +447,13 @@ fun or_(x, y) = not_(x) and_(not_(y)) not_()
 //│   'app2 <: ⊥ ∨ 'res2 <: 'app3
 //│   'x1 <: Fls | Z ∨
 //│       'y <: ⊥ ∨ 'app4 <: 'res1
-//│       'y <: 'x2
-//│       'x2 >:< Fls => Tru <: 'res3
-//│       'x2 >:< Z => Tru <: 'res3
-//│       'x2 <: Fls | Z ∨ Fls <: 'res3
-//│       'app5 >:< Fls => Tru <: 'res4
-//│       'app5 >:< Z => Tru <: 'res4
-//│       'app5 <: Fls | Z ∨ Fls <: 'res4
-//│   'x2 <: ⊥ ∨ 'res3 <: 'app5
-//│   'app5 <: ⊥ ∨ 'res4 <: 'app4
+//│       'y >:< Fls => Tru <: 'res3
+//│       'y >:< Z => Tru <: 'res3
+//│       'y <: Fls | Z ∨ Fls <: 'res3
+//│       'res3 >:< Fls => Tru <: 'res4
+//│       'res3 >:< Z => Tru <: 'res4
+//│       'res3 <: Fls | Z ∨ Fls <: 'res4
+//│       'res3 <: ⊥ ∨ 'res4 <: 'app4
 //│   'x1 >:< Z => Fls <: 'res1
 //│   'x1 >:< Fls => Fls <: 'res1
 //│   'y1 <: ⊥ ∨ 'res5 <: 'app1
@@ -488,7 +483,7 @@ fun example14(input, extra) = if
   input is_int() and_(extra.fst is_int()) is Tru then input + extra.fst
   extra.fst is_int() is Tru then input strlen() + extra.fst
   else new Z()
-//│ Signature of example14: ['input, 'res, 'app, 'app1, 'res1, 'app2, 'app3, 'res2, 'app4, 'tmp, 'extra, 'tmp1, 'res3, 'tmp2, 'res4, 'x, 'tmp3, 'x1, 'y, 'app5, 'x2, 'res5, 'app6, 'res6] -> ('input, 'extra) -> 'res2
+//│ Signature of example14: ['input, 'res, 'app, 'app1, 'res1, 'app2, 'app3, 'res2, 'app4, 'tmp, 'extra, 'tmp1, 'res3, 'tmp2, 'res4, 'x, 'tmp3, 'x1, 'y, 'app5, 'res5, 'res6] -> ('input, 'extra) -> 'res2
 //│ Where:
 //│   'input <: ⊥ ∨ 'res <: 'app
 //│   'app <: ⊥ ∨ 'app1 <: ⊥ ∨
@@ -520,15 +515,13 @@ fun example14(input, extra) = if
 //│       'extra <: Object & {fst: 'tmp3}
 //│   'x1 <: Fls | Z ∨
 //│       'y <: ⊥ ∨ 'app5 <: 'res1
-//│       'y <: 'x2
-//│       'x2 >:< Fls => Tru <: 'res5
-//│       'x2 >:< Z => Tru <: 'res5
-//│       'x2 <: Fls | Z ∨ Fls <: 'res5
-//│       'app6 >:< Fls => Tru <: 'res6
-//│       'app6 >:< Z => Tru <: 'res6
-//│       'app6 <: Fls | Z ∨ Fls <: 'res6
-//│   'x2 <: ⊥ ∨ 'res5 <: 'app6
-//│   'app6 <: ⊥ ∨ 'res6 <: 'app5
+//│       'y >:< Fls => Tru <: 'res5
+//│       'y >:< Z => Tru <: 'res5
+//│       'y <: Fls | Z ∨ Fls <: 'res5
+//│       'res5 >:< Fls => Tru <: 'res6
+//│       'res5 >:< Z => Tru <: 'res6
+//│       'res5 <: Fls | Z ∨ Fls <: 'res6
+//│       'res5 <: ⊥ ∨ 'res6 <: 'app5
 //│   'x1 >:< Z => Fls <: 'res1
 //│   'x1 >:< Fls => Fls <: 'res1
 //│   'tmp1 <: Int ∨ Fls <: 'res3
@@ -653,7 +646,7 @@ fun example6_wrong(x: Int | Str, y: Any) = if
 fun example6_ok(x, y) = if
   x is_int() and_(y is_string()) is Tru then x + strlen(y)
   else strlen(x)
-//│ Signature of example6_ok: ['x, 'res, 'app, 'app1, 'res1, 'app2, 'res2, 'app3, 'y, 'x1, 'y1, 'app4, 'x2, 'res3, 'app5, 'res4] -> ('x, 'y) -> 'res2
+//│ Signature of example6_ok: ['x, 'res, 'app, 'app1, 'res1, 'app2, 'res2, 'app3, 'y, 'x1, 'y1, 'app4, 'res3, 'res4] -> ('x, 'y) -> 'res2
 //│ Where:
 //│   'x <: ⊥ ∨ 'res <: 'app
 //│   'app <: ⊥ ∨ 'app1 <: ⊥ ∨
@@ -674,15 +667,13 @@ fun example6_ok(x, y) = if
 //│   'y <: Str ∨ Fls <: 'app1
 //│   'x1 <: Fls | Z ∨
 //│       'y1 <: ⊥ ∨ 'app4 <: 'res1
-//│       'y1 <: 'x2
-//│       'x2 >:< Fls => Tru <: 'res3
-//│       'x2 >:< Z => Tru <: 'res3
-//│       'x2 <: Fls | Z ∨ Fls <: 'res3
-//│       'app5 >:< Fls => Tru <: 'res4
-//│       'app5 >:< Z => Tru <: 'res4
-//│       'app5 <: Fls | Z ∨ Fls <: 'res4
-//│   'x2 <: ⊥ ∨ 'res3 <: 'app5
-//│   'app5 <: ⊥ ∨ 'res4 <: 'app4
+//│       'y1 >:< Fls => Tru <: 'res3
+//│       'y1 >:< Z => Tru <: 'res3
+//│       'y1 <: Fls | Z ∨ Fls <: 'res3
+//│       'res3 >:< Fls => Tru <: 'res4
+//│       'res3 >:< Z => Tru <: 'res4
+//│       'res3 <: Fls | Z ∨ Fls <: 'res4
+//│       'res3 <: ⊥ ∨ 'res4 <: 'app4
 //│   'x1 >:< Z => Fls <: 'res1
 //│   'x1 >:< Fls => Fls <: 'res1
 //│   'x <: Int ∨ Fls <: 'res

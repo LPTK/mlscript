@@ -111,3 +111,40 @@ defer("s")("")
 //│ ╟── because: cannot constrain  'x  <:  Int
 //│ ╙── because: cannot constrain  "s"  <:  Int
 //│ Type: Int
+
+class Witness[A](val value: A)
+fun bounded: [A extends Int] -> (Any, Witness[A]) -> Int
+
+// The hidden type of the consumer must admit the captured value and be below
+// Int on a live call. Creating the closure imposes no such bound on the value.
+fun deferBounded(x) =
+  let box = new Witness(x)
+  fun later(gate) = bounded(gate, box)
+  gate => later(gate)
+deferBounded("s") as (Nothing -> Int)
+deferBounded(1)(true)
+//│ Signature of later: ['gate, 'A] -> ('gate) -> Int
+//│ Where:
+//│   'gate <: ⊥ ∨
+//│       'A1 <: 'A
+//│       'A <: 'A1
+//│   'A <: Int
+//│ Signature of deferBounded: ['A, 'gate, 'A1] -> ('A) -> ('gate) -> Int
+//│ Where:
+//│   'A1 <: Int
+//│   'gate <: ⊥ ∨
+//│       'A <: 'A1
+//│       'A1 <: 'A
+//│ Type: Int
+
+:e
+deferBounded("s")(true)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	deferBounded("s")(true)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  true  <:  'gate
+//│ ╟── because: cannot constrain  true  <:  ⊥
+//│ ╟── because: cannot constrain  'A  <:  'A1
+//│ ╟── because: cannot constrain  "s"  <:  'A1
+//│ ╙── because: cannot constrain  "s"  <:  Int
+//│ Type: Int

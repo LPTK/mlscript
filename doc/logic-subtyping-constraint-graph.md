@@ -419,11 +419,21 @@ Ordinary polarity elimination then yields `(Int, Str) -> Int`.
 
 The check runs after private-variable projection. It removes leading
 emptiness alternatives on quantified factors required by the outer input.
-One assignment of bottom to those factors must satisfy every exposed
-consequence. Each retained bound must either hold under that assignment or
-be independent of the assigned variables. An inconclusive check keeps the
-original scheme. The solver visits shared fallbacks by identity, so it can
-check a wide tuple without distributing all its guards over every field.
+The check sets those factors to bottom. If some exposed consequences still
+need a witness, or a retained bound could be invalidated, it projects the
+quantified variables absent from the arrow type. It uses the same polarity
+elimination as the scheme simplifier, with one copy of all the outstanding
+consequences and retained bounds. They must admit a common assignment. For
+example, a private callback variable can take the recursive function type
+required by a wrapper, provided its other bounds admit it too.
+
+Every residual clause must hold with the input factors at bottom or occur
+among the original retained bounds and be independent of those factors.
+Captures and observable variables other than the input factors keep their
+original values. An inconclusive check keeps the original scheme. The
+witness substitutions apply only to the proof. The solver visits shared
+fallbacks by identity when removing leading guards, so it can check a wide
+tuple without distributing all its guards over every field.
 
 The pass uses sufficient structural proofs and leaves other comparisons in
 place. It never interprets an error from speculative inference as a dead-code

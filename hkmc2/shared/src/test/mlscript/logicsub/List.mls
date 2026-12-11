@@ -96,30 +96,39 @@ fun map(xs, f) = maprec(xs, f, maprec)
 //│       'f <: ('A1) ->{'eff} 'A
 //│       'xs & Cons <: Cons[out 'A1]
 //│   'xs >:< Nil => Nil <: 'res
-//│ Signature of map: ['xs, 'f, 'xs1, 'eff, 'eff1, 'eff2, 'A, 'Tl, 'res, 'r, 'Tl1, 'f1, 'A1, 'xs2, 'eff3, 'eff4, 'eff5, 'A2, 'Tl2, 'res1, 'r1, 'Tl3, 'f2, 'A3] -> ('xs, 'f) ->{'eff2} 'res
+//│ Signature of map: ['xs, 'f, 'eff, 'eff1, 'eff2, 'A, 'Tl, 'res, 'r, 'Tl1, 'A1, 'xs1, 'eff3, 'eff4, 'eff5, 'A2, 'Tl2, 'res1, 'r1, 'Tl3, 'f1, 'A3] -> ('xs, 'f) ->{'eff2} 'res
 //│ Where:
-//│   'xs <: ⊥ ∨ 'f <: ⊥ ∨
-//│       'xs <: 'xs1
-//│       'f <: 'f1
-//│       ('xs2, 'f2, 'r1) ->{'eff5} 'res1 <: 'r
 //│   'xs1 <: Nil | Cons
 //│   'xs1 >:< Cons =>
-//│       'eff | 'eff1 <: 'eff2
-//│       Cons['A, 'Tl] <: 'res
-//│       'r <: ('Tl1, 'f1, 'r) ->{'eff1} 'Tl
-//│       'xs1 & Cons <: Cons[?, out 'Tl1]
-//│       'f1 <: ('A1) ->{'eff} 'A
-//│       'xs1 & Cons <: Cons[out 'A1]
-//│   'xs1 >:< Nil => Nil <: 'res
-//│   'xs2 <: Nil | Cons
-//│   'xs2 >:< Cons =>
 //│       'eff3 | 'eff4 <: 'eff5
 //│       Cons['A2, 'Tl2] <: 'res1
-//│       'r1 <: ('Tl3, 'f2, 'r1) ->{'eff4} 'Tl2
-//│       'xs2 & Cons <: Cons[?, out 'Tl3]
-//│       'f2 <: ('A3) ->{'eff3} 'A2
-//│       'xs2 & Cons <: Cons[out 'A3]
-//│   'xs2 >:< Nil => Nil <: 'res1
+//│       'r1 <: ('Tl3, 'f1, 'r1) ->{'eff4} 'Tl2
+//│       'xs1 & Cons <: Cons[?, out 'Tl3]
+//│       'f1 <: ('A3) ->{'eff3} 'A2
+//│       'xs1 & Cons <: Cons[out 'A3]
+//│   'xs1 >:< Nil => Nil <: 'res1
+//│   'xs <: Nil | Cons
+//│   'xs >:< Cons =>
+//│       'eff | 'eff1 <: 'eff2
+//│       Cons['A, 'Tl] <: 'res
+//│       'r <: ('Tl1, 'f, 'r) ->{'eff1} 'Tl
+//│       'xs & Cons <: Cons[?, out 'Tl1]
+//│       'f <: ('A1) ->{'eff} 'A
+//│       'xs & Cons <: Cons[out 'A1]
+//│   'xs >:< Nil => Nil <: 'res
+//│   ('xs1, 'f1, 'r1) ->{'eff5} 'res1 <: 'r
+
+
+// Either empty argument makes the whole call unreachable.
+map as (Int, Nothing) -> Nothing
+//│ Type: (Int, ⊥) -> ⊥
+
+map as (Nothing, Int) -> Nothing
+//│ Type: (⊥, Int) -> ⊥
+
+// A reachable Nil branch returns without calling the callback.
+nil map(0)
+//│ Type: Nil
 
 
 nil map(x => x)
@@ -140,15 +149,8 @@ cons(1, 2) map(x => x)
 //│ ╟── because: cannot constrain  Array & {0: Cons['A, 'Tl], 1: ('x) -> 'x}  <:  Array & {0: 'xs, 1: 'f}
 //│ ╟── because: cannot constrain  ('x) -> 'x  <:  'f
 //│ ╟── because: cannot constrain  ('x) -> 'x  <:  ⊥
-//│ ╟── because: cannot constrain  ('xs1, 'f1, 'r) ->{'eff} 'res  <:  'r1
-//│ ╟── because: cannot constrain  ('xs1, 'f1, 'r) ->{'eff} 'res  <:  ('Tl1, 'f2, 'r1) ->{'eff1} 'Tl2
-//│ ╟── because: cannot constrain  Array & {0: 'Tl1, 1: 'f2, 2: 'r1}  <:  Array & {0: 'xs1, 1: 'f1, 2: 'r}
-//│ ╟── because: cannot constrain  'Tl1  <:  ⊥
-//│ ╟── because: cannot constrain  2  <:  ⊥
-//│ ╟── because: cannot constrain  'f2  <:  ⊥
-//│ ╟── because: cannot constrain  ('x) -> 'x  <:  ⊥
-//│ ╟── because: cannot constrain  'r1  <:  ⊥
-//│ ╟── because: cannot constrain  ('xs1, 'f1, 'r) ->{'eff} 'res  <:  ⊥
+//│ ╟── because: cannot constrain  'r  <:  ⊥
+//│ ╟── because: cannot constrain  ('xs1, 'f1, 'r1) ->{'eff} 'res  <:  ⊥
 //│ ╟── because: cannot constrain  'Tl1  <:  'xs1
 //│ ╟── because: cannot constrain  2  <:  'xs1
 //│ ╙── because: cannot constrain  2  <:  Nil | Cons

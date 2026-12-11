@@ -388,6 +388,15 @@ private[logicsub] object TypeSimplifier:
     if sub.isEmpty then view
     else rewrite(view, sub, c => definition(c).exists((v, t) => sub.contains(v) || dischargedEdge(t, v)))
 
+  /** Projects eligible variables using their least solutions first, then their
+    * greatest solutions. Shared or recursive bounds can leave residual variables. */
+  private def project(view: Result, eligible: Set[InfVar])(using InfCtx): Result =
+    if eligible.isEmpty then return view
+    val local = eligible.intersect(live(view))
+    if local.isEmpty then return view
+    val lower = eliminate(view, local, true)
+    eliminate(lower, if lower eq view then local else local.intersect(live(lower)), false)
+
   /** Read-only premises for simplifying a guarded RHS. Failure of X <: T makes
     * the RHS of (X <: S) ∨ B available whenever S <: T. Each conjunction
     * indexes its own guards and bounds, so B can retain nested alternatives. */
@@ -561,8 +570,7 @@ private[logicsub] object TypeSimplifier:
 
         val reduced = simplifyGuards(normalized.map(Bound(_, None)))
         val body = Result(Top, reduced)
-        val projected = if local.isEmpty then body else
-          eliminate(eliminate(body, local, true), local, false)
+        val projected = project(body, local)
         val residual = projected.bounds.map(_.c)
         if residual.isEmpty then return Nil
         if residual.contains(impossible) then return conditional(None) :: Nil
@@ -637,12 +645,9 @@ private[logicsub] object TypeSimplifier:
     .toMap
     val merged = if aliases.isEmpty then clean else rewrite(clean, aliases, _ => false)
     val local = eligible -- aliases.keys
-    def project(v: Result): Result =
-      val lower = eliminate(v, local.intersect(live(v)), true)
-      eliminate(lower, local.intersect(live(lower)), false)
-    val compact = project(merged)
+    val compact = project(merged, local)
     val solved = solveGuarded(compact, local)
-    val result = if solved.bounds === compact.bounds then compact else project(solved)
+    val result = if solved.bounds === compact.bounds then compact else project(solved, local)
     // Error recovery can retain both 1 <: v and v <: Str after reporting the
     // failed check. Keep the conflicting bounds as evidence for that error.
     if result.bounds.exists(_.c === impossible) then raw else result
@@ -745,8 +750,8 @@ private[logicsub] object TypeSimplifier:
     // For an inhabited input all these heads are false. For an empty input
     // any arrow instance satisfies the old arrow's domain, result and latent
     // effect checks. We need one common instance of the strengthened scheme
-    // with the same captured variables. Try bottom for the quantified input
-    // factors and keep every other variable at its original type.
+    // with the same captured variables. Fix the quantified input factors at
+    // bottom. Only variables private to the bounds may need new witnesses.
     // Several heads can release the same fallback. Visit each shared clause once.
     val visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[SubOr, java.lang.Boolean])
     val lifted = List.newBuilder[Bound]
@@ -758,14 +763,26 @@ private[logicsub] object TypeSimplifier:
     val bounds = lifted.result()
     // If only empty inputs work, arbitrarily picking the last disjunct as the
     // empty parameter would hide the original reason the body is unreachable.
-    if bounds.exists(b => b.c.cs.isEmpty && b.c.y === Bot && witness.assignsBottom(b.c.x)) ||
-        !bounds.forall(b => witness.holds(b.c)) then return view
-    // An original obligation can supply its own proof only if the witness
-    // substitution leaves all of its variables alone.
-    val needed = variables: scan =>
-      kept.iterator.filterNot(b => witness.holds(b.c)).foreach(b => scan(b.c))
-    if needed.exists(parameters) then view
-    else simplify(view.copy(bounds = kept ::: bounds), quantified)
+    if bounds.exists(b => b.c.cs.isEmpty && b.c.y === Bot && witness.assignsBottom(b.c.x)) then return view
+    val pending = bounds.filterNot(b => witness.holds(b.c))
+    val retained = kept.filterNot(b => witness.holds(b.c))
+    def mentionsInputs(bs: Ls[Bound]): Bool =
+      variables(scan => bs.foreach(b => scan(b.c))).exists(parameters)
+    if pending.nonEmpty || mentionsInputs(retained) then
+      val privateVars = quantified -- variables(visitBody(view.body, true, _))
+      if privateVars.isEmpty then return view
+      // Project private variables from the entire witness problem. Removing a
+      // retained bound before projection could let two uses of the same variable
+      // choose incompatible types. Only the proof uses these substitutions.
+      val query = Result(Top, pending ::: retained)
+      val residual = project(query, privateVars).bounds.filterNot(b => witness.holds(b.c))
+      if residual.nonEmpty then
+        // An original obligation can supply its own proof only if setting the
+        // input factors to bottom leaves its endpoints and fallbacks unchanged.
+        if mentionsInputs(residual) then return view
+        val premises = retained.iterator.map(_.c).toSet
+        if !residual.forall(b => premises(b.c)) then return view
+    simplify(view.copy(bounds = kept ::: bounds), quantified)
 
   /** Returns the original quantified signature and a private simplified scheme
     * for calls. Only quantified flexible variables are eligible for elimination.
