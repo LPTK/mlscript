@@ -150,6 +150,20 @@ private[logicsub] object TypeSimplifier:
     f(Scan)
     vs.result()
 
+  private def members(t: Type, union: Bool): Ls[Type] =
+    val seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[Type, java.lang.Boolean])
+    val parts = List.newBuilder[Type]
+    def collect(t: Type): Unit = if seen.add(t) then t match
+      case Union(l, r) if union =>
+        collect(l)
+        collect(r)
+      case Inter(l, r) if !union =>
+        collect(l)
+        collect(r)
+      case atom => parts += atom
+    collect(t)
+    parts.result()
+
   /** Prunes independently satisfied members of a subtype comparison. Residual
     * members share the original fallback. Only unconditional facts whose two
     * endpoints survive pruning can justify a rewrite of another bound. */
@@ -157,20 +171,6 @@ private[logicsub] object TypeSimplifier:
     private val stable = facts.filterNot((x, y) => x.isInstanceOf[Union] || y.isInstanceOf[Inter])
     private val upper = stable.groupMap(_._1)(_._2)
     private val lower = stable.groupMap(_._2)(_._1)
-
-    private def members(t: Type, union: Bool): Ls[Type] =
-      val seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[Type, java.lang.Boolean])
-      val parts = List.newBuilder[Type]
-      def collect(t: Type): Unit = if seen.add(t) then t match
-        case Union(l, r) if union =>
-          collect(l)
-          collect(r)
-        case Inter(l, r) if !union =>
-          collect(l)
-          collect(r)
-        case atom => parts += atom
-      collect(t)
-      parts.result()
 
     private case class Witnesses(terms: Set[Type], tags: Set[ClsTag])
     private val supers = new java.util.IdentityHashMap[Type, Witnesses]
@@ -278,9 +278,9 @@ private[logicsub] object TypeSimplifier:
             else SubOr(x, y, Some(tail)) :: Nil
     mergeUpperBounds(bounds.flatMap(b => go(b.c, Map.empty, false).map(c => b.copy(c = c))).distinct)
 
-  private def rewrite(view: Result, sub: collection.Map[InfVar, Type], removed: SubOr => Bool)(using ctx: InfCtx): Result =
+  private def rewrite(view: Result, sub: collection.Map[InfVar, Type])(using ctx: InfCtx): Result =
     val f = Rewrite(sub)
-    val bounds = view.bounds.iterator.filterNot(b => removed(b.c)).map(b => b.copy(c = f(b.c))).toList
+    val bounds = view.bounds.iterator.map(b => b.copy(c = f(b.c))).toList
     Result(f.body(view.body), simplifyGuards(bounds))
 
   /** Checks whether an independent direct bound covers this member of a
@@ -303,6 +303,11 @@ private[logicsub] object TypeSimplifier:
       witnesses.iterator.takeWhile(_ => remaining > 0).map(_.value).exists(w =>
         w != source && (if positive then below(t, w) else below(w, t)))
 
+  private def atomic(t: Type): Bool = t match
+    case _: InfVar | Bot | Top => true
+    case t: ClassLikeType => plainTag(t)
+    case _ => false
+
   /** Eliminates one polarity at a time. For a positive variable the least
     * solution is its union of lower bounds, provided every other occurrence
     * prefers a smaller type. The dual uses the intersection of upper bounds.
@@ -320,17 +325,39 @@ private[logicsub] object TypeSimplifier:
           else uses.update(v, uses.getOrElse(v, 0) + 1)
         case _ => super.apply(pol)(t)
     visitBody(view.body, true, Scan)
-    def definition(c: SubOr): Opt[(InfVar, Type)] =
-      val (v, t) = if positive then (c.y, c.x) else (c.x, c.y)
-      v match
-        case v: InfVar if c.cs.isEmpty && eligible(v) => Some(v -> t)
-        case _ => None
+    // Each member of a lower union has the same upper bound. Dually, each
+    // member of an upper intersection has the same lower bound. Expose the
+    // members only within this conjunction and when copying the other endpoint
+    // costs constant space. Keep the original packed bound until a member goes.
+    val packed = new java.util.IdentityHashMap[SubOr, Ls[Type]]
+    // Several limits can share a wide subject. Bound the total number of
+    // additional definitions indexed across the snapshot to avoid a cross product.
+    var splitBudget = eligible.size + view.bounds.length
+    def eligibleMember(t: Type): Bool = t match
+      case v: InfVar => eligible(v)
+      case _ => false
+    def operands(c: SubOr) = if positive then (c.y, c.x) else (c.x, c.y)
+    def visit(member: Type, limit: Type): Unit = member match
+      case v: InfVar if eligible(v) =>
+        defs.getOrElseUpdate(v, mutable.LinkedHashSet.empty) += limit
+        Scan(positive)(limit)
+      case _ =>
+        Scan(!positive)(member)
+        Scan(positive)(limit)
     view.bounds.foreach: b =>
-      definition(b.c) match
-        case Some((v, t)) =>
-          defs.getOrElseUpdate(v, mutable.LinkedHashSet.empty) += t
-          Scan(positive)(t)
-        case None => Scan(b.c)
+      val c = b.c
+      if c.cs.isDefined then Scan(c) else
+        val (subject, limit) = operands(c)
+        val compound = if positive then subject.isInstanceOf[Inter] else subject.isInstanceOf[Union]
+        if compound && splitBudget > 0 && atomic(limit) then
+          val parts = members(subject, !positive)
+          val extra = parts.length - 1
+          if extra <= splitBudget && parts.exists(eligibleMember) then
+            splitBudget -= extra
+            packed.put(c, parts)
+            parts.foreach(visit(_, limit))
+          else visit(subject, limit)
+        else visit(subject, limit)
 
     val sub = mutable.HashMap.empty[InfVar, Type]
     lazy val dependents = defs.iterator.flatMap: (v, bounds) =>
@@ -370,12 +397,8 @@ private[logicsub] object TypeSimplifier:
         val ts = defs.get(v).iterator.flatMap(_.iterator).filterNot(dischargedEdge(_, v))
         val replacement = if positive then ts.map(f(positive)).foldLeft[Type](Bot)(union)
           else intersectBounds(ts)(f(positive))
-        val atomic = replacement match
-          case _: InfVar | Bot | Top => true
-          case t: ClassLikeType => plainTag(t)
-          case _ => false
         val count = uses.getOrElse(v, 0)
-        if atomic || count <= 1 then sub += v -> replacement
+        if atomic(replacement) || count <= 1 then sub += v -> replacement
         else if count == 2 then dependents.get(v) match
           // Substituting at the ordinary use costs one copy. The edge costs
           // none if its target independently covers every defining member.
@@ -386,7 +409,23 @@ private[logicsub] object TypeSimplifier:
           case _ => ()
       case _ => () // A structural recursive bound has no finite unfolding here.
     if sub.isEmpty then view
-    else rewrite(view, sub, c => definition(c).exists((v, t) => sub.contains(v) || dischargedEdge(t, v)))
+    else
+      val remaining = view.bounds.flatMap: b =>
+        val c = b.c
+        if c.cs.isDefined then b :: Nil else
+          val (subject, limit) = operands(c)
+          def removed(t: Type): Bool = t match
+            case v: InfVar => sub.contains(v) || dischargedEdge(limit, v)
+            case _ => false
+          Option(packed.get(c)) match
+            case None => if removed(subject) then Nil else b :: Nil
+            case Some(parts) =>
+              val rest = parts.filterNot(removed)
+              if rest eq parts then b :: Nil else
+                rest.reduceOption[Type](if positive then Inter.apply else Union.apply).map: t =>
+                  b.copy(c = if positive then c.copy(y = t) else c.copy(x = t))
+                .toList
+      rewrite(view.copy(bounds = remaining), sub)
 
   /** Projects eligible variables using their least solutions first, then their
     * greatest solutions. Shared or recursive bounds can leave residual variables. */
@@ -632,7 +671,7 @@ private[logicsub] object TypeSimplifier:
     view.copy(bounds = current)
 
   private def simplify(raw: Result, eligible: Set[InfVar])(using ctx: InfCtx): Result =
-    val clean = rewrite(raw, Map.empty, _ => false)
+    val clean = rewrite(raw, Map.empty)
     // Mutual unconditional subtype edges prove equality, even for variables
     // that occur in both polarities. A guarded edge gives no such equality.
     val edges = clean.bounds.iterator.collect:
@@ -643,7 +682,7 @@ private[logicsub] object TypeSimplifier:
         val repr = group.minBy(_.sym.uid)
         group.iterator.filterNot(_ === repr).map(_ -> repr)
     .toMap
-    val merged = if aliases.isEmpty then clean else rewrite(clean, aliases, _ => false)
+    val merged = if aliases.isEmpty then clean else rewrite(clean, aliases)
     val local = eligible -- aliases.keys
     val compact = project(merged, local)
     val solved = solveGuarded(compact, local)
@@ -659,7 +698,7 @@ private[logicsub] object TypeSimplifier:
     val direct = params.flatMap(v => ctx.varSt.get(v.sym).iterator.flatMap(_.upperBounds.iterator))
     val uppers = if direct.exists(_.cs.isDefined) then
       val raw = snapshot(InfCtx.tupTy(params))
-      solveGuarded(rewrite(raw, Map.empty, _ => false), Set.empty).bounds.map(_.c)
+      solveGuarded(rewrite(raw, Map.empty), Set.empty).bounds.map(_.c)
     else direct
     val limits = uppers.iterator.filter(_.cs.isEmpty).toList.groupMap(_.x)(_.y)
     val facts = new StructuralFacts

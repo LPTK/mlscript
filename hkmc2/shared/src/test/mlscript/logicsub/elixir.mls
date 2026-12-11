@@ -163,25 +163,22 @@ xs map(negate)
 fun map(xs, f) = if xs is
     Cons then cons(f(car(xs)), map(_out(cdr(xs)), f))
     Nil then nil()
-//│ Signature of map: ['xs, 'eff, 'A, 'res, 'eff1, 'eff2, 'app, 'app1, 'A1, 'f, 'app2, 'R, 'A2, 'A3, 'B, 'B1, 'A4] -> ('xs, 'f) ->{'eff} 'res
+//│ Signature of map: ['xs, 'eff, 'A, 'res, 'app, 'app1, 'A1, 'f, 'app2, 'R, 'A2, 'A3, 'B, 'B1, 'A4] -> ('xs, 'f) ->{'eff} 'res
 //│ Where:
 //│   'xs <: Cons | Nil
 //│   'xs >:< Nil => Ls['A] <: 'res
 //│   'xs >:< Cons =>
-//│       'eff1 | 'eff2 <: 'eff
 //│       'app <: ⊥ ∨ 'app1 <: ⊥ ∨
 //│           Ls['A1] <: 'res
 //│           'app <: 'A1
 //│           'app1 <: Ls['A1]
 //│       'f <: ⊥ ∨ 'app2 <: 'xs
-//│       'app2 <: ⊥ ∨ 'f <: ⊥ ∨
-//│           'res <: 'app1
-//│           'eff <: 'eff2
+//│       'app2 <: ⊥ ∨ 'f <: ⊥ ∨ 'res <: 'app1
 //│       'B1 <: ⊥ ∨ 'R <: 'app2
 //│       'B1 <: Ls[out 'A2]
 //│       'xs & Cons <: Cons[?, out 'B1]
 //│       'A2 <: 'A3
-//│       'f <: ('A4) ->{'eff1} 'app
+//│       'f <: ('A4) ->{'eff} 'app
 //│       'xs & Cons <: Cons[out 'A4]
 //│   Nil <: 'R
 //│   'A2 <: ⊥ ∨

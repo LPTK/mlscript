@@ -148,3 +148,23 @@ deferBounded("s")(true)
 //│ ╟── because: cannot constrain  "s"  <:  'A1
 //│ ╙── because: cannot constrain  "s"  <:  Int
 //│ Type: Int
+
+// Both callbacks can take the same input once its upper intersection has
+// supplied a lower bound for each of their private domain variables.
+fun meet: [A, B] -> (A & B, A -> Int, B -> Str) -> Int
+fun viaMeet(x, f, g) = meet(x, f, g)
+viaMeet(1, (n: Int) => n, (n: Int) => "")
+//│ Signature of viaMeet: ['x] -> ('x, ('x) -> Int, ('x) -> Str) -> Int
+//│ Type: Int
+
+:e
+viaMeet(1, (n: Int) => n, (s: Str) => s)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	viaMeet(1, (n: Int) => n, (s: Str) => s)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Array & {0: 1, 1: (Int) -> Int, 2: (Str) -> Str}  <:  Array & {0: 'x, 1: ('x) -> Int, 2: ('x) -> Str}
+//│ ╟── because: cannot constrain  (Str) -> Str  <:  ('x) -> Str
+//│ ╟── because: cannot constrain  Array & {0: 'x}  <:  Array & {0: Str}
+//│ ╟── because: cannot constrain  'x  <:  Str
+//│ ╙── because: cannot constrain  1  <:  Str
+//│ Type: Int
