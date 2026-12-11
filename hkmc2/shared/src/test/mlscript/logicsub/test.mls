@@ -86,7 +86,7 @@ fun t1(x, y) = if
 //│ Where:
 //│   'x <: true ∨ 'y <: ⊥ ∨ 'x <: 'tmp | true
 //│   'x <: true ∧ ('x <: ¬true ∨ 'y <: true) ∨ 'tmp <: 'res
-//│   'x >:< true => 'y <: true ∨ 'x & true <: 'tmp
+//│   'y <: true ∨ 'x & true <: 'tmp
 //│   'x >:< true ∧ 'y >:< true => true <: 'res
 
 // :fixme The private instantiation bounds should simplify away for every y, giving (⊤) -> false.
@@ -97,7 +97,7 @@ y => t1(false,y) as false
 //│   'y <: ⊥ ∨
 //│       'res <: false
 //│       false <: 'x
-//│   'x >:< true => 'y <: true ∨ 'x & true <: 'tmp
+//│   'y <: true ∨ 'x & true <: 'tmp
 //│   'x <: true ∨ 'y <: ⊥ ∨ 'x <: 'tmp | true
 //│   'x <: true ∧ ('x <: ¬true ∨ 'y <: true) ∨ 'tmp <: 'res
 //│   'x >:< true ∧ 'y >:< true => true <: 'res
@@ -133,7 +133,7 @@ fun t2(x, y) = if
 //│   'x <: true ∨ 'x <: 'tmp | true
 //│   'x <: true ∧ ('x <: ¬true ∨ 'y <: true) ∨ 'tmp <: 'res
 //│   'x >:< true ∧ 'y >:< true => true <: 'res
-//│   'x >:< true => 'y <: true ∨ 'x & true <: 'tmp
+//│   'y <: true ∨ 'x & true <: 'tmp
 
 y => t2(false,y) as false
 //│ Type: ('y) -> false
@@ -141,7 +141,7 @@ y => t2(false,y) as false
 //│   'y <: ⊥ ∨
 //│       'res <: false
 //│       false <: 'x
-//│   'x >:< true => 'y <: true ∨ 'x & true <: 'tmp
+//│   'y <: true ∨ 'x & true <: 'tmp
 //│   'x <: true ∨ 'x <: 'tmp | true
 //│   'x <: true ∧ ('x <: ¬true ∨ 'y <: true) ∨ 'tmp <: 'res
 //│   'x >:< true ∧ 'y >:< true => true <: 'res

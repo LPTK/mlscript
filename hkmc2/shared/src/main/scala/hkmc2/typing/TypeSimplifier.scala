@@ -718,11 +718,11 @@ private[logicsub] object TypeSimplifier:
   /** The simplified type and obligations shared by the literal and projected
     * displays. Projection can inline joins and remove their quantifiers. */
   final class DisplayResult private[TypeSimplifier](result: Result, binders: Opt[(PolyType, Set[InfVar])],
-      possibleJoins: Set[InfVar]):
-    def view(projectBounds: Bool): (InfType, DisplayBounds) =
+      eligible: Set[InfVar]):
+    def view(projectBounds: Bool)(using InfCtx): (InfType, DisplayBounds) =
       val bounds = if projectBounds then
         val visible = variables(visitBody(result.body, true, _))
-        DisplayBounds.project(result.bounds.iterator.map(_.c), possibleJoins -- visible)
+        DisplayBounds.project(result.bounds.iterator.map(_.c), eligible, visible)
       else result.literalBounds
       val body = binders.fold(result.body)((p, used) => bind(p, result, used -- bounds.joins.keys))
       body -> bounds

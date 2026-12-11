@@ -122,14 +122,11 @@ fun _in(x) = if x is
 fun _out(x) = x.Ls#prim(() => new Nil(), (x, y) => new Cons(x, y))
 //│ Signature of _in: ['x, 'A, 'res, 'B, 'A1, 'A2] -> ('x) -> 'res
 //│ Where:
-//│   'x <: Nil | Cons
-//│   'x >:< Cons =>
-//│       'A1 <: ⊥ ∨ 'B <: ⊥ ∨
-//│           Ls['A] <: 'res
-//│           'A1 <: 'A
-//│           'B <: Ls['A]
-//│       'x & Cons <: Cons[?, out 'B]
-//│       'x & Cons <: Cons[out 'A1]
+//│   'x <: Nil | Cons[out 'A1, out 'B]
+//│   'x >:< Cons => 'A1 <: ⊥ ∨ 'B <: ⊥ ∨
+//│       Ls['A] <: 'res
+//│       'A1 <: 'A
+//│       'B <: Ls['A]
 //│   'x >:< Nil => Ls['A2] <: 'res
 //│ Signature of _out: ['A, 'A1, 'B, 'R] -> (Ls[out 'A]) -> 'R
 //│ Where:
@@ -165,7 +162,7 @@ fun map(xs, f) = if xs is
     Nil then nil()
 //│ Signature of map: ['xs, 'eff, 'A, 'res, 'app, 'app1, 'A1, 'f, 'app2, 'R, 'A2, 'A3, 'B, 'B1, 'A4] -> ('xs, 'f) ->{'eff} 'res
 //│ Where:
-//│   'xs <: Cons | Nil
+//│   'xs <: Cons[out 'A4, out 'B1] | Nil
 //│   'xs >:< Nil => Ls['A] <: 'res
 //│   'xs >:< Cons =>
 //│       'app <: ⊥ ∨ 'app1 <: ⊥ ∨
@@ -176,10 +173,8 @@ fun map(xs, f) = if xs is
 //│       'app2 <: ⊥ ∨ 'f <: ⊥ ∨ 'res <: 'app1
 //│       'B1 <: ⊥ ∨ 'R <: 'app2
 //│       'B1 <: Ls[out 'A2]
-//│       'xs & Cons <: Cons[?, out 'B1]
 //│       'A2 <: 'A3
 //│       'f <: ('A4) ->{'eff} 'app
-//│       'xs & Cons <: Cons[out 'A4]
 //│   Nil <: 'R
 //│   'A2 <: ⊥ ∨
 //│       Cons['A3, 'B] <: 'R

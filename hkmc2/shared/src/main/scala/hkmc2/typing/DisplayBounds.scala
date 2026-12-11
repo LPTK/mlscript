@@ -41,23 +41,97 @@ private[logicsub] object DisplayBounds:
     case Premise(text: Str)
     case Disjunct(text: Str)
 
+  /** Folds field projections into the corresponding alternatives of a nominal
+    * upper bound. Only bounds in this conjunction can refine its alternatives. */
+  private def foldConstructors(clauses: Ls[SubOr], scoped: Set[InfVar])(using ctx: InfCtx): Ls[SubOr] =
+    if clauses.isEmpty || clauses.tail.isEmpty && clauses.head.cs.isEmpty then return clauses
+    def restriction(t: Type, x: Type, tag: Type): Bool = t match
+      case Inter(l, r) => l === x && r === tag || r === x && l === tag
+      case _ => false
+    def bare(t: ClassLikeType): Bool =
+      t.ov.isEmpty && t.refinement.isEmpty && t.args.forall(_ === Wildcard.empty)
+    val projections = mutable.HashMap.empty[(InfVar, ClsTag), mutable.ListBuffer[(SubOr, ClassLikeType)]]
+    def indexProjection(b: SubOr): Unit = b match
+      case c @ SubOr(Inter(l, r), dst: ClassLikeType, None) if dst.ov.isEmpty &&
+          dst.sym != ctx.prim.fnSym && dst.refinement.isEmpty && dst.args.nonEmpty &&
+          dst.args.forall(_.negPart === Bot) =>
+        def index(x: Type, tag: Type): Unit = (x, tag) match
+          case (v: InfVar, k: ClassLikeType) if scoped(v) && k.sym === dst.sym && bare(k) &&
+              (k.args.isEmpty || k.args.length === dst.args.length) =>
+            projections.getOrElseUpdate((v, k.sym), mutable.ListBuffer.empty) += ((c, dst))
+          case _ => ()
+        index(l, r)
+        index(r, l)
+      case _ => ()
+    clauses.foreach:
+      case SubOr(x, Neg(k), Some(cs)) =>
+        cs.foreach(b => if restriction(b.x, x, k) then indexProjection(b))
+      case c => indexProjection(c)
+
+    // Replacing K with its refinement is exact only if no other alternative
+    // can supply an unrefined K. Bound the pairwise disjointness check and
+    // leave wider unions in their original form.
+    val maxAlternatives = 16
+    def alternatives(t: Type): Ls[ClassLikeType] =
+      val tags = mutable.ListBuffer.empty[ClassLikeType]
+      def collect(t: Type, depth: Int): Bool = t match
+        case Union(l, r) => depth < maxAlternatives && collect(l, depth + 1) && collect(r, depth + 1)
+        case k: ClassLikeType if bare(k) && tags.size < maxAlternatives && tags.forall(_.sym.isDisjointFrom(k.sym)) =>
+          tags += k
+          true
+        case _ => false
+      if collect(t, 0) then tags.toList else Nil
+
+    val absorbed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[SubOr, java.lang.Boolean])
+    def refine(v: InfVar, k: ClassLikeType): ClassLikeType = projections.remove((v, k.sym)) match
+      case Some(rows) =>
+        val first = rows.head._2
+        // A bare tag may omit all arguments. Start the meet with the first
+        // projection so every argument slot retains its position and strictness.
+        def sameSlots(t: ClassLikeType): Bool = t.args.length === first.args.length && t.congr === first.congr
+        if (k.args.isEmpty || sameSlots(k)) && rows.forall(row => sameSlots(row._2)) then
+          first.merge(rows.iterator.drop(1).map(_._2).toList) match
+            case Some(merged :: Nil) =>
+              rows.foreach(row => absorbed.add(row._1))
+              merged
+            case _ => k
+        else k
+      case None => k
+    val refined = clauses.map:
+      case c @ SubOr(v: InfVar, upper, None) if projections.nonEmpty =>
+        val tags = alternatives(upper)
+        val folded = tags.mapConserve(refine(v, _))
+        if folded eq tags then c else c.copy(y = folded.reduceLeft[Type](Union.apply))
+      case c => c
+    refined.flatMap:
+      case c @ SubOr(x, Neg(k), Some(cs)) =>
+        val rest = cs.filterNot(absorbed.contains)
+        // With no overlap, X & K <: Y already holds. Drop the guard if all
+        // remaining children have this form. Keep a mixed branch together.
+        if rest.forall(b => restriction(b.x, x, k)) then rest
+        else if rest eq cs then c :: Nil else c.copy(cs = Some(rest)) :: Nil
+      case c => if absorbed.contains(c) then Nil else c :: Nil
+
   /** Factors equal heads within each conjunction, in first-occurrence order.
     * P ∨ B and P ∨ C share the fallback B ∧ C. A bare P absorbs both. */
-  private def factor(bounds: IterableOnce[SubOr]): Ls[SubOr] =
+  private def factor(bounds: IterableOnce[SubOr], scoped: Set[InfVar])(using InfCtx): Ls[SubOr] =
     val groups = mutable.LinkedHashMap.empty[(Type, Type), Opt[mutable.ListBuffer[SubOr]]]
     bounds.iterator.foreach: c =>
       val head = PrettyPrinter.displayBound(c.x, c.y)
       c.cs match
         case None => groups.update(head, None)
         case Some(cs) => groups.getOrElseUpdate(head, Some(mutable.ListBuffer.empty)).foreach(_ ++= cs)
-    groups.iterator.map { case ((x, y), cs) => SubOr(x, y, cs.map(factor)) }.toList
+    foldConstructors(groups.iterator.map { case ((x, y), cs) => SubOr(x, y, cs.map(factor(_, scoped))) }.toList, scoped)
 
   /** Projects a local variable out of the printed constraints if its only
     * definitions force it to Top on incoming paths and its only use tests
     * emptiness at one continuation. Outside those paths Bottom is a witness.
-    * The caller excludes variables observable in the type or another scope. */
-  def project(bounds: IterableOnce[SubOr], local: Set[InfVar]): DisplayBounds =
-    val clauses = factor(bounds)
+    * The caller identifies variables of this scope and those visible in the type.
+    * Bounds collected from a nested quantifier can mention its captures, so
+    * only a subject local to this scope can support a constructor fold. */
+  def project(bounds: IterableOnce[SubOr], scoped: Set[InfVar], visible: Set[InfVar])(using InfCtx): DisplayBounds =
+    val clauses = factor(bounds, scoped)
+    val local = scoped -- visible
     if local.isEmpty then return DisplayBounds(clauses, Map.empty)
     val paths = mutable.LinkedHashMap.empty[InfVar, mutable.ListBuffer[Ls[SubOr]]]
     val used = mutable.HashSet.empty[InfVar]

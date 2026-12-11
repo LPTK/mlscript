@@ -8,11 +8,8 @@ fun recover(result, onError) = if result is
   Failure then onError(result.Failure#error)
 //│ Signature of recover: ['result, 'eff, 'res, 'onError, 'E] -> ('result, 'onError) ->{'eff} 'res
 //│ Where:
-//│   'result <: Success | Failure
-//│   'result >:< Failure =>
-//│       'onError <: ('E) ->{'eff} 'res
-//│       'result & Failure <: Failure[out 'E]
-//│   'result >:< Success => 'result & Success <: Success[out 'res]
+//│   'result <: Success[out 'res] | Failure[out 'E]
+//│   'result >:< Failure => 'onError <: ('E) ->{'eff} 'res
 
 fun logError: Str ->{Bool} Str
 

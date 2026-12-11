@@ -41,7 +41,7 @@ test
 //│       'y <: true | false
 //│       'y >:< true => 'x & true <: 'res
 //│   'x <: false ∨ 'y <: ¬false ∨ 'y & false <: 'res
-//│   'x >:< false => 'x & false <: 'res
+//│   'x & false <: 'res
 //│ Type: ['x, 'y, 'res] -> ('x, 'y) -> 'res
 //│ Where:
 //│   'x <: true | false ∨ 'y <: false
@@ -49,7 +49,7 @@ test
 //│       'y <: true | false
 //│       'y >:< true => 'x & true <: 'res
 //│   'x <: false ∨ 'y <: ¬false ∨ 'y & false <: 'res
-//│   'x >:< false => 'x & false <: 'res
+//│   'x & false <: 'res
 
 :expect true
 test(true, true)

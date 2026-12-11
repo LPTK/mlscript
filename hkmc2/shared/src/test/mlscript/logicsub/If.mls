@@ -15,12 +15,12 @@ f
 //│ Signature of f: ['x, 'res] -> ('x) -> 'res
 //│ Where:
 //│   'x <: Int | Bool
-//│   'x >:< Bool => 'x & Bool <: 'res
+//│   'x & Bool <: 'res
 //│   'x >:< Int => 0 <: 'res
 //│ Type: ['x, 'res] -> ('x) -> 'res
 //│ Where:
 //│   'x <: Int | Bool
-//│   'x >:< Bool => 'x & Bool <: 'res
+//│   'x & Bool <: 'res
 //│   'x >:< Int => 0 <: 'res
 
 f(ib) as (Int | Bool)
@@ -94,7 +94,7 @@ fun foorec(x, y, r) = if
 //│   'x >:< Str =>
 //│       'y <: ⊥ ∨ Bool <: 'res
 //│       'y <: Int ∨ 'y <: Bool | Int
-//│       'y >:< Int => 'y & Int <: Bool
+//│       'y & Int <: Bool
 
 fun foo(x, y) = foorec(x, y, foorec)
 //│ Signature of foo: ['x, 'y, 'r, 'app, 'eff, 'eff1, 'res, 'x1, 'y1, 'r1, 'app1, 'eff2, 'eff3, 'res1] -> ('x, 'y) ->{'eff1} 'res
@@ -115,7 +115,7 @@ fun foo(x, y) = foorec(x, y, foorec)
 //│   'x1 >:< Str =>
 //│       'y1 <: ⊥ ∨ Bool <: 'res1
 //│       'y1 <: Int ∨ 'y1 <: Bool | Int
-//│       'y1 >:< Int => 'y1 & Int <: Bool
+//│       'y1 & Int <: Bool
 //│   'x <: Int | Str ∨ 'y <: Str
 //│   'x >:< Int =>
 //│       'y <: Int | Str
@@ -123,7 +123,7 @@ fun foo(x, y) = foorec(x, y, foorec)
 //│   'x >:< Str =>
 //│       'y <: ⊥ ∨ Bool <: 'res
 //│       'y <: Int ∨ 'y <: Bool | Int
-//│       'y >:< Int => 'y & Int <: Bool
+//│       'y & Int <: Bool
 //│   'y >:< Str =>
 //│       'x <: Int | Str ∨ 'r <: ('y & Str, 'x & ¬Int & ¬Str, 'r) ->{'eff} 'app
 //│       'x >:< Int => 'r <: ('y & Str, 'x & Int, 'r) ->{'eff} 'app
@@ -248,7 +248,7 @@ fun f(x, y) = if
 //│       'y >:< Int => 1 <: 'res
 //│   'x >:< Bool =>
 //│       'y <: Int ∨ 'y <: 'res | Int
-//│       'y >:< Int => 'y & Int <: 'res
+//│       'y & Int <: 'res
 
 x => if x is
   true then 0

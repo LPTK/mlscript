@@ -168,3 +168,51 @@ viaMeet(1, (n: Int) => n, (s: Str) => s)
 //│ ╟── because: cannot constrain  'x  <:  Str
 //│ ╙── because: cannot constrain  1  <:  Str
 //│ Type: Int
+
+class LCase[A](val value: A)
+class RCase[B](val value: B)
+
+// Both alternatives contribute their own field bound.
+fun selectCase(x) = if x is
+  LCase then x.LCase#value
+  RCase then x.RCase#value
+selectCase(new LCase(1)) as 1
+selectCase(new RCase("s")) as Str
+//│ Signature of selectCase: ['x, 'res] -> ('x) -> 'res
+//│ Where:
+//│   'x <: LCase[out 'res] | RCase[out 'res]
+//│ Type: Str
+
+// The field restriction depends on a second match. Folding it into the
+// outer union would lose the valid call with a string when the flag is false.
+fun selectInt(x, flag) = if x is
+  LCase then if flag is
+    true then x.LCase#value as Int
+    false then 0
+  RCase then 0
+selectInt(new LCase("s"), false) as Int
+//│ Signature of selectInt: ['x, 'res, 'flag, 'A, 'A1] -> ('x, 'flag) -> 'res
+//│ Where:
+//│   'x <: LCase | RCase
+//│   'x >:< RCase => 0 <: 'res
+//│   'x >:< LCase =>
+//│       'flag <: true | false
+//│       'flag >:< false => 0 <: 'res
+//│       'flag >:< true =>
+//│           'A <: 'res
+//│           'x & LCase <: LCase[out 'A]
+//│           'A1 <: Int
+//│           'x & LCase <: LCase[out 'A1]
+//│ Type: Int
+
+:e
+selectInt(new LCase("s"), true)
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	selectInt(new LCase("s"), true)
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Array & {0: LCase['A], 1: true}  <:  Array & {0: 'x, 1: 'flag}
+//│ ╟── because: cannot constrain  true  <:  'flag
+//│ ╟── because: cannot constrain  true  <:  ¬true
+//│ ╟── because: cannot constrain  'A1  <:  Int
+//│ ╙── because: cannot constrain  "s"  <:  Int
+//│ Type: "s"
