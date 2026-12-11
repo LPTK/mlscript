@@ -238,9 +238,7 @@ fun first: [A] -> (A, Any) -> A
 fun demand(gate, observed) = first(observed, gate) as Int
 demand(unreachableArgument, "s")
 demand(0, 1)
-//│ Signature of demand: ['gate, 'observed] -> ('gate, 'observed) -> Int
-//│ Where:
-//│   'gate <: ⊥ ∨ 'observed <: Int
+//│ Signature of demand: (⊤, Int) -> Int
 //│ Type: Int
 
 :e
@@ -248,8 +246,7 @@ demand(0, "s")
 //│ ╔══[COMPILATION ERROR] Type error in application
 //│ ║  l.+1: 	demand(0, "s")
 //│ ║        	^^^^^^^^^^^^^^
-//│ ╟── because: cannot constrain  Array & {0: 0, 1: "s"}  <:  Array & {0: 'gate, 1: 'observed}
-//│ ╟── because: cannot constrain  "s"  <:  'observed
+//│ ╟── because: cannot constrain  Array & {0: 0, 1: "s"}  <:  Array & {0: ⊤, 1: Int}
 //│ ╙── because: cannot constrain  "s"  <:  Int
 //│ Type: Int
 
@@ -258,9 +255,7 @@ fun firstOfThree: [A] -> (A, Any, Any) -> A
 fun demandBoth(x, y, value) = firstOfThree(value, x, y) as Int
 demandBoth(1, unreachableArgument, "s")
 demandBoth(unreachableArgument, 1, "s")
-//│ Signature of demandBoth: ['x, 'y, 'value] -> ('x, 'y, 'value) -> Int
-//│ Where:
-//│   'x <: ⊥ ∨ 'y <: ⊥ ∨ 'value <: Int
+//│ Signature of demandBoth: (⊤, ⊤, Int) -> Int
 //│ Type: ⊥
 
 :e
@@ -268,8 +263,7 @@ demandBoth(1, 2, "s")
 //│ ╔══[COMPILATION ERROR] Type error in application
 //│ ║  l.+1: 	demandBoth(1, 2, "s")
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^
-//│ ╟── because: cannot constrain  Array & {0: 1, 1: 2, 2: "s"}  <:  Array & {0: 'x, 1: 'y, 2: 'value}
-//│ ╟── because: cannot constrain  "s"  <:  'value
+//│ ╟── because: cannot constrain  Array & {0: 1, 1: 2, 2: "s"}  <:  Array & {0: ⊤, 1: ⊤, 2: Int}
 //│ ╙── because: cannot constrain  "s"  <:  Int
 //│ Type: Int
 
@@ -325,10 +319,10 @@ fun distinctGuards(tag, flag) =
 //│       'flag >:< Int =>
 //│           "" <: 'x
 //│           'x <: Str
-//│   'flag >:< Int => 'tag <: ⊥ ∨ 'x <: 'res
 //│   'tag >:< Str =>
 //│       'flag <: Int ∨ 0 <: 'res
 //│       'flag >:< Int => 1 <: 'x
+//│   'flag >:< Int => 'x <: 'res
 
 [distinctGuards("s", 0), distinctGuards(false, 0)]
 //│ Type: Object & {0: 1, 1: ""}

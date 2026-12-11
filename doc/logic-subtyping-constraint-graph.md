@@ -404,8 +404,26 @@ variable `A` occurs in the live overload comparison and in `X <: Ls[A]`.
 When `X` is empty, that upper bound
 allows any `A`. Choosing `A = ⊥` satisfies overload coverage and bypasses
 both result comparisons for every observable output type. This permits the
-three overload bounds to stand on their own. If a consequence constrains an
-observable argument even when the gate is empty, its guard stays in the scheme.
+three overload bounds to stand on their own. For a private `V`, eliminating
+`V` from `G ∨ (L <: V ∧ V <: U)` leaves `G ∨ L <: U` when `G`, `L` and `U`
+are independent of `V`. The guard admits incompatible `L` and `U`.
+
+A generalized arrow also admits a simplification of the scheme as a whole.
+For example, `forwardFields` has type `(X, Y) -> Int` with a single bound
+`X <: ⊥ ∨ Y <: ⊥ ∨ (X <: Int ∧ Y <: Str)`. Every inhabited argument pair
+requires both field comparisons. An instance with an empty input supplies
+no observable result or latent effect and any arrow suffices at that input.
+Assigning bottom to both parameters satisfies the two field comparisons.
+This gives the strengthened scheme an instance even on the discarded paths.
+Ordinary polarity elimination then yields `(Int, Str) -> Int`.
+
+The check runs after private-variable projection. It removes leading
+emptiness alternatives on quantified factors required by the outer input.
+One assignment of bottom to those factors must satisfy every exposed
+consequence. Each retained bound must either hold under that assignment or
+be independent of the assigned variables. An inconclusive check keeps the
+original scheme. The solver visits shared fallbacks by identity, so it can
+check a wide tuple without distributing all its guards over every field.
 
 The pass uses sufficient structural proofs and leaves other comparisons in
 place. It never interprets an error from speculative inference as a dead-code

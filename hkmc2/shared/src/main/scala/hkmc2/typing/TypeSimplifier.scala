@@ -439,6 +439,22 @@ private[logicsub] object TypeSimplifier:
     def bounds(path: Path, t: Type, lower: Bool): Iterator[Type] =
       path.iterator.flatMap(_.bounds(t, lower)).take(budget)
 
+  /** Proves subtype clauses for the substitution that sets the given variables
+    * to bottom. The other variables can have any type allowed by the caller. */
+  private class BottomWitness(empty: Set[InfVar], facts: StructuralFacts):
+    def assignsBottom(t: Type): Bool = t match
+      case v: InfVar => empty(v)
+      case _ => false
+
+    private val proofs = new java.util.IdentityHashMap[SubOr, java.lang.Boolean]
+    def holds(c: SubOr): Bool =
+      val known = proofs.get(c)
+      if known != null then known.booleanValue
+      else
+        val proved = assignsBottom(c.x) || facts.below(c.x, c.y) || c.cs.exists(_.forall(holds))
+        proofs.put(c, proved)
+        proved
+
   /** Simplifies the consequences of subtype guards in one conjunction.
     * If the consequences contradict one another, their common guard must hold.
     * An inconclusive comparison stays under the same guards. */
@@ -560,10 +576,9 @@ private[logicsub] object TypeSimplifier:
         if prefix.forall(_.y === Bot) then
           if prefix.tail.isEmpty then uppers.get(head.c.x).foreach(_.foreach(count))
           val witness = counts.keysIterator.filter(privateHere).toSet
-          def holds(c: SubOr): Bool = facts.below(c.x, c.y) || (c.x match
-            case v: InfVar if witness(v) => true
-            case _ => c.cs.exists(_.forall(holds)))
-          if witness.nonEmpty && residual.forall(holds) then return residual.map(Bound(_, None))
+          if witness.nonEmpty then
+            val proof = new BottomWitness(witness, facts)
+            if residual.forall(proof.holds) then return residual.map(Bound(_, None))
         if !removedGuard && residual === tail then bs
         else conditional(Some(residual)) :: Nil
 
@@ -711,6 +726,47 @@ private[logicsub] object TypeSimplifier:
       case _ => None
     new DisplayResult(result, binders, eligible -- outerBinder)
 
+  /** Removes leading emptiness alternatives from a quantified arrow's bounds
+    * when the remaining bounds admit an instance for every discarded empty
+    * domain. This can expose ordinary parameter bounds to polarity elimination. */
+  private def projectDomain(view: Result, quantified: Set[InfVar])(using ctx: InfCtx): Result =
+    if !view.bounds.exists(_.c.cs.isDefined) then return view
+    val input = view.body match
+      case ClassLikeType(sym = fn, refinement = Nil,
+          args = Wildcard(in, Top) :: Wildcard(Bot, _) :: Wildcard(Bot, _) :: Nil) if fn === ctx.prim.fnSym => in
+      case _ => return view
+    val parameters = CallDomain.of(Iterator.single(input)).types.collect:
+      case v: InfVar if quantified(v) => v
+    .toSet
+    val witness = new BottomWitness(parameters, new StructuralFacts)
+    def guard(c: SubOr): Bool = c.cs.isDefined && c.y === Bot && witness.assignsBottom(c.x)
+    if !view.bounds.exists(b => guard(b.c)) then return view
+
+    // For an inhabited input all these heads are false. For an empty input
+    // any arrow instance satisfies the old arrow's domain, result and latent
+    // effect checks. We need one common instance of the strengthened scheme
+    // with the same captured variables. Try bottom for the quantified input
+    // factors and keep every other variable at its original type.
+    // Several heads can release the same fallback. Visit each shared clause once.
+    val visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[SubOr, java.lang.Boolean])
+    val lifted = List.newBuilder[Bound]
+    def release(c: SubOr): Unit = if visited.add(c) then
+      if guard(c) then c.cs.get.foreach(release)
+      else lifted += Bound(c, None)
+    val (guarded, kept) = view.bounds.partition(b => guard(b.c))
+    guarded.foreach(b => release(b.c))
+    val bounds = lifted.result()
+    // If only empty inputs work, arbitrarily picking the last disjunct as the
+    // empty parameter would hide the original reason the body is unreachable.
+    if bounds.exists(b => b.c.cs.isEmpty && b.c.y === Bot && witness.assignsBottom(b.c.x)) ||
+        !bounds.forall(b => witness.holds(b.c)) then return view
+    // An original obligation can supply its own proof only if the witness
+    // substitution leaves all of its variables alone.
+    val needed = variables: scan =>
+      kept.iterator.filterNot(b => witness.holds(b.c)).foreach(b => scan(b.c))
+    if needed.exists(parameters) then view
+    else simplify(view.copy(bounds = kept ::: bounds), quantified)
+
   /** Returns the original quantified signature and a private simplified scheme
     * for calls. Only quantified flexible variables are eligible for elimination.
     * Captured variables retain their enclosing bindings and levels. */
@@ -722,7 +778,8 @@ private[logicsub] object TypeSimplifier:
         st.lowerBounds.map(t => Bound(SubOr(t, v), Some(v))) :::
           st.upperBounds.iterator.map(Bound(_, Some(v))).toList
     val raw = Result(body, bounds ::: extruded.map(Bound(_, None)))
-    val view = simplify(raw, tvs.toSet)
+    val quantified = tvs.toSet
+    val view = projectDomain(simplify(raw, quantified), quantified)
     val used = live(view)
     val vars = tvs.filter(used)
     val fresh = vars.iterator.map(v => v -> InfVar(v.lvl, InfVarSymbol(v.sym.origin, v.sym.hint), v.isSkolem)).toMap

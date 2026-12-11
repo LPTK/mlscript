@@ -47,11 +47,7 @@ fun empty: Nothing
 forwardFields(empty, 0)
 forwardFields("s", empty)
 forwardFields(1, "s")
-//│ Signature of forwardFields: ['x, 'y] -> ('x, 'y) -> Int
-//│ Where:
-//│   'x <: ⊥ ∨ 'y <: ⊥ ∨
-//│       'x <: Int
-//│       'y <: Str
+//│ Signature of forwardFields: (Int, Str) -> Int
 //│ Type: Int
 
 :e
@@ -59,10 +55,7 @@ forwardFields(1, 0)
 //│ ╔══[COMPILATION ERROR] Type error in application
 //│ ║  l.+1: 	forwardFields(1, 0)
 //│ ║        	^^^^^^^^^^^^^^^^^^^
-//│ ╟── because: cannot constrain  Array & {0: 1, 1: 0}  <:  Array & {0: 'x, 1: 'y}
-//│ ╟── because: cannot constrain  0  <:  'y
-//│ ╟── because: cannot constrain  0  <:  ⊥
-//│ ╟── because: cannot constrain  'y  <:  Str
+//│ ╟── because: cannot constrain  Array & {0: 1, 1: 0}  <:  Array & {0: Int, 1: Str}
 //│ ╙── because: cannot constrain  0  <:  Str
 //│ Type: Int
 
@@ -75,3 +68,46 @@ invokeFields(forwardFields)
 fun abort: () ->{Bool} Nothing
 fun abortForward() = forwardFields(abort(), 0)
 //│ Signature of abortForward: () ->{Bool} ⊥
+
+// The result retains the particular first argument of a live call.
+fun checkedFirst(x, y) =
+  let checked = twoFields(x, y)
+  x
+checkedFirst(1, "") as 1
+//│ Signature of checkedFirst: ['x] -> ('x, Str) -> 'x
+//│ Where:
+//│   'x <: Int
+//│ Type: 1
+
+// Creating the closure with a string is valid. Its gate can never be supplied.
+fun defer(x) =
+  fun later(gate) = twoFields(x, gate)
+  gate => later(gate)
+defer("s") as (Nothing -> Int)
+defer(1)("")
+//│ Signature of later: ['gate, 'app] -> ('gate) -> 'app
+//│ Where:
+//│   'x <: ⊥ ∨
+//│       'gate <: ⊥ ∨
+//│           'x <: Int
+//│           'gate <: Str
+//│       Int <: 'app
+//│ Signature of defer: ['x, 'app, 'gate] -> ('x) -> ('gate) -> 'app
+//│ Where:
+//│   'x <: ⊥ ∨
+//│       Int <: 'app
+//│       'gate <: ⊥ ∨
+//│           'x <: Int
+//│           'gate <: Str
+//│ Type: Int
+
+:e
+defer("s")("")
+//│ ╔══[COMPILATION ERROR] Type error in application
+//│ ║  l.+1: 	defer("s")("")
+//│ ║        	^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  ""  <:  'gate
+//│ ╟── because: cannot constrain  ""  <:  ⊥
+//│ ╟── because: cannot constrain  'x  <:  Int
+//│ ╙── because: cannot constrain  "s"  <:  Int
+//│ Type: Int

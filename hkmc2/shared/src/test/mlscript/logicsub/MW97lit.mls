@@ -110,7 +110,7 @@ test
 //│   'x >:< true =>
 //│       'y <: true | false
 //│       'y >:< true => true <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬false ∨ false <: 'res
+//│   'y >:< false => false <: 'res
 //│ Type: ['x, 'y, 'res] -> ('x, 'y) -> 'res
 //│ Where:
 //│   'x <: true | false ∨ 'y <: false
@@ -120,7 +120,7 @@ test
 //│   'x >:< true =>
 //│       'y <: true | false
 //│       'y >:< true => true <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬false ∨ false <: 'res
+//│   'y >:< false => false <: 'res
 
 fun test(x, y) = if
   x is true and y is true then true
@@ -138,7 +138,7 @@ test
 //│   'x >:< true =>
 //│       'y <: true | false
 //│       'y >:< true => true <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬false ∨ false <: 'res
+//│   'y >:< false => false <: 'res
 //│ Type: ['x, 'y, 'res] -> ('x, 'y) -> 'res
 //│ Where:
 //│   'x <: true | false ∨ 'y <: false
@@ -148,4 +148,4 @@ test
 //│   'x >:< true =>
 //│       'y <: true | false
 //│       'y >:< true => true <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬false ∨ false <: 'res
+//│   'y >:< false => false <: 'res

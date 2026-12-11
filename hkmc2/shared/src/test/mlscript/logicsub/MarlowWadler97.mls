@@ -121,7 +121,7 @@ fun test(x, y) = if
 //│   'x >:< Tru =>
 //│       'y <: Tru | Fls
 //│       'y >:< Tru => Tru <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬Fls ∨ Fls <: 'res
+//│   'y >:< Fls => Fls <: 'res
 
 // * Note: and this one even larger
 
@@ -140,4 +140,4 @@ fun test(x, y) = if
 //│   'x >:< Tru =>
 //│       'y <: Tru | Fls
 //│       'y >:< Tru => Tru <: 'res
-//│   'x <: ⊥ ∨ 'y <: ¬Fls ∨ Fls <: 'res
+//│   'y >:< Fls => Fls <: 'res
