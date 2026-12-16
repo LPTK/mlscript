@@ -254,16 +254,17 @@ sealed abstract class Pattern[+K <: Kind.Complete] extends AutoLocated:
     case Record(entries) =>
       val simplify = entries.map((id, p) => (id, p.simplify))
       if simplify.exists((_, p) => p === Never) then Never else Record(simplify)
+    // A tuple pattern's location spans its brackets, which none of its sub-patterns covers.
     case Tuple(leading, N) =>
       val simplified = leading.map(_.simplify)
-      if simplified contains Never then Never else Tuple(simplified, N)
+      if simplified contains Never then Never else Tuple(simplified, N).withLocOf(this)
     case Tuple(leading, S((spreadKind, middle, trailing))) =>
       val leading2 = leading.map(_.simplify)
       val middle2 = middle.simplify
       val trailing2 = trailing.map(_.simplify)
       if leading2.contains(Never) || middle2 === Never ||
         trailing2.contains(Never) then Never
-      else Tuple(leading2, S((spreadKind, middle2, trailing2)))
+      else Tuple(leading2, S((spreadKind, middle2, trailing2))).withLocOf(this)
     case And(patterns) =>
       // TODO: Complete the simplification logic here.
       // Note that `Wildcard` conjuncts cannot simply be dropped, even though
@@ -293,7 +294,10 @@ sealed abstract class Pattern[+K <: Kind.Complete] extends AutoLocated:
           case pat => pat :: acc
       .foldSingleton(Or.apply)(identity)
     case Not(pattern) => Not(pattern.simplify)
-    case Rename(pattern, name) => Rename(pattern.simplify, name)
+    case Rename(pattern, name) => pattern.simplify match
+      // A dead aliased alternative must not prevent later alternatives from matching.
+      case `Never` => Never
+      case simplified => Rename(simplified, name)
     case Extract(pattern, correspondence, term) => pattern.simplify match
       case `Never` => Never // Lift up `Never`. Let the caller reduce it.
       case simplified => Extract(simplified, correspondence, term)

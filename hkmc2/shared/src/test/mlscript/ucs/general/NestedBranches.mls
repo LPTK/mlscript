@@ -2,9 +2,9 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 import "../../../mlscript-compile/Stack.mls"
-open Stack
+open Stack.{ * }
 
 
 
@@ -19,7 +19,7 @@ let zeroToThree = 0 :: 1 :: 2 :: 3 :: Nil
 fun f(x) = if x % 2 == 0 then Left(x) else Right(x)
 
 
-fun mapPartition(f, xs) = if xs is
+fun mapPartition(f: Any -> Any, xs) = if xs is
   Nil then Pair(Nil, Nil)
   Cons(x, xs) and mapPartition(f, xs) is Pair(l, r) and f(x) is
     Left(v)  then Pair(Cons(v, l), r)
@@ -36,7 +36,7 @@ mapPartition(f, zeroToThree)
 //│ = Pair(Cons(0, Cons(2, Nil)), Cons(1, Cons(3, Nil)))
 
 
-fun mapPartition(f, xs) = if xs is
+fun mapPartition(f: Any -> Any, xs) = if xs is
   Nil then Pair(Nil, Nil)
   Cons(x, xs) and
     mapPartition(f, xs) is Pair(l, r) and f(x) is
@@ -48,7 +48,7 @@ mapPartition(f, zeroToThree)
 //│ = Pair(Cons(0, Cons(2, Nil)), Cons(1, Cons(3, Nil)))
 
 
-fun mapPartition(f, xs) = if xs is
+fun mapPartition(f: Any -> Any, xs) = if xs is
   Nil then
     Pair(Nil, Nil)
   Cons(x, xs) and
@@ -64,7 +64,7 @@ fun mapPartition(f, xs) = if xs is
 mapPartition(f, zeroToThree)
 //│ = Pair(Cons(0, Cons(2, Nil)), Cons(1, Cons(3, Nil)))
 
-fun mapPartition(f, xs) = if xs is
+fun mapPartition(f: Any -> Any, xs) = if xs is
   Nil then [Nil, Nil]
   Cons(x, xs) and mapPartition(f, xs) is [l, r] and f(x) is
     Left(v)  then [Cons(v, l), r]
@@ -77,7 +77,7 @@ mapPartition(f, zeroToThree)
 
 // * Vertical alignment is not allowed! (good)
 :e
-fun mapPartition(f, xs) = if xs is
+fun mapPartition(f: Any -> Any, xs) = if xs is
   Nil then [Nil, Nil]
   Cons(x, xs) and mapPartition(f, xs) is [l, r]
           and f(x) is Left(v)  then [Cons(v, l), r]
@@ -87,7 +87,7 @@ fun mapPartition(f, xs) = if xs is
 //│ ╙──      	                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 // Explicit field selections are equivalent to the nested constructor pattern.
-fun mapPartition'(f, xs) =
+fun mapPartition'(f: Any -> Any, xs) =
   if xs is
     Nil then Pair(Nil, Nil)
     Cons(x, xs) and mapPartition'(f, xs) is res and res.fst is l and res.snd is r and f(x) is

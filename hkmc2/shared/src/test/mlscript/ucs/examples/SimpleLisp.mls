@@ -2,9 +2,9 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 import "../../../mlscript-compile/Stack.mls"
-open Stack
+open Stack.{ * }
 
 fun fatal(message: Str): Nothing = throw Error(message)
 

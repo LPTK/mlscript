@@ -2,10 +2,10 @@
 :js
 
 import "../../../mlscript-compile/Stack.mls"
-open Stack
+open Stack.{ * }
 
 
-fun map(f, xs) = if xs is
+private fun map(f, xs) = if xs is
   Nil then Nil
   let xs' = map(f, xs)
   Cons(x, xs) then Cons(f(x), xs')
@@ -15,7 +15,7 @@ object Bot
 
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 
 
 fun normalize(tp) = ()

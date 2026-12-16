@@ -1,11 +1,11 @@
 const definitionMetadata = globalThis.Symbol.for("mlscript.definitionMetadata");
 const prettyPrint = globalThis.Symbol.for("mlscript.prettyPrint");
 import runtime from "./Runtime.mjs";
-import RuntimeJS from "./RuntimeJS.mjs";
-import Rendering from "./Rendering.mjs";
-import LazyArray from "./LazyArray.mjs";
-import Iter from "./Iter.mjs";
-let continuation, Runtime1, lambda, lambda1, lambda2, lambda3, lambda4, lambda5, lambda$, lambda$1, Capture$scope311, lambda$2, Capture$scope331, lambda$3, lambda$4, continuation$;
+import * as RuntimeJS from "./RuntimeJS.mjs";
+import * as Rendering from "./Rendering.mjs";
+import * as LazyArray from "./LazyArray.mjs";
+import * as Iter from "./Iter.mjs";
+let continuation, Runtime1, lambda, lambda1, lambda2, lambda3, lambda4, lambda5, lambda6, lambda$, lambda$1, lambda$2, Capture$scope341, lambda$3, Capture$scope361, lambda$4, lambda$5, continuation$;
 continuation$ = function continuation$(Runtime2, resume) {
   return (value) => {
     return continuation(Runtime2, resume, value)
@@ -21,7 +21,7 @@ continuation = function continuation(Runtime2, resume, value) {
   }
   return r;
 };
-lambda$4 = (undefined, function (Runtime2, promise) {
+lambda$5 = (undefined, function (Runtime2, promise) {
   return (resume) => {
     let continuation$here;
     continuation$here = continuation$(Runtime2, resume);
@@ -33,54 +33,54 @@ lambda3 = (undefined, function (Runtime2, promise, resume) {
   continuation$here = continuation$(Runtime2, resume);
   return runtime.safeCall(promise.then(continuation$here))
 });
-(class Capture$scope33 {
+(class Capture$scope36 {
   static {
-    Capture$scope331 = this
+    Capture$scope361 = this
   }
   constructor(result$0) {
     this.result$0 = result$0;
   }
   toString() { return runtime.render(this); }
-  static [definitionMetadata] = ["class", "Capture$scope33"];
+  static [definitionMetadata] = ["class", "Capture$scope36"];
 });
-lambda$3 = (undefined, function (scope33$cap, cont) {
+lambda$4 = (undefined, function (scope36$cap, cont) {
   return (m, marker, ..._) => {
-    return lambda2(scope33$cap, cont, m, marker, ..._)
+    return lambda2(scope36$cap, cont, m, marker, ..._)
   }
 });
-lambda2 = (undefined, function (scope33$cap, cont, m, marker, ..._) {
+lambda2 = (undefined, function (scope36$cap, cont, m, marker, ..._) {
   let scrut, tmp, tmp1;
   scrut = runtime.safeCall(m.has(cont));
   if (scrut === true) {
     tmp = ", " + marker;
-    tmp1 = scope33$cap.result$0 + tmp;
-    scope33$cap.result$0 = tmp1;
+    tmp1 = scope36$cap.result$0 + tmp;
+    scope36$cap.result$0 = tmp1;
     return runtime.Unit
   }
   return runtime.Unit;
 });
-(class Capture$scope31 {
+(class Capture$scope34 {
   static {
-    Capture$scope311 = this
+    Capture$scope341 = this
   }
   constructor(result$0) {
     this.result$0 = result$0;
   }
   toString() { return runtime.render(this); }
-  static [definitionMetadata] = ["class", "Capture$scope31"];
+  static [definitionMetadata] = ["class", "Capture$scope34"];
 });
-lambda$2 = (undefined, function (scope31$cap, cont) {
+lambda$3 = (undefined, function (scope34$cap, cont) {
   return (m, marker, ..._) => {
-    return lambda1(scope31$cap, cont, m, marker, ..._)
+    return lambda1(scope34$cap, cont, m, marker, ..._)
   }
 });
-lambda1 = (undefined, function (scope31$cap, cont, m, marker, ..._) {
+lambda1 = (undefined, function (scope34$cap, cont, m, marker, ..._) {
   let scrut, tmp, tmp1;
   scrut = runtime.safeCall(m.has(cont));
   if (scrut === true) {
     tmp = ", " + marker;
-    tmp1 = scope31$cap.result$0 + tmp;
-    scope31$cap.result$0 = tmp1;
+    tmp1 = scope34$cap.result$0 + tmp;
+    scope34$cap.result$0 = tmp1;
     return runtime.Unit
   }
   return runtime.Unit;
@@ -88,10 +88,10 @@ lambda1 = (undefined, function (scope31$cap, cont, m, marker, ..._) {
 lambda = (undefined, function (l, ..._) {
   let tmp, tmp1;
   tmp = l.localName + "=";
-  tmp1 = runtime.safeCall(Rendering.render(l.value));
+  tmp1 = runtime.safeCall(("default" in Rendering ? Rendering.default : Rendering).render(l.value));
   return tmp + tmp1
 });
-lambda$1 = (undefined, function (Runtime2) {
+lambda$2 = (undefined, function (Runtime2) {
   return (k) => {
     Runtime2.stackResume = k;
     return runtime.Unit
@@ -100,6 +100,14 @@ lambda$1 = (undefined, function (Runtime2) {
 lambda5 = (undefined, function (Runtime2, k) {
   Runtime2.stackResume = k;
   return runtime.Unit
+});
+lambda$1 = (undefined, function (Pattern1) {
+  return (_0) => {
+    return Pattern1.apply(_0)
+  }
+});
+lambda6 = (undefined, function (Pattern1, _0) {
+  return Pattern1.apply(_0)
 });
 lambda$ = (undefined, function (Runtime2, EffectHandle1, value) {
   return () => {
@@ -143,14 +151,13 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
   static {
     (class Unit {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.Unit = this;
         Object.defineProperty(this, "class", {
           value: Unit
         });
-        globalThis.Object.freeze(this);
       }
       toString() {
         return "()"
@@ -160,39 +167,37 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     });
     (class Continue {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.Continue = this;
         Object.defineProperty(this, "class", {
           value: Continue
         });
-        globalThis.Object.freeze(this);
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "Continue"];
     });
     (class LoopEnd {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.LoopEnd = this;
         Object.defineProperty(this, "class", {
           value: LoopEnd
         });
-        globalThis.Object.freeze(this);
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "LoopEnd"];
     });
-    Runtime.short_and = RuntimeJS.short_and;
-    Runtime.short_or = RuntimeJS.short_or;
-    Runtime.bitand = RuntimeJS.bitand;
-    Runtime.bitnot = RuntimeJS.bitnot;
-    Runtime.bitor = RuntimeJS.bitor;
-    Runtime.shl = RuntimeJS.shl;
-    Runtime.try_catch = RuntimeJS.try_catch;
+    Runtime.short_and = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).short_and;
+    Runtime.short_or = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).short_or;
+    Runtime.bitand = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).bitand;
+    Runtime.bitnot = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).bitnot;
+    Runtime.bitor = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).bitor;
+    Runtime.shl = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).shl;
+    Runtime.try_catch = ("default" in RuntimeJS ? RuntimeJS.default : RuntimeJS).try_catch;
     Runtime.EffectHandle = function EffectHandle(_reified) {
       return globalThis.Object.freeze(new EffectHandle.class(_reified));
     };
@@ -206,7 +211,9 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       }
       #_reified;
       resumeWith(value) {
-        return Runtime._try(lambda$(Runtime, this, value))
+        let lambda$here;
+        lambda$here = lambda$(Runtime, this, value);
+        return Runtime._try(lambda$here)
       }
       raise() {
         Runtime.curEffect = this.reified;
@@ -242,25 +249,48 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "MatchFailure", ["errors"]];
     });
+    (class Pattern {
+      static {
+        Runtime.Pattern = this
+      }
+      apply(input) {
+        let scrut;
+        scrut = runtime.safeCall(this.unapply(input));
+        if (scrut instanceof Runtime.MatchSuccess.class) {
+          return scrut.output
+        }
+        throw globalThis.Object.freeze(new globalThis.Error("match error"));
+      }
+      get lift() {
+        return lambda$1(this);
+      }
+      toString() { return runtime.render(this); }
+      static [definitionMetadata] = ["class", "Pattern"];
+    });
     (class Tuple {
       static {
         Runtime.Tuple = this
       }
       static {
-        Tuple.split = LazyArray.__split;
+        Tuple.split = ("default" in LazyArray ? LazyArray.default : LazyArray).__split;
       }
       static slice(xs, i, j) {
         let tmp;
         tmp = xs.length - j;
         return runtime.safeCall(xs.slice(i, tmp))
       }
+      static sliceArray(xs, i, j) {
+        let tmp;
+        tmp = xs.length - j;
+        return runtime.safeCall(xs.slice(i, tmp))
+      }
       static lazySlice(xs, i, j) {
         let callPrefix;
-        callPrefix = runtime.safeCall(LazyArray.dropLeftRight(i, j));
+        callPrefix = runtime.safeCall(("default" in LazyArray ? LazyArray.default : LazyArray).dropLeftRight(i, j));
         return runtime.safeCall(callPrefix(xs))
       }
       static lazyConcat(...args) {
-        return runtime.safeCall(LazyArray.__concat(...args))
+        return runtime.safeCall(("default" in LazyArray ? LazyArray.default : LazyArray).__concat(...args))
       }
       static get(xs, i) {
         let scrut, scrut1, tmp;
@@ -276,7 +306,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         return xs.at(i);
       }
       static isArrayLike(xs) {
-        return runtime.safeCall(Iter.isArrayLike(xs))
+        return runtime.safeCall(("default" in Iter ? Iter.default : Iter).isArrayLike(xs))
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "Tuple"];
@@ -305,7 +335,7 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "StrOps"];
     });
-    Runtime.render = Rendering.render;
+    Runtime.render = ("default" in Rendering ? Rendering.default : Rendering).render;
     (class TraceLogger {
       static {
         Runtime.TraceLogger = this
@@ -317,8 +347,8 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       static get indentLvl() { return TraceLogger.#indentLvl; }
       static set indentLvl(value) { TraceLogger.#indentLvl = value; }
       static {
-        TraceLogger.enabled = false;
-        TraceLogger.indentLvl = 0;
+        TraceLogger.#enabled = false;
+        TraceLogger.#indentLvl = 0;
       }
       static indent() {
         let scrut, prev, tmp;
@@ -356,35 +386,33 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["class", "TraceLogger"];
     });
-    Runtime.curEffect = null;
-    Runtime.resumeValue = null;
-    Runtime.resumeArr = null;
-    Runtime.resumeIdx = null;
-    Runtime.resumePc = -1;
+    Runtime.#curEffect = null;
+    Runtime.#resumeValue = null;
+    Runtime.#resumeArr = null;
+    Runtime.#resumeIdx = null;
+    Runtime.#resumePc = -1;
     (class FatalEffect {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.FatalEffect = this;
         Object.defineProperty(this, "class", {
           value: FatalEffect
         });
-        globalThis.Object.freeze(this);
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "FatalEffect"];
     });
     (class PrintStackEffect {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.PrintStackEffect = this;
         Object.defineProperty(this, "class", {
           value: PrintStackEffect
         });
-        globalThis.Object.freeze(this);
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "PrintStackEffect"];
@@ -595,36 +623,34 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     });
     (class AsyncEffectMarker {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.AsyncEffectMarker = this;
         Object.defineProperty(this, "class", {
           value: AsyncEffectMarker
         });
-        globalThis.Object.freeze(this);
       }
       toString() { return runtime.render(this); }
       static [definitionMetadata] = ["object", "AsyncEffectMarker"];
     });
-    Runtime.stackLimit = 0;
-    Runtime.stackDepth = 0;
-    Runtime.stackHandler = null;
-    Runtime.stackResume = null;
+    Runtime.#stackLimit = 0;
+    Runtime.#stackDepth = 0;
+    Runtime.#stackHandler = null;
+    Runtime.#stackResume = null;
     (class StackDelayHandler {
       static {
-        new this
+        globalThis.Object.freeze(new this)
       }
       constructor() {
         Runtime.StackDelayHandler = this;
         Object.defineProperty(this, "class", {
           value: StackDelayHandler
         });
-        globalThis.Object.freeze(this);
       }
       delay() {
         let lambda$here;
-        lambda$here = lambda$1(Runtime);
+        lambda$here = lambda$2(Runtime);
         return Runtime.mkEffect(this, lambda$here)
       }
       toString() { return runtime.render(this); }
@@ -861,27 +887,30 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return header;
   }
   static showFunctionContChain(cont, hl, vis, reps) {
-    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, scope31$cap;
-    scope31$cap = new Capture$scope311(undefined);
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, tmp4, scope34$cap, lambda$here;
+    scope34$cap = new Capture$scope341(undefined);
+    reps1 = reps;
     if (cont instanceof Runtime.FunctionContFrame.class) {
-      tmp = cont["constructor"]["name"] + "(pc=";
-      scope31$cap.result$0 = tmp + cont.saved.at(1);
-      runtime.safeCall(hl.forEach(lambda$2(scope31$cap, cont)));
+      frame = cont;
+      tmp = frame["constructor"]["name"] + "(pc=";
+      scope34$cap.result$0 = tmp + frame.saved.at(1);
+      lambda$here = lambda$3(scope34$cap, cont);
+      runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp1 = reps + 1;
-        reps = tmp1;
-        scrut1 = reps > 10;
+        reps1 = tmp1;
+        scrut1 = tmp1 > 10;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.Error("10 repeated continuation frame (loop?)"))
         }
-        tmp2 = scope31$cap.result$0 + ", REPEAT";
-        scope31$cap.result$0 = tmp2;
+        tmp2 = scope34$cap.result$0 + ", REPEAT";
+        scope34$cap.result$0 = tmp2;
       } else {
         runtime.safeCall(vis.add(cont));
       }
-      tmp3 = scope31$cap.result$0 + ") -> ";
-      tmp4 = Runtime.showFunctionContChain(cont.next, hl, vis, reps);
+      tmp3 = scope34$cap.result$0 + ") -> ";
+      tmp4 = Runtime.showFunctionContChain(frame.next, hl, vis, reps1);
       return tmp3 + tmp4
     }
     scrut2 = cont === null;
@@ -891,26 +920,29 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return "(NOT CONT)";
   }
   static showHandlerContChain(cont, hl, vis, reps) {
-    let scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, scope33$cap;
-    scope33$cap = new Capture$scope331(undefined);
+    let reps1, frame, scrut, scrut1, scrut2, tmp, tmp1, tmp2, tmp3, scope36$cap, lambda$here;
+    scope36$cap = new Capture$scope361(undefined);
+    reps1 = reps;
     if (cont instanceof Runtime.HandlerContFrame.class) {
-      scope33$cap.result$0 = cont.handler["constructor"]["name"];
-      runtime.safeCall(hl.forEach(lambda$3(scope33$cap, cont)));
+      frame = cont;
+      scope36$cap.result$0 = frame.handler["constructor"]["name"];
+      lambda$here = lambda$4(scope36$cap, cont);
+      runtime.safeCall(hl.forEach(lambda$here));
       scrut = runtime.safeCall(vis.has(cont));
       if (scrut === true) {
         tmp = reps + 1;
-        reps = tmp;
-        scrut1 = reps > 10;
+        reps1 = tmp;
+        scrut1 = tmp > 10;
         if (scrut1 === true) {
           throw runtime.safeCall(globalThis.Error("10 repeated continuation frame (loop?)"))
         }
-        tmp1 = scope33$cap.result$0 + ", REPEAT";
-        scope33$cap.result$0 = tmp1;
+        tmp1 = scope36$cap.result$0 + ", REPEAT";
+        scope36$cap.result$0 = tmp1;
       } else {
         runtime.safeCall(vis.add(cont));
       }
-      tmp2 = scope33$cap.result$0 + " -> ";
-      tmp3 = Runtime.showFunctionContChain(cont.next, hl, vis, reps);
+      tmp2 = scope36$cap.result$0 + " -> ";
+      tmp3 = Runtime.showFunctionContChain(frame.next, hl, vis, reps1);
       return tmp2 + tmp3
     }
     scrut2 = cont === null;
@@ -934,32 +966,33 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return runtime.safeCall(globalThis.console.log(tmp2))
   }
   static debugContTrace(contTrace) {
-    let scrut, scrut1, vis, hl, cur, tmp, tmp1, tmp2, tmp3, tmp4;
+    let contTrace1, scrut, scrut1, vis, hl, cur, tmp, tmp1, tmp2, tmp3, tmp4;
     if (contTrace instanceof Runtime.ContTrace.class) {
-      runtime.safeCall(globalThis.console.log("resumed: ", contTrace.resumed));
-      scrut = contTrace.last === contTrace;
+      contTrace1 = contTrace;
+      runtime.safeCall(globalThis.console.log("resumed: ", contTrace1.resumed));
+      scrut = contTrace1.last === contTrace1;
       if (scrut === true) {
         runtime.safeCall(globalThis.console.log("<last is self>"));
       }
-      scrut1 = contTrace.lastHandler === contTrace;
+      scrut1 = contTrace1.lastHandler === contTrace1;
       if (scrut1 === true) {
         runtime.safeCall(globalThis.console.log("<lastHandler is self>"));
       }
       vis = globalThis.Object.freeze(new globalThis.Set(undefined));
       hl = globalThis.Object.freeze(new globalThis.Map(undefined));
       tmp = globalThis.Object.freeze([
-        contTrace.last
+        contTrace1.last
       ]);
       tmp1 = globalThis.Object.freeze(new globalThis.Set(tmp));
       runtime.safeCall(hl.set("last", tmp1));
       tmp2 = globalThis.Object.freeze([
-        contTrace.lastHandler
+        contTrace1.lastHandler
       ]);
       tmp3 = globalThis.Object.freeze(new globalThis.Set(tmp2));
       runtime.safeCall(hl.set("last-handler", tmp3));
-      tmp4 = Runtime.showFunctionContChain(contTrace.next, hl, vis, 0);
+      tmp4 = Runtime.showFunctionContChain(contTrace1.next, hl, vis, 0);
       runtime.safeCall(globalThis.console.log(tmp4));
-      cur = contTrace.nextHandler;
+      cur = contTrace1.nextHandler;
       lbl: while (true) {
         let scrut2, tmp5;
         scrut2 = cur !== null;
@@ -977,11 +1010,13 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return runtime.safeCall(globalThis.console.log(contTrace));
   }
   static debugEff(eff) {
+    let eff1;
     if (eff instanceof Runtime.EffectSig.class) {
+      eff1 = eff;
       runtime.safeCall(globalThis.console.log("Debug EffectSig:"));
-      runtime.safeCall(globalThis.console.log("handler: ", eff.handler["constructor"]["name"]));
-      runtime.safeCall(globalThis.console.log("handlerFun: ", eff.handlerFun));
-      return Runtime.debugContTrace(eff.contTrace)
+      runtime.safeCall(globalThis.console.log("handler: ", eff1.handler["constructor"]["name"]));
+      runtime.safeCall(globalThis.console.log("handlerFun: ", eff1.handlerFun));
+      return Runtime.debugContTrace(eff1.contTrace)
     }
     runtime.safeCall(globalThis.console.log("Not an effect:"));
     return runtime.safeCall(globalThis.console.log(eff));
@@ -1020,23 +1055,27 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     return Runtime.handleBlockImpl(Runtime.curEffect, handler);
   }
   static handleEffects(cur) {
+    let cur1;
+    cur1 = cur;
     lbl: while (true) {
-      let nxt, scrut;
-      if (cur instanceof Runtime.EffectSig.class) {
-        nxt = Runtime.handleEffect(cur);
-        scrut = cur === nxt;
+      let effect, nxt, scrut;
+      if (cur1 instanceof Runtime.EffectSig.class) {
+        effect = cur1;
+        nxt = Runtime.handleEffect(effect);
+        scrut = cur1 === nxt;
         if (scrut === true) {
-          Runtime.curEffect = cur;
+          Runtime.curEffect = cur1;
           return null
         }
-        cur = nxt;
+        cur1 = nxt;
         continue lbl;
       }
-      return cur;
+      return cur1;
     }
   }
   static handleEffect(cur) {
-    let prevHandlerFrame, scrut, handlerFrame, saved, scrut1, scrut2, old, scrut3, scrut4, scrut5, scrut6, tmp, tmp1, tmp2, tmp3;
+    let cur1, prevHandlerFrame, scrut, handlerFrame, saved, scrut1, scrut2, old, scrut3, scrut4, scrut5, scrut6, tmp, tmp1, tmp2, tmp3;
+    cur1 = cur;
     prevHandlerFrame = cur.contTrace;
     lbl: while (true) {
       let scrut7, scrut8;
@@ -1081,22 +1120,22 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     }
     scrut3 = Runtime.curEffect !== null;
     if (scrut3 === true) {
-      cur = Runtime.curEffect;
+      cur1 = Runtime.curEffect;
       scrut4 = saved.next !== null;
       if (scrut4 === true) {
-        cur.contTrace.last.next = saved.next;
+        cur1.contTrace.last.next = saved.next;
       }
       scrut5 = saved.last !== saved;
       if (scrut5 === true) {
-        cur.contTrace.last = saved.last;
+        cur1.contTrace.last = saved.last;
       }
       scrut6 = saved.nextHandler !== null;
       if (scrut6 === true) {
-        cur.contTrace.lastHandler.nextHandler = saved.nextHandler;
-        cur.contTrace.lastHandler = saved.lastHandler;
-        return cur
+        cur1.contTrace.lastHandler.nextHandler = saved.nextHandler;
+        cur1.contTrace.lastHandler = saved.lastHandler;
+        return cur1
       }
-      return cur;
+      return cur1;
     }
     return Runtime.resumeContTrace(saved, tmp);
   }
@@ -1113,40 +1152,42 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     }
   }
   static resumeContTrace(contTrace, value) {
-    let cont, handlerCont;
+    let value1, cont, handlerCont;
+    value1 = value;
     cont = contTrace.next;
     handlerCont = contTrace.nextHandler;
     lbl: while (true) {
-      let old, scrut, scrut1, scrut2, tmp, tmp1, tmp2;
+      let old, scrut, effect, scrut1, scrut2, tmp, tmp1, tmp2;
       if (cont instanceof Runtime.FunctionContFrame.class) {
         Runtime.curEffect = null;
         old = Runtime.stackDepth;
         try {
           tmp1 = Runtime.stackDepth + 3;
           Runtime.stackDepth = tmp1;
-          tmp2 = cont.resume(value);
+          tmp2 = cont.resume(value1);
           tmp = tmp2;
         } finally {
           Runtime.stackDepth = old;
         }
-        value = tmp;
+        value1 = tmp;
         scrut = Runtime.curEffect !== null;
         if (scrut === true) {
-          value = Runtime.curEffect;
+          value1 = Runtime.curEffect;
         }
-        if (value instanceof Runtime.EffectSig.class) {
-          value.contTrace.last.next = cont.next;
-          value.contTrace.lastHandler.nextHandler = handlerCont;
+        if (value1 instanceof Runtime.EffectSig.class) {
+          effect = value1;
+          effect.contTrace.last.next = cont.next;
+          effect.contTrace.lastHandler.nextHandler = handlerCont;
           scrut1 = contTrace.last !== cont;
           if (scrut1 === true) {
-            value.contTrace.last = contTrace.last;
+            effect.contTrace.last = contTrace.last;
           }
           scrut2 = handlerCont !== null;
           if (scrut2 === true) {
-            value.contTrace.lastHandler = contTrace.lastHandler;
-            return value
+            effect.contTrace.lastHandler = contTrace.lastHandler;
+            return value1
           }
-          return value;
+          return value1;
         }
         cont = cont.next;
         continue lbl;
@@ -1156,12 +1197,12 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
         handlerCont = handlerCont.nextHandler;
         continue lbl
       }
-      return value;
+      return value1;
     }
   }
   static await(promise) {
     let lambda$here;
-    lambda$here = lambda$4(Runtime, promise);
+    lambda$here = lambda$5(Runtime, promise);
     return Runtime.mkEffect(Runtime.AsyncEffectMarker, lambda$here)
   }
   static toJsAsync(thunk) {
@@ -1233,15 +1274,6 @@ lambda4 = (undefined, function (Runtime2, EffectHandle1, value) {
     }
     return tmp
   }
-  static plus_impl(lhs, rhs) {
-    if (lhs instanceof Runtime.Int31.class) {
-      if (rhs instanceof Runtime.Int31.class) {
-        return lhs + rhs
-      }
-      return Runtime.unreachable;
-    }
-    return Runtime.unreachable;
-  }
   toString() { return runtime.render(this); }
   static [definitionMetadata] = ["class", "Runtime"];
 });
@@ -1253,12 +1285,14 @@ export { lambda2 as _$_modulePrivate_$_lambda2 };
 export { lambda3 as _$_modulePrivate_$_lambda3 };
 export { lambda4 as _$_modulePrivate_$_lambda4 };
 export { lambda5 as _$_modulePrivate_$_lambda5 };
+export { lambda6 as _$_modulePrivate_$_lambda6 };
 export { lambda$ as _$_modulePrivate_$_lambda$ };
 export { lambda$1 as _$_modulePrivate_$_lambda$1 };
-export { Capture$scope311 as _$_modulePrivate_$_Capture$scope31 };
 export { lambda$2 as _$_modulePrivate_$_lambda$2 };
-export { Capture$scope331 as _$_modulePrivate_$_Capture$scope33 };
+export { Capture$scope341 as _$_modulePrivate_$_Capture$scope34 };
 export { lambda$3 as _$_modulePrivate_$_lambda$3 };
+export { Capture$scope361 as _$_modulePrivate_$_Capture$scope36 };
 export { lambda$4 as _$_modulePrivate_$_lambda$4 };
+export { lambda$5 as _$_modulePrivate_$_lambda$5 };
 export { continuation$ as _$_modulePrivate_$_continuation$ };
 export default Runtime1;

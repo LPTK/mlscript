@@ -43,7 +43,7 @@ fun a_tale_of_scrutinees(x, y) =
     y is "A" and x is "A" then "AA"
     x is "B" and y is "B" then "BB"
 
-fun test(x, p) = if x is
+fun test(x, p: Any -> Bool) = if x is
   Bool and p(x) then "great"
   true then "false"
   false then "true"

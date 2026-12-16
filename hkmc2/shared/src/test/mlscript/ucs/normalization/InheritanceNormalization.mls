@@ -65,7 +65,7 @@ f(new B)
 
 // Test with imported class hierarchy
 import "../../../mlscript-compile/Example.mls"
-open Example
+open Example.{ * }
 
 let g = case
   Base & Child1 then "Base & Child1"
@@ -84,7 +84,7 @@ g(new Child2)
 // A failed base-class guard must retain both subclass fallbacks.
 class C extends A
 
-fun guardedFallback(x, p) = if x is
+fun guardedFallback(x, p: Any -> Bool) = if x is
   A and p(x) then "guard"
   B then "B"
   C then "C"

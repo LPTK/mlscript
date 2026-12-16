@@ -10,13 +10,13 @@ import "./Keywords.mls"
 import "./Tree.mls"
 import "./ParseRule.mls"
 
-open Predef
-open Option
-open Stack
-open ParseRule { Choice, rule }
-open Token { Curly, Square, Round }
+open Predef.{ * }
+open Option.{ * }
+open Stack.{ * }
+open ParseRule.{ Choice, rule }
+open Token.{ Curly, Square, Round }
 
-open Choice { keyword, reference, term, typeExpr, ident, typeVar, end }
+open Choice.{ keyword, reference, term, typeExpr, ident, typeVar, end }
 
 type Opt[A] = Some[A] | None
 
@@ -209,7 +209,7 @@ val termRule: ParseRule.ParseRule[Tree] = rule of
         Tree.Infix(Keywords._equalequal, lhs, rhs)
       // Comparison: <expr> * <expr>
       makeInfixChoice of Keywords._asterisk, "term", (lhs, rhs) =>
-        Tree.App(Tree.Ident("*", true), lhs :: rhs :: Nil)
+        Tree.App(Tree.Ident("*", true), Tree.Tuple(lhs :: rhs :: Nil))
       // Selection: <expr> "." <identifier>
       // Access: <expr> "." "(" <expr> ")"
       keyword(Keywords._period) of

@@ -37,6 +37,8 @@ object TestFolders:
       val runtimeFile: io.Path = compileTestDir(wd)/"Runtime.mjs"
       val runtimeSourceFile: io.Path = compileTestDir(wd)/"Runtime.mls"
       val termFile: io.Path = compileTestDir(wd)/"Term.mjs"
+      def moduleResolver(using io.FileSystem): ModuleResolver =
+        LocalModuleResolver(compileTestDir(wd), S(wd/"node_modules"))
 
   /** A fresh context for compile tests. Its root configuration is fixed because cached
     * compilation units are shared between tests and must not depend on test order. */
@@ -49,6 +51,10 @@ object TestFolders:
   /** Diff test subdirectories that belong to the hkmc2NofibTests project. */
   def nofibDiffDir(wd: os.Path): os.Path =
     diffTestDir(wd)/"nofib"
+  
+  /** Diff test subdirectories that belong to the hkmc2HandlerTests project. */
+  def handlerDiffDir(wd: os.Path): os.Path =
+    diffTestDir(wd)/"handlers-bench"
   
   /** Diff test subdirectories that belong to the hkmc2AppsTests project. */
   def appsDiffDir(wd: os.Path): os.Path =
@@ -69,6 +75,7 @@ object TestFolders:
   /** All diff test directories excluded from the main DiffTestRunner. */
   def mainExcludedDiffDirs(wd: os.Path): Ls[os.Path] =
     nofibDiffDir(wd) ::
+    handlerDiffDir(wd) ::
     appsDiffDir(wd) ::
     wasmDiffDir(wd) ::
     slopDiffDir(wd) ::
@@ -88,12 +95,17 @@ object TestFolders:
   
   /** Directories whose compile files are excluded from the main CompileTestRunner. */
   def mainExcludedCompileDirs(wd: os.Path): Ls[os.Path] =
-    nofibCompileDirs(wd) ::: appsCompileDirs(wd) ::: wasmCompileDirs(wd)
+    nofibCompileDirs(wd) ::: handlerCompileDirs(wd) ::: appsCompileDirs(wd) ::: wasmCompileDirs(wd)
   
   /** Compile test directories for the hkmc2NofibTests project.
-    * We walk from `bench/` so test names include the `mlscript-compile/` prefix. */
+    * We walk from `mainTestDir` so test names include the `mlscript-compile/` prefix. */
   def nofibCompileDirs(wd: os.Path): Ls[os.Path] =
     compileTestDir(wd)/"nofib" :: Nil
+
+  /** Compile test directories for the hkmc2HandlerTests project.
+    * We walk from `mainTestDir` so test names include the `mlscript-compile/` prefix. */
+  def handlerCompileDirs(wd: os.Path): Ls[os.Path] =
+    compileTestDir(wd)/"handlers-bench" :: Nil
   
   /** Compile test directories for the hkmc2AppsTests project.
     * We walk from `mlscript-compile/apps/` directly. */

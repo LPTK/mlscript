@@ -28,8 +28,7 @@ let tmp = f.a
 //│ tmp = class Predef {
 //│   Symbols: Symbols {
 //│     prettyPrint: Symbol("mlscript.prettyPrint"),
-//│     definitionMetadata: Symbol("mlscript.definitionMetadata"),
-//│     class: object Symbols
+//│     definitionMetadata: Symbol("mlscript.definitionMetadata")
 //│   },
 //│   Sub: class Sub,
 //│   Eq: class Eq,
@@ -132,7 +131,9 @@ val fv = Foo(1)
 //│   fun get⁰::get¹ ‹flow:get⁰› = fv¹^get¹.a⁴, val fv¹::fv² ‹flow:fv⁰› = Foo⁴^fv²(1)‹app⁵›
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp;
-//│ define get⁰ as fun get¹() { return fv⁰.a⁰ };
+//│ define get⁰ as fun get¹() {
+//│   return (fv⁰.a⁰ as! Int⁰)
+//│ };
 //│ set tmp = Foo⁰(1);
 //│ define fv¹ as val fv⁰ = tmp;
 //│ end
@@ -244,7 +245,8 @@ let f = new Foo()
 //│ ╟── Constructor of class 'Foo' expected 1 argument, but got 0
 //│ ║  l.XX: 	class Foo(val a) {
 //│ ╙──      	^^^^^^^^^^^^^^^^
-//│ f = Foo(undefined)
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ f = undefined
 
 
 :e

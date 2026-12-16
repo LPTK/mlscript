@@ -104,7 +104,7 @@ tuple passing(1, 2, 3) of 4, 5, 6
 
 
 :re
-??("oops")
+??!("oops")
 //│ ═══[RUNTIME ERROR] Error: Not implemented: oops
 
 :re
@@ -124,11 +124,17 @@ tuple passing(1, 2, 3) of 4, 5, 6
 //│ ═══[RUNTIME ERROR] Error: Not implemented
 
 
+null ?? 42
+//│ = 42
+
+null ?? Number.MIN_VALUE
+//│ = 5e-324
+
+
 Symbols
 //│ = Symbols {
 //│   prettyPrint: Symbol("mlscript.prettyPrint"),
-//│   definitionMetadata: Symbol("mlscript.definitionMetadata"),
-//│   class: object Symbols
+//│   definitionMetadata: Symbol("mlscript.definitionMetadata")
 //│ }
 
 
@@ -202,7 +208,7 @@ foldr(+)()
 
 
 // An alternative implementation of foldr
-fun foldr(f)(first, ...rest: Array) =
+private fun foldr(f)(first, ...rest: Array) =
   let len = rest.length
   if len == 0 then first else...
   let
@@ -297,10 +303,18 @@ let y = B(1, 4)
 x == y
 //│ = false
 
+// A class without a parameter list has no constructor fields for structural comparison.
+:expect [true, false]
+class Bare
+let bare = new Bare
+[bare == bare, bare == new Bare]
+//│ = [true, false]
+//│ bare = Bare
+
 // data classes are equal from arguments
 
 :silent
-data class A(a, b, c)
+data class A(a: Any, b, c)
 module M with
   data class A(a, b, c)
 let x = A(1, 2, 3)

@@ -30,6 +30,7 @@ sealed trait Literal extends AutoLocated:
       .mkString("\"", "", "\"")
     case UnitLit(value) => if value then "null" else "undefined"
     case BoolLit(value) => value.toString
+    case MachineNumLit(num) => num.show
   
   def describeLit: Str =
     this.match
@@ -38,9 +39,30 @@ sealed trait Literal extends AutoLocated:
       case _: StrLit => "string"
       case UnitLit(isNull) => if isNull then "null" else "undefined"
       case _: BoolLit => "boolean"
+      case MachineNumLit(num) => num.tpe.name
     + " literal"
   
+  /** Whether comparing this literal structurally with a literal of another kind decides that they denote different
+    * values. This is not the case for a literal of a fixed-size number type, which can denote the same value as a
+    * literal of another kind: `Int31(5)` and `5` are the same `i31ref` in Wasm and the same number in JS.
+    */
+  def comparesStructurally: Bool = this match
+    case _: MachineNumLit => false
+    case _ => true
+  
   // def children: List[Located] = Nil
+
+object Literal:
+  /** Whether the literals `l1` and `l2` denote the same value, or `N` when comparing them does not decide it, which is
+    * the case when only one of them, or both but of different types, are literals of fixed-size number types
+    * (see [[Literal.comparesStructurally]]).
+    */
+  def sameValue(l1: Literal, l2: Literal): Opt[Bool] = (l1, l2) match
+    // Numeric comparisons equate the two signs of zero, even though substitution must preserve the sign.
+    case (Tree.MachineNumLit(MachineNum.Float32(x)), Tree.MachineNumLit(MachineNum.Float32(y))) => S(x == y)
+    case (Tree.MachineNumLit(MachineNum.Float64(x)), Tree.MachineNumLit(MachineNum.Float64(y))) => S(x == y)
+    case (Tree.MachineNumLit(n1), Tree.MachineNumLit(n2)) => Option.when(n1.tpe == n2.tpe)(n1 == n2)
+    case _ => Option.when(l1.comparesStructurally && l2.comparesStructurally)(l1 == l2)
 
 enum SpreadKind:
   case Eager, Lazy
@@ -69,6 +91,10 @@ enum Tree extends AutoLocated:
   case StrLit(value: Str)                extends Tree with Literal
   case UnitLit(isNullNotUndefined: Bool) extends Tree with Literal
   case BoolLit(value: Bool)              extends Tree with Literal
+  /** A literal of a fixed-size number type, written as an application of the type's class, as in `Int32(42)`.
+    * The parser never produces this tree: the elaborator creates it for an application of the builtin class to
+    * a numeric literal after checking its kind and range (see [[MachineNumType.fromLiteral]]). */
+  case MachineNumLit(num: MachineNum)    extends Tree with Literal
   case Bra(k: BracketKind, inner: Tree)
   case Block(stmts: Ls[Tree])(using State) extends Tree with semantics.BlockImpl
   case LetLike(kw: Keywrd[Keyword.LetLike], lhs: Tree, rhs: Opt[Tree], body: Opt[Tree])
@@ -78,10 +104,11 @@ enum Tree extends AutoLocated:
   case TypeDef(k: TypeDefKind, head: Tree, rhs: Opt[Tree])(using State)
     extends Tree with TypeDefImpl
   case Open(opened: Tree)
-  case OpenIn(opened: Tree, body: Tree)
+  case ImportIn(imported: Tree, body: Tree)
   /** `dynamic` is false only for `obj.[idx]`, an array index checked during resolution. */
   case DynAccess(obj: Tree, fld: Tree, dynamic: Bool)
   case Modified(modifier: Keywrd[Keyword.Modifier], body: Tree)
+  case InOut(input: Tree, output: Tree)
   case Quoted(body: Tree)
   case Unquoted(body: Tree)
   case Tup(fields: Ls[Tree])
@@ -122,7 +149,10 @@ enum Tree extends AutoLocated:
    *  into a `Term`, so we need to embed `Term` into `Tree` using `Trm`. */
   case Trm(term: semantics.Term)
   
-  def splitOn(acc: Tree): Tree = this match
+  /** Substitute the shared prefix into an operator continuation. Conditional branches
+   *  such as `else` can also occur in an `OpSplit`, but only UCS elaboration handles
+   *  them: using that split as an ordinary term must report invalid source syntax. */
+  def splitOn(acc: Tree)(using Raise): Tree = this match
     case SplitPoint() => acc
     // A wildcard branch is a fallback for the whole operator split. It has
     // no operand to replace, and must remain a catch-all for termBranch.
@@ -133,7 +163,9 @@ enum Tree extends AutoLocated:
     case OpSplit(lhs, rhss) => OpSplit(lhs.splitOn(acc), rhss)
     case InfixApp(lhs, kw, rhs) => InfixApp(lhs.splitOn(acc), kw, rhs)
     case _: (Ident | Literal | Error) => acc
-    case _ => die
+    case _ =>
+      raise(ErrorReport(msg"Unexpected ${describe} in an operator continuation." -> toLoc :: Nil))
+      Error().withLocOf(this)
   
   def children: Vector[Located] = this match
     case _: Empty | _: Error | _: Ident | _: Literal | _: Under | _: Unt => Vector.empty
@@ -146,6 +178,7 @@ enum Tree extends AutoLocated:
       case None => lhs +: rhs +: defs +: Vector.empty
     case TypeDef(k, head, rhs) => head +: rhs.toVector
     case Modified(_, body) => Vector.single(body)
+    case InOut(input, output) => Vector.double(input, output)
     case Quoted(body) => Vector.single(body)
     case Unquoted(body) => Vector.single(body)
     case Tup(fields) => fields.toVector
@@ -171,7 +204,7 @@ enum Tree extends AutoLocated:
     case Sel(prefix, name) => Vector.double(prefix, name)
     case DynAccess(prefix, fld, _) => Vector.double(prefix, fld)
     case Open(bod) => Vector.single(bod)
-    case OpenIn(opened, body) => Vector.double(opened, body)
+    case ImportIn(imported, body) => Vector.double(imported, body)
     case Def(lhs, rhs) => Vector.double(lhs, rhs)
     case Spread(kw, body) => Vector.single(kw) ++ body.toVector
     case Optional(body) => Vector.single(body)
@@ -196,6 +229,7 @@ enum Tree extends AutoLocated:
     case StrLit(value) => "string literal"
     case BoolLit(value) => s"$value literal"
     case UnitLit(value) => if value then "null" else "undefined"
+    case MachineNumLit(num) => s"${num.tpe.name} literal"
     case Unt() => "unit"
     case Bra(k, _) => k.name + " section"
     case Block(stmts) => "block"
@@ -203,6 +237,7 @@ enum Tree extends AutoLocated:
     case TermDef(k, alphaName, rhs) => "term definition"
     case TypeDef(k, head, rhs) => "type definition"
     case Modified(kw, body) => s"'${kw.name}'-modified ${body.describe}"
+    case _: InOut => "input and output bounds"
     case Quoted(body) => "quoted"
     case Unquoted(body) => "unquoted"
     case Tup(fields) => "tuple"
@@ -241,7 +276,7 @@ enum Tree extends AutoLocated:
     case Pun(eql, id) => "pun"
     case SplitPoint() => "split point"
     case OpSplit(lhs, ops_rhss) => "operator split"
-    case OpenIn(opened, body) => "open-in"
+    case ImportIn(imported, body) => "local import"
     case Assert(_, _, _, _) => "assertion"
     case TryFinally(_, _) => "try-finally"
     case Trm(t) => t.describe + " term"
@@ -338,12 +373,18 @@ enum Tree extends AutoLocated:
     case Pun(false, id) =>
       InfixApp(id, Keywrd(Keyword.`:`), id)
     
+    case LetLike(kw @ Keywrd(Keyword.`let`), Pun(true, id), N, body) =>
+      LetLike(kw, id, S(id), body)
+    
     case LetLike(kw, group: Block, N, S(body)) =>
       // Nest scoped bindings so `set` restores every assigned value after the body.
       group.stmts.foldRight(body): (binding, body) =>
         binding.asLetLike(kw, S(body)).desugared
     case LetLike(kw, group: Block, N, N) =>
-      group.withStmts(group.stmts.map(_.asLetLike(kw, N)))
+      // An empty binding/assignment group performs no statements and returns
+      // Unit, even when used as an expression such as `else set {}`.
+      if group.stmts.isEmpty then Unt().withLocOf(group)
+      else group.withStmts(group.stmts.map(_.asLetLike(kw, N)))
     
     // TODO generalize to pattern-let and rm this special case
     case LetLike(kw, und @ Under(), r, b) =>
@@ -398,54 +439,56 @@ enum Tree extends AutoLocated:
    */
   def asParam(inUsing: Bool): Diagnostic \/ ParamTree =
     @tailrec
-    def go(t: Tree, flags: FldFlags, modifiers: Set[DeclKind]): Diagnostic \/ ParamTree = t match
+    def go(t: Tree, flags: FldFlags, modifiers: Set[DeclKind], annotations: Ls[Tree]): Diagnostic \/ ParamTree = t match
       // * Base Cases.
       // fun f(_)
       case und: Under => 
-        R(ParamTree(flags, new Ident("_").withLocOf(und), N, N, modifiers))
+        R(ParamTree(flags, new Ident("_").withLocOf(und), N, N, modifiers, annotations))
       // fun f(a)
       case id: Ident if !inUsing =>
-        R(ParamTree(flags, id, N, N, modifiers))
+        R(ParamTree(flags, id, N, N, modifiers, annotations))
       // fun f(a: A)
       case InfixApp(id: Ident, Keywrd(Keyword.`:`), sign) =>
-        R(ParamTree(flags, id, S(sign), N, modifiers))
+        R(ParamTree(flags, id, S(sign), N, modifiers, annotations))
       // The annotation describes the rest tuple, just as for an ordinary parameter.
       case InfixApp(SpreadParam(id, spd), Keywrd(Keyword.`:`), sign) =>
-        R(ParamTree(flags, id, S(sign), S(spd), modifiers))
+        R(ParamTree(flags, id, S(sign), S(spd), modifiers, annotations))
       case Spread(kw, S(InfixApp(id: Ident, Keywrd(Keyword.`:`), sign))) =>
-        R(ParamTree(flags, id, S(sign), S(SpreadKind.fromKw(kw)), modifiers))
+        R(ParamTree(flags, id, S(sign), S(SpreadKind.fromKw(kw)), modifiers, annotations))
       // fun f(..a) | fun f(...a)
       case SpreadParam(id, spd) =>
-        R(ParamTree(flags, id, N, S(spd), modifiers))
+        R(ParamTree(flags, id, N, S(spd), modifiers, annotations))
       
       // * Unwrapping Cases
+      case Annotated(annotation, inner) =>
+        go(inner.desugared, flags, modifiers, annotations :+ annotation)
       // fun f(module <...>)
       case TypeDef(Mod, inner, N) =>
-        go(inner, flags, modifiers + Mod)
+        go(inner, flags, modifiers + Mod, annotations)
       // fun f(pattern <...>)
       case TypeDef(Pat, inner, N) =>
-        go(inner, flags.copy(pat = true), modifiers + Pat)
+        go(inner, flags.copy(pat = true), modifiers + Pat, annotations)
       // class C(val <...>)
       case TermDef(ImmutVal, inner, _) =>
-        go(inner, flags.copy(isVal = true), modifiers + ImmutVal)
+        go(inner, flags.copy(isVal = true), modifiers + ImmutVal, annotations)
       // class C(mut val <...>)
       case TermDef(MutVal, inner, _) =>
-        go(inner, flags.copy(isVal = true, mut = true), modifiers + MutVal)
+        go(inner, flags.copy(isVal = true, mut = true), modifiers + MutVal, annotations)
       // fun f(using <...>)
       case TermDef(Ins, inner, N) =>
-        go(inner, flags, modifiers + Ins)
+        go(inner, flags, modifiers + Ins, annotations)
       // fun f(a?)
       case Optional(inner) =>
-        go(inner, flags.copy(opt = true), modifiers)
+        go(inner, flags.copy(opt = true), modifiers, annotations)
       // fun f(a?: A)
       case InfixApp(Optional(inner), kw @ Keywrd(Keyword.`:`), sign) =>
-        go(InfixApp(inner, kw, sign), flags.copy(opt = true), modifiers)
+        go(InfixApp(inner, kw, sign), flags.copy(opt = true), modifiers, annotations)
       // fun f(...a?), which is reported during elaboration
       case Spread(kw, S(Optional(inner))) =>
-        go(Spread(kw, S(inner)), flags.copy(opt = true), modifiers)
+        go(Spread(kw, S(inner)), flags.copy(opt = true), modifiers, annotations)
       // fun f(drop a)
       case PrefixApp(Keywrd(Keyword.`drop`), inner) =>
-        go(inner, flags.copy(droppable = true), modifiers)
+        go(inner, flags.copy(droppable = true), modifiers, annotations)
       
       // * Base Case (for `using` clause)
       // fun f(using A)
@@ -454,14 +497,14 @@ enum Tree extends AutoLocated:
         // understood as a type for unnamed contextual parameters, as
         // opposed to that an identifier is understood as the identifier
         // for a regular parameter list.
-        R(ParamTree(flags, Ident(""), S(ty), N, modifiers))
+        R(ParamTree(flags, Ident(""), S(ty), N, modifiers, annotations))
       
       // * Default Case
       case _ => L:
         ErrorReport:
           msg"Expected a valid parameter, found ${this.describe}" -> this.toLoc :: Nil
     
-    go(this, flags = FldFlags.empty, modifiers = Set.empty)
+    go(this, flags = FldFlags.empty, modifiers = Set.empty, annotations = Nil)
 
   def isModified(modifier: Keyword | DeclKind): Bool = this match
     case td @ Tree.TypeDef(m, head, N) =>
@@ -503,7 +546,7 @@ object Tree:
  */
 case class ParamTree(
   flags: FldFlags, ident: Ident, sign: Opt[Tree], 
-  spd: Opt[SpreadKind], modifiers: Set[DeclKind]
+  spd: Opt[SpreadKind], modifiers: Set[DeclKind], annotations: Ls[Tree]
 )
 
 object SpreadParam:
@@ -567,6 +610,8 @@ case object ImmutVal extends Val("val", "value")
 case object MutVal extends Val("mut val", "mutable value")
 case object RecordField extends ValLike("field", "record field")
 case object LetBind extends ValLike("let", "let binding")
+// Constructor parameters can have lexical storage without declaring a selectable member.
+case object ParamBind extends ValLike("parameter", "immutable parameter")
 case object HandlerBind extends TermDefKind("handler", "handler binding")
 case object Fun extends TermDefKind("fun", "function")
 case object Ins extends Val("using", "implicit instance")
@@ -591,6 +636,9 @@ trait TermDefImpl extends TypeOrTermDef:
   
   def isParameterizedMethod: Bool =
     (k is Fun) && paramLists.length > 0
+  
+  def isSeparateSignature: Bool =
+    rhs.isEmpty && paramLists.isEmpty && annotatedResultType.isDefined
   
 
 trait TypeOrTermDef extends Located:

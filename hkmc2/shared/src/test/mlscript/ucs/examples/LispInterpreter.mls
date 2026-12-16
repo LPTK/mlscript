@@ -2,9 +2,9 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 import "../../../mlscript-compile/Stack.mls"
-open Stack
+open Stack.{ * }
 
 fun equalElements[A](xs: Array[A], ys: Array[A], eq: (A, A) -> Bool): Bool =
   xs.length === ys.length and xs.every((x, i, ...) => eq(x, ys.at(i)))

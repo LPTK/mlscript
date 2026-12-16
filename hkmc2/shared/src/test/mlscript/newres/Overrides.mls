@@ -34,6 +34,7 @@ class Invalid extends Closed { override fun foo() = 2 }
 //│ ╟── Inherited member 'foo' is defined here
 //│ ║  l.+1: 	class Closed { fun foo() = 1 }
 //│ ╙──      	                   ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class MissingOverride extends Base { fun foo() = 2 }
@@ -43,14 +44,16 @@ class MissingOverride extends Base { fun foo() = 2 }
 //│ ╟── Inherited member 'foo' is defined here
 //│ ║  l.XX: 	class Base { open fun foo() = 1 }
 //│ ╙──      	                      ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class SpuriousOverride { override fun missing() = 2 }
 //│ ╔══[COMPILATION ERROR] Member 'missing' is marked 'override' but overrides no inherited member
 //│ ║  l.+1: 	class SpuriousOverride { override fun missing() = 2 }
 //│ ╙──      	                         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
-abstract class Abstract { fun foo() }
+abstract class Abstract { fun foo(): Int }
 class Implemented extends Abstract { fun foo() = 4 }
 
 :expect 4
@@ -63,8 +66,9 @@ class Incomplete extends Abstract
 //│ ║  l.+1: 	class Incomplete extends Abstract
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Member 'foo' requires an implementation
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 new Abstract
@@ -72,13 +76,14 @@ new Abstract
 //│ ║  l.+1: 	new Abstract
 //│ ║        	^^^^^^^^^^^^
 //│ ╟── Abstract class defined here
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
-//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :sir
 :expect 10
-class SuperBase { open fun foo(x) = x + 1 }
+// Unannotated overrides inherit the base member's declared signature.
+class SuperBase { open fun foo(x: Int): Int = x + 1 }
 class SuperChild extends SuperBase { override fun foo(x) = super.foo(x + 1) * 2 }
 new SuperChild().foo(3)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -99,6 +104,13 @@ new SuperChild().foo(3)
 //│ set tmp = new SuperChild¹();
 //│ return tmp.foo⁴(3)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = 10
+
+// An unannotated base and override also support calls through `super`.
+:expect 10
+class UnannotatedSuperBase { open fun foo(x) = x + 1 }
+class UnannotatedSuperChild extends UnannotatedSuperBase { override fun foo(x) = super.foo(x + 1) * 2 }
+new UnannotatedSuperChild().foo(3)
 //│ = 10
 
 :expect 11
@@ -145,7 +157,7 @@ class GenericChild[A](x: A) extends GenericBase[A](x) {
 :fixme
 :expect 8
 class ForwardChild extends ForwardBase { override fun f(x) = super.f(x) + 1 }
-class ForwardBase { open fun f(x) = x + 2 }
+class ForwardBase { open fun f(x: Int): Int = x + 2 }
 new ForwardChild().f(5)
 //│ ═══[RUNTIME ERROR] TypeError: Class extends value undefined is not a constructor or null
 //│ ═══[RUNTIME ERROR] Expected: '8', got: 'undefined'
@@ -172,7 +184,7 @@ class AbstractSuper extends Abstract { fun foo() = super.foo() }
 //│ ║  l.+1: 	class AbstractSuper extends Abstract { fun foo() = super.foo() }
 //│ ║        	                                                   ^^^^^^^^^
 //│ ╟── Candidate 'foo' is declared here
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
 
 :e
@@ -193,6 +205,7 @@ class ConcreteMissing { fun foo() }
 //│ ╟── Member 'foo' requires an implementation
 //│ ║  l.+1: 	class ConcreteMissing { fun foo() }
 //│ ╙──      	                            ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 object MissingObject extends Abstract
@@ -200,17 +213,19 @@ object MissingObject extends Abstract
 //│ ║  l.+1: 	object MissingObject extends Abstract
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Member 'foo' requires an implementation
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class BadKind extends Base { override fun foo = 1 }
-//│ ╔══[COMPILATION ERROR] Overriding member 'foo' must preserve whether the member is a field, getter, or method
+//│ ╔══[COMPILATION ERROR] Overriding member 'foo' must preserve the number of parameter lists
 //│ ║  l.+1: 	class BadKind extends Base { override fun foo = 1 }
-//│ ║        	                             ^^^^^^^^^^^^^^^^^^^^
-//│ ╟── Inherited member 'foo' is defined here
+//│ ║        	                                          ^^^
+//│ ╟── The overridden member 'foo' is defined here
 //│ ║  l.XX: 	class Base { open fun foo() = 1 }
 //│ ╙──      	                      ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class AbstractCall() { fun f() }
@@ -220,16 +235,18 @@ class AbstractCall() { fun f() }
 //│ ╟── Member 'f' requires an implementation
 //│ ║  l.+1: 	class AbstractCall() { fun f() }
 //│ ╙──      	                           ^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+abstract class AbstractCallable() { fun f(): Int }
 
 :e
-abstract class AbstractCallable() { fun f() }
 AbstractCallable()
 //│ ╔══[COMPILATION ERROR] Cannot instantiate abstract class 'AbstractCallable'
-//│ ║  l.+2: 	AbstractCallable()
+//│ ║  l.+1: 	AbstractCallable()
 //│ ║        	^^^^^^^^^^^^^^^^^^
 //│ ╟── Abstract class defined here
-//│ ║  l.+1: 	abstract class AbstractCallable() { fun f() }
-//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.XX: 	abstract class AbstractCallable() { fun f(): Int }
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :expect 6
@@ -246,11 +263,11 @@ AbstractCallable()
 new Abstract with { fun other() = 9 }
 //│ ╔══[COMPILATION ERROR] Class '$anon' has unimplemented members
 //│ ║  l.+1: 	new Abstract with { fun other() = 9 }
-//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Member 'foo' requires an implementation
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
-//│ = $anon
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class PrivateAbstract { private fun hidden() }
@@ -260,6 +277,7 @@ class PrivateAbstract { private fun hidden() }
 //│ ╟── Member 'hidden' requires an implementation
 //│ ║  l.+1: 	class PrivateAbstract { private fun hidden() }
 //│ ╙──      	                                    ^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // The nearest common ancestor is used even when a deeper ancestor is also common.
 :expect [5, 6]
@@ -305,6 +323,7 @@ class ClosedAgain extends Left { override fun foo() = 4 }
 //│ ╟── Inherited member 'foo' is defined here
 //│ ║  l.XX: 	class Left extends Base { override fun foo() = 2 }
 //│ ╙──      	                                       ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 abstract class MissingInherited extends Abstract
@@ -313,8 +332,9 @@ class StillMissing extends MissingInherited
 //│ ║  l.+2: 	class StillMissing extends MissingInherited
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Member 'foo' requires an implementation
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :expect 4
 class InheritsImplementation extends Implemented
@@ -345,10 +365,10 @@ new abstractValue
 //│ ║  l.+2: 	new abstractValue
 //│ ║        	^^^^^^^^^^^^^^^^^
 //│ ╟── Abstract class defined here
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
-//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
-//│ abstractValue = class Abstract
+//│ abstractValue = undefined
 
 :e
 let abstractCtor = AbstractCallable
@@ -357,10 +377,10 @@ abstractCtor()
 //│ ║  l.+2: 	abstractCtor()
 //│ ║        	^^^^^^^^^^^^^^
 //│ ╟── Abstract class defined here
-//│ ║  l.XX: 	abstract class AbstractCallable() { fun f() }
-//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.XX: 	abstract class AbstractCallable() { fun f(): Int }
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
-//│ abstractCtor = fun AbstractCallable { class: class AbstractCallable }
+//│ abstractCtor = undefined
 
 :e
 let abstractParent = Abstract
@@ -369,9 +389,10 @@ class StoredIncomplete extends abstractParent
 //│ ║  l.+2: 	class StoredIncomplete extends abstractParent
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Member 'foo' requires an implementation
-//│ ║  l.XX: 	abstract class Abstract { fun foo() }
+//│ ║  l.XX: 	abstract class Abstract { fun foo(): Int }
 //│ ╙──      	                              ^^^
-//│ abstractParent = class Abstract
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ abstractParent = undefined
 
 :expect 5
 let abstractParent = Abstract
@@ -414,6 +435,7 @@ class InheritedPrivateRequirement extends PrivateRequirement { fun hidden() = 1 
 //│ ╟── Member 'hidden' requires an implementation
 //│ ║  l.XX: 	abstract class PrivateRequirement { private fun hidden() }
 //│ ╙──      	                                                ^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Different receiver classes can inherit the same declaration without overriding it.
 :expect [1, 1]
@@ -434,7 +456,7 @@ let changingParent = makeParent(4)
 class SavedParent extends changingParent { override fun f() = super.f() }
 set changingParent = makeParent(9)
 new SavedParent().f()
-//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:3742'
+//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4799'
 //│ ╟── The compilation result may be incorrect.
 //│ ╙── This is a compiler bug; please report it to the maintainers.
 //│ = 4
@@ -449,7 +471,7 @@ let changingHolder = Holder(5)
 class SavedNestedParent extends changingHolder.Parent { override fun f() = super.f() }
 set changingHolder = Holder(11)
 new SavedNestedParent().f()
-//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:3742'
+//│ ╔══[INTERNAL ERROR] Compiler reached an unexpected state at 'NewResolver.scala:4799'
 //│ ╟── The compilation result may be incorrect.
 //│ ╙── This is a compiler bug; please report it to the maintainers.
 //│ = 5

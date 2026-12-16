@@ -100,6 +100,7 @@ else
 ) + 3
 //│ = 8
 
+:expect 8
 (if true
   then
     5

@@ -109,6 +109,11 @@ entered
 requireZero([0, [42]])
 //│ = 42
 
+fun sum(pair) =
+  if pair is [x, y] then x + y
+sum([1, 2])
+//│ = 3
+
 fun test(thing) =
   if thing is [] then 0
 
@@ -133,6 +138,16 @@ fun pointSumWithSignature: ([Point]) -> Int
 fun pointSumWithSignature([point]) = point.x + point.y
 pointSumWithSignature([Point(3, 4)])
 //│ = 7
+
+// A separate signature can take a parameter list from a lambda on the right,
+// or leave an extra list for the function it returns.
+:expect [3, 7]
+fun readPoint: ([Point]) -> Int
+fun readPoint = ([point]) => point.x
+fun addPairTo: Int -> (([Int, Int]) -> Int)
+fun addPairTo(n)([x, y]) = n + x + y
+[readPoint([Point(3, 4)]), addPairTo(2)([2, 3])]
+//│ = [3, 7]
 
 // Generic element types remain available through the extracted binding.
 :expect 3
@@ -212,7 +227,7 @@ match_against_different_length([13, 13, 13])
 
 import "../../../mlscript-compile/Option.mls"
 
-open Option
+open Option.{ * }
 
 fun with_the_common_prefix(xs) =
   if xs is

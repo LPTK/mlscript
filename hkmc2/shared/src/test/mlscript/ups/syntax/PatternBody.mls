@@ -14,13 +14,13 @@ pattern BooleanLike = true | false | (0 => false) | (1 => true)
 
 import "../../../mlscript-compile/Stack.mls"
 
-open Stack
+open Stack.{ * }
 
 class Pair[A, B](val fst: A, val snd: B)
 
 :ucs ups
 pattern PlainList(pattern T) = (null => Nil) | (Pair(T as hd, PlainList(T) as tl) => hd :: tl)
-//│ elaborated pattern body: null => Nil‹open› ∨ member:Pair⁰(T⁰ as hd‹hd⁰›, member:PlainList⁰(T⁰) as tl‹tl⁰›) => ::‹open›(hd¹, tl¹)
+//│ elaborated pattern body: null => Nil‹import› ∨ member:Pair⁰(T⁰ as hd‹hd⁰›, member:PlainList⁰(T⁰) as tl‹tl⁰›) => ::‹import›(hd¹, tl¹)
 
 :ucs ups
 // TODO: Decide on the relative operator precedence between `as` and `=>`.
@@ -54,7 +54,7 @@ pattern UselessParameter = x
 
 :ucs ups
 pattern PlainList(pattern T) = (null => Nil) | ([T as hd, PlainList(T) as tl] => hd :: tl)
-//│ elaborated pattern body: null => Nil‹open› ∨ [T³ as hd‹hd²›, member:PlainList¹(T³) as tl‹tl²›] => ::‹open›(hd³, tl³)
+//│ elaborated pattern body: null => Nil‹import› ∨ [T³ as hd‹hd²›, member:PlainList¹(T³) as tl‹tl²›] => ::‹import›(hd³, tl³)
 
 :ucs ups
 pattern Consistent = ((Int as x) | (Str as x)) => x.toString()
@@ -68,18 +68,15 @@ pattern Inconsistent = ~(~(Int as x) | Str) => x.toString()
 //│ ╟── Because the pattern it belongs to is negated.
 //│ ║  l.+1: 	pattern Inconsistent = ~(~(Int as x) | Str) => x.toString()
 //│ ╙──      	                           ^^^^^^^^
-//│ ╔══[COMPILATION ERROR] This selection of member 'toString' has no resolved target
+//│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	pattern Inconsistent = ~(~(Int as x) | Str) => x.toString()
-//│ ╙──      	                                               ^^^^^^^^^^
+//│ ╙──      	                                               ^
 
 :e
 pattern Inconsistent = (~(~((Int as x) => x)) | Str) => x.toString()
-//│ ╔══[COMPILATION ERROR] This selection of member 'toString' has no resolved target
+//│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	pattern Inconsistent = (~(~((Int as x) => x)) | Str) => x.toString()
-//│ ╙──      	                                                        ^^^^^^^^^^
-//│ ╔══[COMPILATION ERROR] This selection of member 'toString' has no resolved target
-//│ ║  l.+1: 	pattern Inconsistent = (~(~((Int as x) => x)) | Str) => x.toString()
-//│ ╙──      	                                                        ^^^^^^^^^^
+//│ ╙──      	                                                        ^
 
 :ucs ups
 pattern Negated = ~(Int | Str)
@@ -93,7 +90,7 @@ pattern BadNegated = ~(Int as x) => x
 //│ ╟── Because the pattern it belongs to is negated.
 //│ ║  l.+1: 	pattern BadNegated = ~(Int as x) => x
 //│ ╙──      	                       ^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Name not found in wildcard opens: x
+//│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	pattern BadNegated = ~(Int as x) => x
 //│ ╙──      	                                    ^
 
@@ -106,8 +103,8 @@ pattern BadNegated = (~(Int as x)) => x
 //│ ╟── Because the pattern it belongs to is negated.
 //│ ║  l.+1: 	pattern BadNegated = (~(Int as x)) => x
 //│ ╙──      	                        ^^^^^^^^
-//│ elaborated pattern body: ¬(member:Int⁰ as x‹›) => x‹open›
-//│ ╔══[COMPILATION ERROR] Name not found in wildcard opens: x
+//│ elaborated pattern body: ¬(member:Int⁰ as x‹›) => x‹import›
+//│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	pattern BadNegated = (~(Int as x)) => x
 //│ ╙──      	                                      ^
 
@@ -120,8 +117,8 @@ pattern BadNegated = (~Pair(Int, x)) => x
 //│ ╟── Because the pattern it belongs to is negated.
 //│ ║  l.+1: 	pattern BadNegated = (~Pair(Int, x)) => x
 //│ ╙──      	                       ^^^^^^^^^^^^
-//│ elaborated pattern body: ¬member:Pair⁰(member:Int⁰, x‹?›) => x‹open›
-//│ ╔══[COMPILATION ERROR] Name not found in wildcard opens: x
+//│ elaborated pattern body: ¬member:Pair⁰(member:Int⁰, x‹?›) => x‹import›
+//│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	pattern BadNegated = (~Pair(Int, x)) => x
 //│ ╙──      	                                        ^
 

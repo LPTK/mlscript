@@ -21,13 +21,8 @@ import scala.annotation.tailrec
 import scala.collection.mutable.LinkedHashMap
 
 
-// TODO factor some logic for other codegen backends
-abstract class CodeBuilder:
-    
-  type Context
-  
-
-class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
+/** Emits JavaScript for one lowered program. */
+class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
   import JSBuilder.*
   private given PostCondAnalysis = new PostCondAnalysis
   
@@ -35,19 +30,10 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   def checkSelections: Bool = false
   def freezeDefinitions: Bool = false
   
-  val builtinOpsBase: Ls[Str] = Ls(
-    "+", "-", "*", "/", "%",
-    "==", "!=", "<", "<=", ">", ">=",
-    "===",
-    "&&", "||")
-  val builtinOpsMap: Map[Str, Str] = (
-    builtinOpsBase.map(op => op -> op).toMap
-    + (";" -> ",")
-  )
-  val needsParens: Set[Str] = Set(",")
-  
   val freeze = if !config.noFreeze then "globalThis.Object.freeze" else ""
   lazy val freezeDefns = if freezeDefinitions && !config.noFreeze then "globalThis.Object.freeze" else ""
+  /** The objects whose class the program reads, which it can then extend or instantiate. */
+  private val objectsWithClassUses = collection.mutable.Set.empty[InnerSymbol]
   private val privateAccessorSymbols = LinkedHashMap.empty[DefinitionSymbol[?], semantics.TempSymbol]
   
   // TODO use this to avoid parens when we generate recomposed expressions later
@@ -65,6 +51,11 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       source = Diagnostic.Source.Compilation))
     doc"(()=>{${mkErr(errMsg)}})()"
   
+  /** Reports `errMsg` at `loc`, returning an expression that throws the error at runtime. */
+  def locatedErrExpr(errMsg: Message, loc: Opt[Loc])(using Raise, Scope): Document =
+    raise(ErrorReport(errMsg -> loc :: Nil, source = Diagnostic.Source.Compilation))
+    doc"(()=>{${mkErr(errMsg)}})()"
+  
   def errStmt(errMsg: Message)(using Raise, Scope): Document =
     raise(ErrorReport(errMsg -> N :: Nil,
       source = Diagnostic.Source.Compilation))
@@ -74,7 +65,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     // Accessor symbols are shared only within this emitted module. Allocating a
     // fresh symbol in an importer cannot reach the defining module's accessor.
     softAssert(ts.getState is State, s"Cannot generate a cross-file access to private member '${ts.nme}'")
-    privateAccessorSymbols.getOrElseUpdate(ts, semantics.TempSymbol(N, erasedType = N, s"${ts.nme}$$accessorSymbol"))
+    privateAccessorSymbols.getOrElseUpdate(ts, semantics.TempSymbol(N, initErasedType = N, s"${ts.nme}$$accessorSymbol"))
   
   /** Private names belong to the containing IR class, shared by its instance and static members.
     * Accesses outside that class's lexical scope need an accessor. */
@@ -89,6 +80,25 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       case S(privates) => doc".#${privates.allocateOrGetName(stored)}"
       case N => doc"[${scope.lookup_!(getPrivateAccessorSymbol(stored), loc)}]"
 
+  /** Whether a member field is stored in a private JavaScript field of its class and read and written
+    * through a generated getter and setter: each public mutable field is, unless its definition is
+    * marked `@js.plainField`, which makes it an ordinary property. A field's initializer and its
+    * class's accessor declarations both consult this property of the field, so they agree.
+    */
+  private def hasBackingField(field: TermSymbol): Bool =
+    (field.k is MutVal) && field.owner.isDefined && !field.isPrivate && !field.annotations.getOrElse(
+      lastWords(s"Missing definition for mutable field '${field.nme}'")).exists(_.isInstanceOf[Annot.PlainField])
+
+  /** The private JavaScript field that stores `field` (see `hasBackingField`), selected from the
+    * receiver `owner`. JavaScript resolves private names lexically, so the selection is valid only
+    * in code emitted inside the class that declares the field, which is where the field's
+    * initializer and accessors are emitted.
+    */
+  private def backingField(owner: InnerSymbol, field: TermSymbol)(using Raise, Scope): Document =
+    val names = privateScopeIn(owner, scope.inScopeClasses).getOrElse:
+      lastWords(s"Backing field '${field.nme}' accessed outside its declaring class")
+    doc"${result(owner.asThis)}.#${names.allocateOrGetName(field)}"
+
   private def withPrivateAccessorDecls(doc: Document)(using Raise, Scope): Document =
     val accessors = (
       privateAccessorSymbols.iterator.toList.sortBy(_._1.uid).map: (ts, sym) =>
@@ -101,8 +111,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     privateAccessorSymbols.iterator.toList.sortBy(_._1.uid).foreach: (_, sym) =>
       scope.allocateOrGetName(sym)
 
-  private def collectExternalPrivateAccessors(p: Program)(using State, Raise): Unit =
-    privateAccessorSymbols.clear()
+  // Scan before emission: an earlier class may need an accessor or a reusable constructor
+  // because of a reference later in the program.
+  locally:
     var inScopeClasses: Set[InnerSymbol] = Set.empty
     def withClass(cls: InnerSymbol)(body: => Unit): Unit =
       val oldClasses = inScopeClasses
@@ -120,6 +131,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       applyBlock(p.main)
       override def applyPath(p: Path): Unit = p match
         case sel @ Select(qual, _) =>
+          p match
+            case ObjectClass(obj) => obj.targetSymbol.flatMap(_.asObj).foreach(objectsWithClassUses += _)
+            case _ => ()
           applyPath(qual)
           note(sel.symbol)
         case _ => super.applyPath(p)
@@ -152,16 +166,24 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         )
       "‹MISSING_PRIVATE_EXPORT_NAME›"
   
-  private def relativeImportPath(path: Str, wd: io.Path): Str =
-    if path.startsWith("/")
-    then "./" + io.Path(path).relativeTo(wd).map(_.toString).getOrElse(path)
-    else path
+  /** Emit a module specifier as a JavaScript string. Compiled files use paths relative to
+    * their output directory, while worksheets load absolute paths. */
+  private def importLiteral(path: Str, wd: Opt[io.Path]): Str =
+    if !path.startsWith("/") then
+      // Host specifiers already have their own meaning, including any query or fragment.
+      // So, we do not use `encodeFilePath`, here.
+      makeStringLiteral(path)
+    else
+      val file = wd.flatMap(base => io.Path(path).relativeTo(base)) match
+        case S(relative) => "./" + relative.toString
+        case N => path
+      makeStringLiteral(encodeFilePath(file))
   
   private case class Imports(
-    defaults: Ls[ImportSymbol -> Str],
+    bindings: Ls[ImportSpec],
     privates: Ls[BlockMemberSymbol -> Str],
   ):
-    def symbols: Ls[ImportSymbol] = defaults.map(_._1) ::: privates.map(_._1)
+    def symbols: Ls[ImportSymbol] = bindings.map(_.local) ::: privates.map(_._1)
   end Imports
   
   
@@ -172,7 +194,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     * from the receiving program's direct import table. This pass follows that provenance after all
     * such transformations have run and adds the imports needed by the emitted JavaScript.
     */
-  private def externalImports(p: Program): Imports =
+  private def externalImports: Imports =
     
     // Top-level scoped symbols are defined by this program, even when their states carry module
     // metadata. In particular, its own default export must not be recovered as an import.
@@ -195,7 +217,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         .sortBy:
           case (sym, path) => externalImportSortKey(sym, path)
     
-    val defaultImports = collection.mutable.Map.empty[ImportSymbol, Str]
+    val bindings = collection.mutable.Map.empty[ImportSymbol, ImportSpec]
     val privateImports = collection.mutable.Map.empty[BlockMemberSymbol, Str]
     
     /** State identity, rather than equal path strings, is the compilation-unit ownership
@@ -206,7 +228,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       if !localSymbols(sym) then
         val originState = sym.getState
         originState.externalModuleImport(sym, State) match
-        case S(ExternalModuleImport.Default(sym, path)) => defaultImports(sym) = path
+        case S(ExternalModuleImport.Public(sym, path, kind)) => bindings(sym) = ImportSpec(sym, path, kind)
         case S(ExternalModuleImport.Private(sym, path)) => privateImports(sym) = path
         case N =>
     
@@ -214,36 +236,34 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       * in definitions, assignments, or metadata must not become imports. `VarSymbol` and
       * `TempSymbol` references can be transitive default imports left in copied IR, while member
       * references can denote either the default export or a private member of a foreign unit. */
-    (new BlockTraverser:
+    new BlockTraverser:
+      applyBlock(p.main)
       override def applyValue(value: Value): Unit = value match
-        case Value.SimpleRef(sym: TempSymbol) => note(sym)
         case Value.SimpleRef(sym: VarSymbol) => note(sym)
         case Value.MemberRef(sym, _) => note(sym)
         case _ =>
-    ).applyBlock(p.main)
     
     // Maps deduplicate repeated references; sorting makes output deterministic across independently
     // elaborated states, where symbol UIDs alone are not globally unique.
     Imports(
-      orderedExternalImports(defaultImports),
+      bindings.valuesIterator.toList.sortBy(imp => externalImportSortKey(imp.local, imp.specifier)),
       orderedExternalImports(privateImports),
     )
   end externalImports
   
   
-  private def bindImports(p: Program)(using Raise, Scope): Imports =
-    val defaults = p.imports.filter: (sym, path) =>
-      scope.bindDefaultImport(sym, path)
-    val external = externalImports(p)
-    val externalDefaults = external.defaults.filter: (sym, path) =>
-      scope.bindDefaultImport(sym, path)
+  private def bindImports()(using Raise, Scope): Imports =
+    def bind(imp: ImportSpec): Bool = scope.bindImport(imp.local, imp.specifier, imp.kind)
+    val direct = p.imports.filter(bind)
+    val external = externalImports
+    val recovered = external.bindings.filter(bind)
     val privates = external.privates.filter: (sym, _) =>
       scope.lookup(sym).isEmpty
     privates.foreach: (sym, _) =>
       scope.allocateName(sym)
-    Imports(defaults ::: externalDefaults, privates)
+    Imports(direct ::: recovered, privates)
 
-  private def ownCompilationUnitSymbols(p: Program): Ls[BlockMemberSymbol] =
+  private def ownCompilationUnitSymbols: Ls[BlockMemberSymbol] =
     p.main match
     case Scoped(syms, body) =>
       val freeVars = body.freeVars
@@ -255,6 +275,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case _ => Nil
   
   def runtimeVar(using Raise, Scope): Document = scope.lookup_!(State.runtimeSymbol, N)
+  private def unitValue(using Raise, Scope): Document = doc"$runtimeVar.Unit"
   
   def argument(a: Arg)(using Raise, Scope): Document =
     val spd = a.spread match
@@ -270,9 +291,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     paramLists match
     case Nil => body
     case params :: Nil =>
-      Return(Lambda(params, body)(if generator then Annot.Generator()(N) :: Nil else Nil, N))
+      Return(Lambda(params, body)(N, if generator then Annot.Generator()(N) :: Nil else Nil, N))
     case params :: rest =>
-      Return(Lambda(params, curriedFunctionBody(rest, body, generator))(Nil, N))
+      Return(Lambda(params, curriedFunctionBody(rest, body, generator))(S(ErasedType.Function(S(false))), Nil, N))
 
   /** Looks through the casts that a JS program does not materialize. */
   @tailrec
@@ -287,7 +308,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   def fieldSelect(s: Str): Document = escapeField(s, ".")
   def escapeField(s: Str, defaultPrefix: Str): Document =
     if JSBuilder.isValidFieldName(s) then doc"$defaultPrefix$s"
-    else s.toIntOption match
+    else MemberKey.index(s) match
       case S(index) => doc"[$index]"
       case N => doc"[${JSBuilder.makeStringLiteral(s)}]"
   
@@ -302,21 +323,45 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case s: Select if s.sanitize => doc"(${res})"
     case _ => res
   
+  /** The JS expression of literal `lit`. */
+  private def literal(lit: syntax.Literal): Str = lit match
+    case Tree.MachineNumLit(num) => machineNumLiteral(num)
+    case _ => lit.idStr
+  
+  @tailrec
+  private def isWasmIntrinsic(path: Path): Bool = path match
+    case Select(qual, _) => isWasmIntrinsic(qual)
+    case Value.MemberRef(_, Elaborator.ctx.builtins.wasm.module) => true
+    case _ => false
+
   def result(r: Result)(using Raise, Scope): Document = r match
     case Value.This(ts: semantics.ModuleOrObjectSymbol) if ts.asMod.isDefined =>
       // * Module self-references use the module name itself instead of `this`
       scope.lookup_!(ts, r.toLoc)
     case Value.This(sym) => scope.findThis_!(sym)
     case Value.Lit(Tree.StrLit(value)) => makeStringLiteral(value)
-    case Value.Lit(lit) => lit.idStr
+    case Value.MemberRef(_, Elaborator.ctx.builtins.Unit) => unitValue
+    case Value.Lit(lit) => literal(lit)
     case Value.MemberRef(bms, disamb) =>
       if disamb.shouldBeLifted then doc"${scope.lookup_!(bms, bms.toLoc)}.class"
       else scope.lookup_!(bms, r.toLoc)
     case Value.SimpleRef(l: BuiltinSymbol) =>
-      if l.nullary then l.nme
-      else errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
-    case Value.SimpleRef(l) => scope.lookup_!(l, r.toLoc)
-    case Cast(value, _, _) => result(value)
+      errExpr(msg"Illegal reference to builtin symbol '${l.nme}'")
+    case Value.SimpleRef(l) => scope.lookupBinding_!(l, r.toLoc) match
+      case name: Str => name
+      case Scope.DefaultOrNamespace(name) =>
+        // Read the export at the use site. A module in a cycle may not have initialized
+        // it when its importer starts, and an explicit null or undefined is a valid default.
+        doc"""("default" in $name ? $name.default : $name)"""
+    case Cast(value, target, check) =>
+      val valueDoc = result(value)
+      config.target match
+        case CompilationTarget.JS(true) =>
+          // Escaped source identifiers can contain line breaks and comment terminators. Keep the annotation
+          // on one line and inside its comment, without adding expression wrappers that affect JS syntax.
+          val name = escapeStringCharacters(target.describe).replace("*/", "* /")
+          doc"${valueDoc} /* as${if check then "!" else "!!"} $name */"
+        case _ => valueDoc
     case Call(Value.SimpleRef(l: BuiltinSymbol), (lhs :: rhs :: Nil) :: Nil) if !l.functionLike =>
       if l.binary then
         val res = doc"${operand(lhs)} ${l.nme} ${operand(rhs)}"
@@ -344,6 +389,8 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       if c.metadata.isMlsFun then
         if checkMLsCalls then doc"$runtimeVar.checkCall($calls)" else calls
       else doc"$runtimeVar.safeCall($calls)"
+    case c @ Call(fun, _) if isWasmIntrinsic(fun) =>
+      locatedErrExpr(msg"WebAssembly intrinsics are not available when targeting JavaScript", c.toLoc)
     case c @ Call(fun, argss) =>
       val base = subexpression(fun)
       val calls = argss.foldLeft(base): (acc, args) =>
@@ -364,6 +411,12 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       else doc"($params) => ${ braced(bodyDoc) }"
     case s @ SuperSelect(qual, base, key) =>
       doc"Reflect.get(${resultQual(base)}.prototype, ${result(key)}, ${result(qual)})"
+    // * JS represents the `Int64` values as `BigInt`s, and the values of the other fixed-size number types as numbers.
+    case MachineNumValueRead(tpe, qual) => tpe match
+      case syntax.MachineNumType.Int64 => doc"globalThis.Number(${result(qual)})"
+      // Erasing `.value` can expose a literal as the receiver of another selection.
+      // `1.toString()` is invalid JS and `-1.5.toString()` negates the result of the call.
+      case _ => resultQual(qual)
     case s @ Select(qual, id) => 
       val checkCurrentSelection = checkSelections && s.sanitize
       val dotClass = s.symbol match
@@ -371,12 +424,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         case _ => doc""
       val field = s.symbol.flatMap(selectPrivateField(_, s.toLoc))
       val name = symbolicSuffixBase(id.name).getOrElse(id.name)
-      val fieldDoc = field.getOrElse:
-        if isValidFieldName(name)
-        then doc".$name"
-        else name.toIntOption match
-          case S(index) => doc"[$index]"
-          case N => doc"[${makeStringLiteral(name)}]"
+      val fieldDoc = field.getOrElse(fieldSelect(name))
       val qualJS = resultQual(qual)
       val sel = doc"${qualJS}${fieldDoc}${dotClass}"
       if checkCurrentSelection then
@@ -395,10 +443,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       val inner = doc"new $calls"
       if mut then inner else doc"$freeze(${inner})"
     case Tuple(mut, es) if es.isEmpty => if mut then "[]" else doc"$freeze([])"
-    case Tuple(mut, es) =>
+    case tuple @ Tuple(mut, es) =>
       val inner =
-        val lazyConcat = es.exists(!_.spread.fold(true)(_.isEager))
-        if lazyConcat
+        if tuple.hasLazySpread
         then doc"$runtimeVar.Tuple.lazyConcat(${es.map(argument).mkDocument(doc", ")})"
         else bracketed("[", "]", insertBreak = true):
           es.map(argument).mkDocument(doc", # ")
@@ -495,10 +542,10 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     t match
     case Assign(NoSymbol, r, rst) =>
       doc" # ${result(r)};${returningTerm(rst, endSemi)}"
-    case Assign(l: (LocalVarSymbol | TermSymbol), r, rst) =>
+    case assign @ Assign(l: (LocalVarSymbol | TermSymbol), r, rst) =>
       doc" # ${
           result(l.asPath.withLoc(N)) // TODO: improve location
-        } = ${result(r)};${returningTerm(rst, endSemi)}"
+        } = ${result(r)};${returningTerm(SpecializedSwitch.followingAssignment(assign), endSemi)}"
     case assign @ AssignField(p, n, r, rst) =>
       val field = assign.symbol match
         case S(member: DefinitionSymbol[?]) => selectPrivateField(member, n.toLoc)
@@ -517,6 +564,9 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         tsym.owner match
         case N =>
           doc"${scope.lookup_!(sym, sym.toLoc)} = ${result(p)};${returningTerm(rst, endSemi)}"
+        case S(owner) if hasBackingField(tsym) =>
+          // A virtual setter could reach a subclass whose private fields JavaScript installs only after super().
+          doc"${backingField(owner, tsym)} = ${result(p)};${returningTerm(rst, endSemi)}"
         case S(owner) =>
           val thisDoc = mkThis(owner)
           val nme = sym.nme
@@ -567,7 +617,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
               // * which is not meaningful, here.
               doc"${scope.lookup_!(sym, dSym.toLoc)} = (undefined, $functionKeyword ($params) ${ braced(bodyDoc) });"
             
-          case ClsLikeDefn(ownr, isym, sym, ctorSym, kind, paramsOpt, auxParams, par, mtds,
+          case clsDef @ ClsLikeDefn(ownr, isym, sym, ctorSym, kind, paramsOpt, auxParams, par, mtds,
               privFlds, pubFlds, preCtor, ctor, modo, bufferable, termCompanion, clsMethodKeys)
           =>
             // After ClassParamFlattener, all classes have paramsOpt = N and exactly one auxParams entry.
@@ -576,7 +626,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
             assert(auxParams.sizeCompare(1) == 0,
               s"JSBuilder: expected exactly one auxParams entry after flattening for class ${sym.nme}")
             val backendParamList = auxParams.head
-            val ctorParams = backendParamList.paramSyms.map(p => p -> scope.allocateName(p))
+            val ctorParams = backendParamList.paramSyms.map(p => scope.allocateName(p))
             val sourceParamsOpt = isym.defn.flatMap(_.paramsOpt)
             
             // Parameterized classes have a generated constructor function; bare classes can
@@ -612,12 +662,8 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
             def mkPrivs(pubFlds: Ls[BlockMemberSymbol -> TermSymbol], privFlds: Ls[TermSymbol],
                   methods: Ls[FunDefn], ctor: Block,
                   mtdPrefix: Str, owner: InnerSymbol)(using Scope): Document =
-              // * Note: the non-mut-val parts of `pubFlds` are not used because in JS, fields are not declared
-              val mutPubFields =
-                pubFlds.collect:
-                  case (_, sym) if sym.k is MutVal =>
-                    sym -> TermSymbol(
-                      syntax.LetBind, S(owner), Tree.Ident(sym.nme), erasedType = sym.erasedType)
+              // * Note: the other parts of `pubFlds` are not used because in JS, fields are not declared
+              val accessorFields = pubFlds.collect { case (_, sym) if hasBackingField(sym) => sym }
               // Explicit function companions already declare their private method slots.
               // Other nested class bindings need fields declared in this receiver's class.
               val classFields = collection.mutable.ListBuffer.empty[DefinitionSymbol[?]]
@@ -630,19 +676,19 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                       // softAssert(!classFields.contains(stored), s"Duplicate private class field '${stored.nme}'")
                       classFields += stored
                   case _ => super.applyDefn(defn)
-              val allPrivFlds = privFlds ++ mutPubFields.map(_._2) ++ classFields.toList
-              val privDecls = allPrivFlds.map: fld =>
+              val allPrivFlds = privFlds.iterator.++(accessorFields).++(classFields).toArray
+              val privDecls = allPrivFlds.iterator.map: fld =>
                 doc" # $mtdPrefix#${isym.privatesScope.allocateOrGetName(fld)};"
               def privateOwnerQual(sym: DefinitionSymbol[?]) =
                 val owner = MemberStorage.privateOwner(sym).getOrElse(lastWords(s"Expected private member $sym"))
                 result(owner.asThis)
-              val accessors = mutPubFields.flatMap: (valSym, letSym) =>
-                doc" # ${mtdPrefix}get ${escapeField(valSym.name, "")
-                  }() { return ${privateOwnerQual(letSym) }${selectPrivateField(letSym, letSym.toLoc).get}; }"
-                :: doc" # ${mtdPrefix}set ${escapeField(valSym.name, "")
-                  }(value) { ${privateOwnerQual(letSym)}${selectPrivateField(letSym, letSym.toLoc).get} = value; }"
+              val accessors = accessorFields.iterator.flatMap: field =>
+                val name = escapeField(field.name, "")
+                val storage = backingField(owner, field)
+                doc" # ${mtdPrefix}get $name() { return $storage; }"
+                :: doc" # ${mtdPrefix}set $name(value) { $storage = value; }"
                 :: Nil
-              val privateAccessors = allPrivFlds.filter(privateAccessorSymbols.contains).flatMap: fld =>
+              val privateAccessors = allPrivFlds.iterator.filter(privateAccessorSymbols.contains).flatMap: fld =>
                 doc" # ${mtdPrefix}get [${scope.lookup_!(getPrivateAccessorSymbol(fld), fld.toLoc)}]() { return ${
                     privateOwnerQual(fld)
                   }${
@@ -654,7 +700,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                     selectPrivateField(fld, fld.toLoc).get
                   } = value; }"
                 :: Nil
-              val privateMethodAccessors = methods.filter(td =>
+              val privateMethodAccessors = methods.iterator.filter(td =>
                 td.dSym.isPrivate && privateAccessorSymbols.contains(td.dSym)
               ).flatMap: td =>
                 doc" # ${mtdPrefix}get [${scope.lookup_!(getPrivateAccessorSymbol(td.dSym), td.dSym.toLoc)}]() { return ${
@@ -662,7 +708,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
                   }${
                     selectPrivateField(td.dSym, td.dSym.toLoc).get
                   }; }" :: Nil
-              (privDecls ::: accessors ::: privateAccessors ::: privateMethodAccessors).mkDocument(doc"")
+              (privDecls ++ accessors ++ privateAccessors ++ privateMethodAccessors).mkDocument(doc"")
             
             val modDoc = modo match
               case N => doc""
@@ -685,43 +731,65 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
             
             val privs = mkPrivs(pubFlds, privFlds, mtds, preCtor ~ ctor, mtdPrefix, isym)
             
-            val isSingleton = (kind is syntax.Obj) || (kind is syntax.Pat)
-            
-            val (singletonInit, singletonFreeze) =
-              if isSingleton
-              then
-                val fz = doc" # $freeze(this);"
-                (doc" # $binding = this;", fz)
-              else (doc"", doc"")
-            
-            val ctorCode = scope.nest.givenIn:
+            val isSingleton = clsDef.isSingleton
+            // The constructor of an object runs again for the instances of its subclasses and for those
+            // that `new` creates from its class. Checked construction of a sealed object can only
+            // come from a local subclass, whose parent reference reads the object's class.
+            val reusable = (kind is syntax.Obj) &&
+              (objectsWithClassUses.contains(isym) || Inheritance.hasModifier(clsDef.annotations, syntax.Keyword.`open`))
+            val className = scope.lookup_!(isym, isym.toLoc)
+            val ctorBod = scope.nest.givenIn:
               val preCtorCode = nonNestedScoped(preCtor)(bd => block(bd, true))
               val defaultSuperCall = if par.isDefined && preCtor.isEmpty then doc" # super();" else doc""
-              doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode$singletonInit${nonNestedScoped(ctor)(bd => block(bd, endSemi = true))}${
-                  kind match
-                  case syntax.Obj =>
-                    doc" # ${defineProperty(doc"this", "class", doc"${scope.lookup_!(isym, isym.toLoc)}")};"
-                  case _ => ""
-                }$singletonFreeze"
-            
-            val ctorBod = {{
-                doc" # static " :: braced:
-                  val v = result(isym.asThis)
-                  if isSingleton
-                  then doc" # new $v"
-                  else
-                    ownr match
-                    case S(owner) =>
-                      val target = Select(owner.asThis, Tree.Ident(sym.nme))(S(isym), isym.toLoc)(false)
-                      doc" # ${result(target)} = $v"
-                    case N =>
-                      doc" # ${result(sym.asMemberRef(isym))} = $v"
-              }} :: (
+              val beforeFields = doc"${normalizeOptionalParams(backendParamList)}$defaultSuperCall$preCtorCode"
+              val fields = nonNestedScoped(ctor)(bd => block(bd, endSemi = true))
+              val v = result(isym.asThis)
+              // The static block freezes the singleton that it creates. The constructor cannot freeze
+              // `this`, as it also runs for the instances of subclasses, which then define their own fields.
+              val staticInit = braced:
+                if isSingleton then doc" # $freeze(new $v)"
+                else
+                  ownr match
+                  case S(owner) =>
+                    val target = owner.asThis.sel(isym).withLoc(isym.toLoc)
+                    doc" # ${result(target)} = $v"
+                  case N =>
+                    doc" # ${result(sym.asMemberRef(isym))} = $v"
+              // The `class` property follows the binding directly, as the object's fields can already
+              // use it: a pattern that names the object tests `instanceof` against that property,
+              // and a subclass declared in the object's body extends it.
+              val bind =
+                (if isSingleton then doc" # $binding = this;" else doc"") ::
+                (if kind is syntax.Obj then doc" # ${defineProperty(doc"this", ObjectClass.propertyName, doc"$className")};" else doc"")
+              val (flag, ctorCode) =
+                if reusable then
+                  // The static block makes the first instance, which is the singleton. Later instances and
+                  // those of subclasses run the same constructor, which must not bind the name to them.
+                  // The constructor reads the flag and clears it for the singleton before `super()`, as the
+                  // constructor of a parent can create another instance, and binds the name after `super()`,
+                  // which defines `this`.
+                  val pending = isym.privatesScope.allocateOrGetName(isym, "pending$")
+                  val singleton = scope.allocateName(TempSymbol(N, initErasedType = N, "singleton"))
+                  val enter = doc" # const $singleton = $className.#$pending; # if ($singleton) $className.#$pending = false;"
+                  (doc" # static #$pending = true;", doc"$enter$beforeFields # if ($singleton) ${braced(bind)}$fields")
+                else
+                  val check = if (kind is syntax.Obj) && config.sanityChecks.isDefined then
+                    // A separately compiled `new!` can call this constructor again. Check at the write,
+                    // after any user code in super(), so we cannot overwrite a published singleton.
+                    val occupied = ownr match
+                      // A public slot can shadow a property on the enclosing receiver's prototype.
+                      case S(owner) if MemberStorage.privateOwner(isym).isEmpty =>
+                        doc"globalThis.Object.hasOwn(${result(owner.asThis)}, ${sym.nme.escaped})"
+                      case _ => doc"$binding !== void 0"
+                    doc" # if ($occupied) ${mkErr(msg"Object '${sym.nme}' has already been initialized.")};"
+                  else doc""
+                  (doc"", doc"$beforeFields$check$bind$fields")
+              val constructor =
                 if ctorCode.isEmpty then doc""
-                else doc" # constructor(${ctorParams.unzip._2.mkDocument(", ")}) " :: braced(ctorCode)
-              )
+                else doc" # constructor(${ctorParams.mkDocument(", ")}) " :: braced(ctorCode)
+              doc"$flag # static $staticInit$constructor"
             
-            val clsJS = doc"class ${scope.lookup_!(isym, isym.toLoc)}${
+            val clsJS = doc"class $className${
                 par.map(p => doc" extends ${
                   result(p)
                 }").getOrElse("")
@@ -808,7 +876,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       
       doc" # $resJS"
       
-    case Return(Value.Lit(UnitLit(false))) => doc" # return $runtimeVar.Unit$mkSemi"
+    case Return(Value.Lit(UnitLit(false))) => doc" # return $unitValue$mkSemi"
     case Return(res) => doc" # return ${result(res)}${mkSemi}"
     
     case Match(scrut, Nil, els, rest) =>
@@ -819,7 +887,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     case Match(scrut, (Case.Lit(lit), End(msg)) :: Nil, S(el), rest) =>
       val sd = result(scrut)
       val e = braced(nonBracedScoped(el)(res => returningTerm(res, endSemi = false)))
-      doc" # if ($sd !== ${lit.idStr}) $e" :: returningTerm(rest, endSemi)
+      doc" # if ($sd !== ${literal(lit)}) $e" :: returningTerm(rest, endSemi)
     case SpecializedSwitch(scrut, cases, dflt, rest) =>
       val switchBod = cases.foldLeft(doc""): (acc, arm) =>
         val needsBreak = arm.isInstanceOf[SwitchCase.ExplicitBreak]
@@ -839,10 +907,10 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
       // * Parenthesize the scrutinee for property access when it's a numeric literal, since things like `12.length`
       // * are invalid JS (the `.` is parsed as a decimal point).
       def sdProp = throughCasts(scrut) match
-        case Value.Lit(Tree.IntLit(_) | Tree.DecLit(_)) => doc"($sd)"
+        case Value.Lit(Tree.IntLit(_) | Tree.DecLit(_) | Tree.MachineNumLit(_)) => doc"($sd)"
         case _ => sd
       def cond(cse: Case) = cse match
-        case Case.Lit(lit) => doc"$sd === ${lit.idStr}"
+        case Case.Lit(lit) => doc"$sd === ${literal(lit)}"
         case Case.Cls(cls, pth) => cls match
           // case _: semantics.ModuleSymbol => doc"=== ${result(pth)}"
           // [invariant:0] If the class represented by `cls` does not exist at
@@ -855,6 +923,11 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
           case Elaborator.ctx.builtins.Symbol => doc"typeof $sd === 'symbol'"
           case Elaborator.ctx.builtins.TypedArray =>
             doc"globalThis.ArrayBuffer.isView($sd) && !($sd instanceof globalThis.DataView)"
+          // * JS represents the values of these types as numbers and `BigInt`s, like those of other types.
+          case cls: ClassSymbol if Elaborator.ctx.builtins.machineNumType(cls).isDefined =>
+            locatedErrExpr(
+              msg"Pattern matching against class '${cls.nme}' is not supported when targeting JavaScript",
+              pth.toLoc)
           case modOrObj: ModuleOrObjectSymbol =>
             if modOrObj.tree.k is syntax.Mod then
               // * A module value is the module's singleton binding, so the test is identity rather than `instanceof`
@@ -951,7 +1024,7 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
     *     `foo1 = function foo() { return foo1(); }`
     *   but the result has the same semantics.
     *  */
-  def reserveNames(p: Program)(using Scope, Raise): Unit =
+  private def reserveNames()(using Scope, Raise): Unit =
     def go(blk: Block): Unit = tl.trace(dbg"avoidNames ${blk.showAsPlain.take(100)}..."):
       blk match
       case Define(defn, rest) =>
@@ -974,31 +1047,36 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
   // * TODO: make JSBuilder never raise;
   // *    Currently, it may raise if the IR is invalid (symbol not defined).
   // *    Instead, run an IR well-formedness checking pass before the backend codegen.
-  def program(p: Program, exprt: Opt[BlockMemberSymbol], modulePath: io.Path)(using Raise, Scope): Document =
+  def program(exprt: Opt[BlockMemberSymbol], modulePath: io.Path)(using Raise, Scope): Document =
+    // Only a worksheet has a caller to receive the final expression. A module
+    // evaluates it for effects, leaving returns inside functions untouched.
+    val main = p.main.mapReturn:
+      case Return(res) => Assign(NoSymbol, res, End())
     scope.allocateName(State.definitionMetadataSymbol)
     scope.allocateName(State.prettyPrintSymbol)
     doc"""const ${scope.lookup_!(State.definitionMetadataSymbol, N)} = globalThis.Symbol.for("mlscript.definitionMetadata");"""
       :/: doc"""const ${scope.lookup_!(State.prettyPrintSymbol, N)} = globalThis.Symbol.for("mlscript.prettyPrint");"""
-      :/: programBodyImpl(p, exprt, modulePath.up, exportPrivates = true)
+      :/: programBodyImpl(main, exprt, modulePath.up, exportPrivates = true)
   
-  def programBody(p: Program, exprt: Opt[BlockMemberSymbol], wd: io.Path)(using Raise, Scope): Document =
-    programBodyImpl(p, exprt, wd, exportPrivates = false)
+  def programBody(exprt: Opt[BlockMemberSymbol], wd: io.Path)(using Raise, Scope): Document =
+    programBodyImpl(p.main, exprt, wd, exportPrivates = false)
 
-  private def programBodyImpl(p: Program, exprt: Opt[BlockMemberSymbol], wd: io.Path, exportPrivates: Bool)
+  private def programBodyImpl(main: Block, exprt: Opt[BlockMemberSymbol], wd: io.Path, exportPrivates: Bool)
       (using Raise, Scope): Document =
-    collectExternalPrivateAccessors(p)
     allocatePrivateAccessorNames()
-    reserveNames(p)
-    val imports = bindImports(p)
+    reserveNames()
+    val imports = bindImports()
     // Generate import statements.
-    val imps = imports.defaults.map: (sym, path) =>
-      val relPath = relativeImportPath(path, wd)
-      doc"""import ${scope.lookup_!(sym, N)} from "${relPath}";"""
+    val imps = imports.bindings.map: imp =>
+      val path = importLiteral(imp.specifier, S(wd))
+      val name = scope.lookup_!(imp.local, N)
+      imp.kind match
+      case ImportKind.Default => doc"import $name from $path;"
+      case ImportKind.Namespace | ImportKind.DefaultOrNamespace => doc"import * as $name from $path;"
     val privateImps = imports.privates.map: (sym, path) =>
-      val relPath = relativeImportPath(path, wd)
-      doc"""import { ${modulePrivateExportName(sym)} as ${scope.lookup_!(sym, N)} } from "${relPath}";"""
-    val bodyDoc = nonNestedScoped(p.main)(block(_, endSemi = false)).stripBreaks
-    val privateExports = (if exportPrivates then ownCompilationUnitSymbols(p) else Nil).map: sym =>
+      doc"""import { ${modulePrivateExportName(sym)} as ${scope.lookup_!(sym, N)} } from ${importLiteral(path, S(wd))};"""
+    val bodyDoc = nonNestedScoped(main)(block(_, endSemi = false)).stripBreaks
+    val privateExports = (if exportPrivates then ownCompilationUnitSymbols else Nil).map: sym =>
       doc"""export { ${scope.lookup_!(sym, sym.toLoc)} as ${modulePrivateExportName(sym)} };"""
     withPrivateAccessorDecls((imps ::: privateImps).mkDocument(doc" # "))
     :/: bodyDoc
@@ -1009,20 +1087,23 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
         doc"\nexport default ${scope.lookup_!(sym, sym.toLoc)};\n"
       case N => doc""
   
-  def worksheet(p: Program)(using Raise, Scope): (Document, Document) =
-    collectExternalPrivateAccessors(p)
+  def worksheet()(using Raise, Scope): (Document, Document) =
     allocatePrivateAccessorNames()
-    reserveNames(p)
-    val imports = bindImports(p)
+    reserveNames()
+    val imports = bindImports()
     val importedScopedSymbols: Set[ScopedSymbol] =
-      p.imports.iterator.map(_._1).toSet
+      p.imports.iterator.map(_.local).toSet
     val importBindings: Ls[ImportSymbol -> Str] =
       imports.symbols.map(sym => sym -> scope.lookup_!(sym, N))
     val imps =
-      imports.defaults.map: (sym, path) =>
-        doc"""${scope.lookup_!(sym, N)} = await import("${path}").then(m => m.default ?? m);"""
+      imports.bindings.map: imp =>
+        val name = scope.lookup_!(imp.local, N)
+        val load = doc"await import(${importLiteral(imp.specifier, N)})"
+        imp.kind match
+        case ImportKind.Default => doc"$name = ($load).default;"
+        case ImportKind.Namespace | ImportKind.DefaultOrNamespace => doc"$name = $load;"
       ::: imports.privates.map: (sym, path) =>
-        doc"""${scope.lookup_!(sym, N)} = await import("${path}").then(m => m.${modulePrivateExportName(sym)});"""
+        doc"""${scope.lookup_!(sym, N)} = (await import(${importLiteral(path, N)})).${modulePrivateExportName(sym)};"""
     p.main match
     case Scoped(syms, body) =>
       val fvs = body.freeVars
@@ -1097,6 +1178,17 @@ class JSBuilder(using Config, TL, State, Ctx) extends CodeBuilder:
 
 object JSBuilder:
   
+  val builtinOpsBase: Ls[Str] = Ls(
+    "+", "-", "*", "/", "%",
+    "==", "!=", "<", "<=", ">", ">=",
+    "===",
+    "&&", "||")
+  val builtinOpsMap: Map[Str, Str] = (
+    builtinOpsBase.iterator.map(op => op -> op).toMap
+    + (";" -> ",")
+  )
+  val needsParens: Set[Str] = Set.single(",")
+
   def isValidIdentifier(s: Str): Bool = identifierPattern.matches(s) && !keywords.contains(s)
   
   // in this case, a keyword can be used as a field name
@@ -1104,7 +1196,8 @@ object JSBuilder:
   def isValidFieldName(s: Str): Bool = identifierPattern.matches(s)
   
   val keywords: Set[Str] = Set(
-    // Reserved keywords as of ECMAScript 2015
+    // Module code reserves await even outside async functions.
+    "await",
     "break",
     "case",
     "catch",
@@ -1116,8 +1209,10 @@ object JSBuilder:
     "delete",
     "do",
     "else",
+    "enum",
     "export",
     "extends",
+    "false",
     "finally",
     "for",
     "function",
@@ -1126,11 +1221,13 @@ object JSBuilder:
     "in",
     "instanceof",
     "new",
+    "null",
     "return",
     "super",
     "switch",
     "this",
     "throw",
+    "true",
     "try",
     "typeof",
     "var",
@@ -1138,11 +1235,18 @@ object JSBuilder:
     "while",
     "with",
     "yield",
-    // The following are reserved as future keywords by the ECMAScript specification.
-    // They have no special functionality at present, but they might at some future time,
-    // so they cannot be used as identifiers. These are always reserved:
-    "enum",
-    // The following are only reserved when they are found in strict mode code:
+    // Strict mode applies to all ES modules and forbids these binding names.
+    "implements",
+    "interface",
+    "let",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "static",
+    "arguments",
+    "eval",
+    // Keep escaping words reserved by earlier ECMAScript editions.
     "abstract",
     "boolean",
     "byte",
@@ -1151,23 +1255,37 @@ object JSBuilder:
     "final",
     "float",
     "goto",
-    "implements",
     "int",
     "long",
     "native",
-    "package",
-    "protected",
     "short",
-    "static",
     "synchronized",
     "throws",
     "transient",
     "volatile",
-    // not a keyword, but cannot be declared as identifier in strict mode
-    "arguments",
-    "eval",
   )
   
+  /** The JS expression of the fixed-size number `num`: a `BigInt` for an `Int64`, and otherwise a number,
+    * which is exact for a `Float32` since every `f32` value is a JS number. */
+  def machineNumLiteral(num: syntax.MachineNum): Str = num match
+    case syntax.MachineNum.Int31(value) => value.toString
+    case syntax.MachineNum.Int32(value) => value.toString
+    case syntax.MachineNum.Int64(value) => s"${value}n"
+    case syntax.MachineNum.Float32(value) => value.toDouble.toString
+    case syntax.MachineNum.Float64(value) => value.toString
+  
+  /** Encode a filesystem path as a URL path for an ES module import or a loader resource. */
+  private[codegen] def encodeFilePath(path: Str): Str =
+    // URL escaping is separate from JavaScript string escaping. In particular, # and % in
+    // actual filenames must not turn into a fragment or an already-encoded URL component.
+    def unreserved(n: Int): Bool =
+      n >= 65 && n <= 90 || n >= 97 && n <= 122 || n >= 48 && n <= 57 || "-._~/".contains(n.toChar)
+    if path.forall(c => unreserved(c.toInt)) then path
+    else path.getBytes("UTF-8").iterator.map: byte =>
+      val n = byte & 255
+      if unreserved(n) then n.toChar.toString else f"%%$n%02X"
+    .mkString
+
   def makeStringLiteral(s: Str): Str =
     s"\"${escapeStringCharacters(s)}\""
   
@@ -1215,7 +1333,7 @@ trait JSBuilderArgNumSanityChecks(using TL, Config, Elaborator.State)
   override def checkSelections: Bool = instrument
   override def freezeDefinitions: Bool = instrument
   
-  val functionParamVarargSymbol = semantics.TempSymbol(N, erasedType = N, "args")
+  val functionParamVarargSymbol = semantics.TempSymbol(N, initErasedType = N, "args")
   
   override def setupFunction(name: Option[Str], params: LoweredParamList, body: Block, isLambda: Bool)(using Raise, Scope): (Document, Document) =
     // * We used to instrument `fun f(x, y) = x + y` into something like

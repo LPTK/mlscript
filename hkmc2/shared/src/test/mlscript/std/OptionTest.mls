@@ -2,7 +2,7 @@
 :js
 
 import "../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 
 // Constructor aliases and inherited methods replace the prototype's wrappers.
 fun some[A](value: A): Option[A] = Some(value)

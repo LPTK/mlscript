@@ -2,7 +2,7 @@
 :js
 :checkIR
 
-open annotations { inline }
+open annotations.{ inline }
 
 @inline
 fun choose(x: Int): Int = if x is
@@ -37,17 +37,17 @@ fun retainConsumer(x: Int): Int -> Int =
 //│ = [4, -3, -2]
 
 import "../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 
 // Inlining the option methods leaves a closure definition in a consumer arm
 // while its binding remains in the enclosing scope.
 fun scan(text: Str, at: Int): Option[[Int, Int]] =
   fun loop(acc, i: Int): Option[[Int, Int]] = if
     i < 0 then None
-    i >= text.length then acc.map(n => [n, i])
+    i >= text.length then Option.flatMap(acc, n => Some([n, i]))
     let c = text.charCodeAt(i)
     (48 <= c) && (c <= 57) then loop(Some(Option.getOrElse(acc, 0) * 10 + c - 48), i + 1)
-    else acc.map(n => [n, i])
+    else Option.flatMap(acc, n => Some([n, i]))
   loop(None, at)
 
 :expect ["None", "Some([123, 4])", "Some([2, 2])", "None"]

@@ -77,7 +77,7 @@ fun f(x, y) = if x is
     Tru and x is Fals then true
     Fals and x is Tru then false
 
-fun h(x, y, p) = if
+fun h(x, y, p: Any -> Bool) = if
   x and p(x) then 0
   y is
     Tru then 1

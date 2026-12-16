@@ -25,6 +25,38 @@ class IndirectChild extends SealedClasses.OpenChild
 [new OpenChild().value(), new AbstractChild().value(), new IndirectChild().value()]
 //│ = [2, 4, 1]
 
+// An imported open object supplies a class while keeping its own singleton binding.
+:expect [5, 5, 6]
+object Custom extends SealedClasses.Default with
+  override fun value() = super.value() + 1
+[SealedClasses.Default.value(), new SealedClasses.Default().value(), Custom.value()]
+//│ = [5, 5, 6]
+
+// The defining unit enables sanity checks. An unchecked second construction cannot replace its singleton.
+let original = SealedClasses.LocalOnly
+let foreignClass = SealedClasses.LocalOnly.class
+//│ foreignClass = object LocalOnly
+//│ original = LocalOnly
+
+:re
+new! foreignClass
+//│ ═══[RUNTIME ERROR] Error: Object 'LocalOnly' has already been initialized.
+
+:expect true
+original === SealedClasses.LocalOnly
+//│ = true
+
+:e
+class InvalidObject extends SealedClasses.LocalOnly
+//│ ╔══[COMPILATION ERROR] Cannot extend sealed object 'LocalOnly' outside its compilation unit
+//│ ║  l.+1: 	class InvalidObject extends SealedClasses.LocalOnly
+//│ ║        	                            ^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Object 'LocalOnly' is defined here; declare it 'open' to allow external subclasses
+//│ ║  in ../../mlscript-compile/SealedClasses.mls
+//│ ║  l.XX: 	  object LocalOnly
+//│ ╙──      	  ^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
 :e
 class Invalid extends SealedClasses.Closed
 //│ ╔══[COMPILATION ERROR] Cannot extend sealed class 'Closed' outside its compilation unit
@@ -34,6 +66,7 @@ class Invalid extends SealedClasses.Closed
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Neither modifier on the subclass grants access to a sealed parent.
 :e
@@ -45,6 +78,7 @@ open class InvalidOpen extends SealedClasses.Closed
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 abstract class InvalidAbstract extends SealedClasses.Closed
@@ -55,6 +89,7 @@ abstract class InvalidAbstract extends SealedClasses.Closed
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Openness is not inherited by subclasses.
 :e
@@ -66,6 +101,7 @@ class InvalidGrandchild extends SealedClasses.ClosedChild
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class ClosedChild extends Open
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 object InvalidObject extends SealedClasses.Closed
@@ -76,17 +112,18 @@ object InvalidObject extends SealedClasses.Closed
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 new SealedClasses.Closed with { fun extra() = 4 }
 //│ ╔══[COMPILATION ERROR] Cannot extend sealed class 'Closed' outside its compilation unit
 //│ ║  l.+1: 	new SealedClasses.Closed with { fun extra() = 4 }
-//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Class 'Closed' is defined here; declare it 'open' or 'abstract' to allow external subclasses
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-//│ = $anon
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 let storedParent = SealedClasses.Closed
@@ -98,7 +135,8 @@ class InvalidStored extends storedParent
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-//│ storedParent = class Closed
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ storedParent = undefined
 
 :e
 class InvalidAlias extends SealedClasses.alias
@@ -109,6 +147,7 @@ class InvalidAlias extends SealedClasses.alias
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Closed { fun value() = 1 }
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class InvalidNested extends SealedClasses.Nested.Closed
@@ -119,6 +158,7 @@ class InvalidNested extends SealedClasses.Nested.Closed
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	    class Closed
 //│ ╙──      	    ^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // The prelude's universal superclass is explicitly open.
 :expect 5
@@ -135,6 +175,7 @@ class InvalidParameterized extends SealedClasses.Parameterized[Int](1)
 //│ ║  in ../../mlscript-compile/SealedClasses.mls
 //│ ║  l.XX: 	  class Parameterized[A](val item: A)
 //│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :expect 7
 class OpenParameterized extends SealedClasses.OpenParameterized[Int](7)

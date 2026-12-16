@@ -2,9 +2,9 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 import "../../../mlscript-compile/Stack.mls"
-open Stack
+open Stack.{ * }
 
 class ListMap[K, out V]: ConsMap[K, V] | NilMap
 data class ConsMap[K, out V](head: [K, V], tail: ListMap[K, V]) extends ListMap[K, V]

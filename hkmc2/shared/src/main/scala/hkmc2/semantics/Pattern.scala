@@ -19,10 +19,6 @@ object Pattern:
     case Inconsistent(disjunction: Pattern.Composition, missingOnTheLeft: Bool)
     /** The variable is bound in a `Negation` pattern. */
     case Negated(negation: Pattern.Negation)
-    /** Higher-order pattern arguments contain free variables. For example, `x`
-     *  in `pattern MaybeInt = Nullable(pattern Int as x)` is invalid. Because
-     *  `MaybeInt` does not guarantee that `Int as x` is used in `Nullable`. */
-    case Escaped(pattern: Pattern)
   
   import InvalidReason.*
   
@@ -61,7 +57,7 @@ object Pattern:
         preallocated.get(name).foreach: expected =>
           assert(symbols.forall(_ is expected), "Guard bindings must retain their extraction parameter symbol")
         // All alternatives share one symbol; keep the first written binder as its declaration origin.
-        val symbol = symbols.headOption.orElse(preallocated.get(name)).getOrElse(VarSymbol(aliases.head.id, erasedType = N))
+        val symbol = symbols.headOption.orElse(preallocated.get(name)).getOrElse(VarSymbol(aliases.head.id, mut = true))
         aliases.foreach: alias =>
           // For guarded patterns (`p where t`), the variables in `p` have to be
           // allocated before `t` is elaborated. In that case, we don't need to
@@ -139,9 +135,6 @@ object Pattern:
           case Wildcard() => msg"This variable cannot be accessed." -> id.toLoc
           case _: Pattern => msg"This pattern cannot be bound." -> pattern.toLoc,
         msg"Because the pattern it belongs to is negated." -> negation.toLoc)
-      case (Alias(_, id), Escaped(p)) => error(
-        msg"This pattern variable escapes its higher-order pattern argument." -> id.toLoc,
-        msg"It is bound in this pattern." -> p.toLoc)
     
   object Variables:
     lazy val empty: Variables = Variables(HashMap.empty, Nil)

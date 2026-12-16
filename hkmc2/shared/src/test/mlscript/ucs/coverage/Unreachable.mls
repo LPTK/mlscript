@@ -2,7 +2,7 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 
 
 fun f(x) = if x is Some(xv) and xv === 1 then true else false

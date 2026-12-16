@@ -37,6 +37,7 @@ fun toReverseArray(xs) =
   xs reverse() toArray()
 
 fun toArray(xs) =
+  let =xs
   let
     arr = mut []
     i = 0
@@ -68,7 +69,7 @@ fun (:::) concat(xs, ys) = if
         rest = tail' // the remaining of `xs`
       while rest is head :: tail do
         let next = new mut ::(head, ys)
-        set current.tail = next
+        @unsafe set current.tail = next
         Object.freeze(current)
         set
           current = next

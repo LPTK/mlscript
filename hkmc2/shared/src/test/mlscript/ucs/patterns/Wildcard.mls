@@ -2,7 +2,7 @@
 :js
 
 import "../../../mlscript-compile/Option.mls"
-open Option { Some, None }
+open Option.{ Some, None }
 
 
 
@@ -34,7 +34,7 @@ w1(Right(Some(0)), "a", "b")
 //│ = "Right of Some of 0"
 
 // A failed wildcard guard resumes with the following constructor cases.
-fun w2(x, p) =
+fun w2(x, p: Any -> Bool) =
   if x is
     Some then 1
     _ and p(x) and
@@ -48,7 +48,7 @@ fun w2(x, p) =
  w2(None, _ => false), w2(0, _ => false)]
 //│ = [1, 2, 3, 4, 5]
 
-fun w2(x, p) =
+fun w2(x, p: Any -> Bool) =
   if x is
     Some then 1
     _ and p(x) then 2
@@ -60,7 +60,7 @@ fun w2(x, p) =
  w2(None, _ => false), w2(0, _ => false)]
 //│ = [1, 2, 2, 3, 4]
 
-fun w3(x, p) = if x is
+fun w3(x, p: Any -> Bool) = if x is
   _ and p(x) then "r1"
   Some(xv) then "r2: " + String(xv)
   None then "r3"
@@ -90,7 +90,7 @@ w3(0, _ => false)
 
 :w
 :breakme // Pending type checking and coverage diagnostics.
-fun w3_1(x, f) =
+fun w3_1(x, f: Any -> Any) =
   if f(x) is _ then 0 else 1
 
 w3_1(0, _ => true)
@@ -101,7 +101,7 @@ w3_1(0, _ => false)
 
 :w
 :breakme // Pending type checking and coverage diagnostics.
-fun w3_1_1(x, f) =
+fun w3_1_1(x, f: Any -> Any) =
   if f(x) is a then a else 0
 
 w3_1_1(0, x => x)
@@ -110,7 +110,7 @@ w3_1_1(0, x => x)
 w3_1_1(0, x => x + 1)
 //│ = 1
 
-fun w4(x, p) = if x is
+fun w4(x, p: Any -> Bool) = if x is
   a and p(x) then "r1"
   Some(xv) then "r2: " + String(xv)
   None then "r3"
@@ -188,7 +188,7 @@ w6("42", "42")
 //│ = "42"
 
 
-fun w7(x, f) =
+fun w7(x, f: Any -> Any) =
   if x is
     _ and f(x) is
       Some(v) then v

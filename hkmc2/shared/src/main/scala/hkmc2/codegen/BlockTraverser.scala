@@ -20,8 +20,8 @@ class BlockTraverser:
     prog.imports.foreach(applyImport)
     applyBlock(prog.main)
   
-  def applyImport(imp: ImportSymbol -> Str): Unit =
-    applySymbol(imp._1)
+  def applyImport(imp: ImportSpec): Unit =
+    applySymbol(imp.local)
   
   
   def applyMaybeSymbol(sym: MaybeSymbol): Unit = sym match
@@ -76,7 +76,7 @@ class BlockTraverser:
       applyPath(qual); applyPath(fld); applyDynSelectKind(kind)
     case p @ Select(qual, name) =>
       applyPath(qual); p.symbol.foreach(_.traverse)
-    case c @ Cast(value, _, _) => applyResult(value)
+    case CastPath(value, _, _) => applyPath(value)
     case v: Value => applyValue(v)
   
   def applyValue(v: Value): Unit = v match

@@ -52,6 +52,14 @@ object InvalCtx:
   def strTy(using ctx: InvalCtx): Type = ClassLikeType(ctx.getCls("Str"), Nil)
   def boolTy(using ctx: InvalCtx): Type = ClassLikeType(ctx.getCls("Bool"), Nil)
   def errTy(using ctx: InvalCtx): Type = ClassLikeType(ctx.getCls("Error"), Nil)
+  /** The type of the value of literal `lit`. */
+  def litTy(lit: syntax.Literal)(using ctx: InvalCtx): Type = lit match
+    case _: IntLit => intTy
+    case _: DecLit => numTy
+    case _: StrLit => strTy
+    case _: UnitLit => unitTy
+    case _: BoolLit => boolTy
+    case MachineNumLit(num) => ClassLikeType(ctx.getCls(num.tpe.name), Nil)
   private def codeBaseTy(ct: TypeArg, cr: TypeArg, isVar: TypeArg)(using ctx: InvalCtx): Type =
     ClassLikeType(ctx.getCls("CodeBase"), ct :: cr :: isVar :: Nil)
   def codeTy(ct: Type, cr: Type)(using ctx: InvalCtx): Type =
@@ -127,9 +135,14 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
   trace[GeneralType](dbg"${ctx.lvl}. Typing type ${ty.showDbg}", r => s"~> ${r.showDbg}"):
     def mono(ty: Term, pol: Bool): Type =
       monoOrErr(typeAndSubstType(ty, pol), ty)
+    def typeSymbol(t: Term): Opt[TypeSymbol] =
+      // Legacy references may expand to implicit constructor calls in term position;
+      // types still denote the declaration. Imported new-resolution references need completion.
+      t.symbol.flatMap(_.asTpe).orElse(t.resolvedSym.flatMap(_.asTpe))
     ty match
     case Capture(base, _) => typeAndSubstType(base, pol)
-    case Ref(sym: LocalSymbol) =>
+    case ref: (Ref | SimpleRef) if ref.sym.isInstanceOf[LocalSymbol] =>
+      val sym = ref.sym
       log(dbg"Type lookup: ${sym.nme} ${sym.uid} ${map.keySet}")
       map.get(sym.uid) match
         case Some(Wildcard(in, out)) => if pol then out else in
@@ -149,14 +162,14 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
         case _ => error(msg"Effect cannot be polymorphic." -> ty.toLoc :: Nil)
       }).getOrElse(Bot))
     case f @ Term.Forall(tvs, outer, body) =>
-      val outVar = freshOuter(outer.getOrElse(new TempSymbol(S(f), erasedType = N, "outer")))(using ctx)
+      val outVar = freshOuter(outer.getOrElse(new TempSymbol(S(f), initErasedType = N, "outer")))(using ctx)
       val nestCtx = ctx.nestWithOuter(outVar)
       outer.foreach(sym => nestCtx += sym -> outVar)
       given InvalCtx = nestCtx
       genPolyType(tvs, outVar, typeAndSubstType(body, pol))
     case Term.TyApp(cls, targs) =>
       // log(s"Type application: ${cls.nme} with ${targs}")
-      cls.symbol.flatMap(_.asTpe) match
+      typeSymbol(cls) match
       case S(tpeSym) =>
         if tpeSym.nme === "Any" then Top // FIXME hygiene
         else if tpeSym.nme === "Nothing" then Bot // FIXME hygiene
@@ -191,10 +204,10 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
       mono(rhs, !pol).!
     case CompType(lhs, rhs, union) =>
       Type.mkComposedType(mono(lhs, pol), mono(rhs, pol), union)
-    case UnitVal() =>
+    case UnitVal() | Lit(_: UnitLit) =>
       InvalCtx.unitTy
     case _ =>
-      ty.symbol.flatMap(_.asTpe) match
+      typeSymbol(ty) match
       case S(cls: (ClassSymbol | TypeAliasSymbol)) => typeAndSubstType(Term.TyApp(ty, Nil)(N), pol)
       case S(_) | N => error(msg"Invalid type" -> ty.toLoc :: Nil, S(ty)) // TODO
 
@@ -218,8 +231,28 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
   private def typeType(ty: Term)(using ctx: InvalCtx, cctx: CCtx): GeneralType =
     typeAndSubstType(ty, pol = true)(using Map.empty)
   
+  /** Computes the type of a declaration from its full signature or its parameter lists and result type.
+    * Foreign declarations from the shared prelude are typed on use because some use features outside InvalML.
+    */
+  private def declaredType(td: TermDefinition)(using ctx: InvalCtx, cctx: CCtx): GeneralType =
+    given InvalCtx = ctx.nextLevel
+    val tvars = td.signatureHeader.tparams.toList.flatten.map(p => p.sym.uid -> freshVar(p.sym))
+    given Map[Uid[Symbol], TypeArg] = tvars.toMap
+    def signature(t: Term): GeneralType = typeAndSubstType(t, pol = true)
+    val ty = td.fullSignature match
+      case S(sign) => signature(sign)
+      case N =>
+        td.params.foldRight(td.writtenType.fold[GeneralType](Top)(signature)): (ps, ret) =>
+          if ps.variadic.nonEmpty then
+            error(msg"InvalML does not support variadic foreign function signatures." -> td.toLoc :: Nil)
+          else
+            // InvalML's fixed-arity arrow safely describes calls supplying every optional
+            // argument. It does not yet express the additional arities accepted by the host.
+            PolyFunType(ps.params.map(_.sign.fold[GeneralType](Top)(signature)), ret, Bot)
+    if tvars.isEmpty then ty else PolyType(tvars.map(_._2), N, ty)
+
   private def instantiate(ty: PolyType)(using ctx: InvalCtx): GeneralType =
-    ty.instantiate(infVarState.nextUid, freshEnv(new TempSymbol(N, erasedType = N, "env")), ctx.lvl)(tl)
+    ty.instantiate(infVarState.nextUid, freshEnv(new TempSymbol(N, initErasedType = N, "env")), ctx.lvl)(tl)
 
   private def extrude(ty: GeneralType)(using ctx: InvalCtx, pol: Bool, cctx: CCtx): GeneralType = ty match
     case ty: Type => solver.extrude(ty)(using ctx.lvl, pol, HashMap.empty)
@@ -234,12 +267,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
     given CCtx = CCtx.init(code, N)
     code match
     case UnitVal() => (Top, Bot, Bot)
-    case Lit(lit) => ((lit match // TODO dedup with other `case Lit(lit)`
-      case _: IntLit => InvalCtx.intTy
-      case _: DecLit => InvalCtx.numTy
-      case _: StrLit => InvalCtx.strTy
-      case _: UnitLit => InvalCtx.unitTy
-      case _: BoolLit => InvalCtx.boolTy), Bot, Bot)
+    case Lit(lit) => (InvalCtx.litTy(lit), Bot, Bot)
     case Ref(sym: Symbol) if sym.nme === "error" => (Bot, Bot, Bot)
     case Ref(sym: Symbol) if InvalCtx.builtinOps(sym.nme) => ctx.get(sym) match
       case S(ty) => (tryMkMono(ty, code), Bot, Bot)
@@ -255,7 +283,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           nestCtx &= (sym, tv, sk)
           (tv, sk)
       val (bodyTy, ctxTy, eff) = typeCode(body)
-      val res = freshVar(new TempSymbol(S(f), erasedType = N, "ctx"))(using ctx)
+      val res = freshVar(new TempSymbol(S(f), initErasedType = N, "ctx"))(using ctx)
       constrain(ctxTy, bds.foldLeft[Type](res)((res, bd) => res | bd._2))
       (FunType(bds.map(_._1), bodyTy, Bot), res, eff)
     case app @ Term.App(lhs, Term.Tup(rhs)) =>
@@ -265,7 +293,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           val (ty, ctx, eff) = typeCode(p.term)
           (ty :: res._1, res._2 | ctx, res._3 | eff)
         case (_, spd: Spd) => TODO(s"spread arguments in quoted code: $spd")
-      val resTy = freshVar(new TempSymbol(S(app), erasedType = N, "app"))
+      val resTy = freshVar(new TempSymbol(S(app), initErasedType = N, "app"))
       constrain(lhsTy, FunType(rhsTy.reverse, resTy, Bot)) // TODO: right
       (resTy, lhsCtx | rhsCtx, lhsEff | rhsEff)
     case sel @ Term.SynthSel(Term.Ref(_: TopLevelSymbol), _) if sel.symbol.isDefined =>
@@ -273,8 +301,8 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
       (tryMkMono(opTy, sel), Bot, eff)
     case unq @ Term.Unquoted(body) =>
       val (ty, eff) = typeCheck(body)
-      val tv = freshVar(new TempSymbol(S(unq), erasedType = N, "cde"))
-      val cr = freshVar(new TempSymbol(S(unq), erasedType = N, "ctx"))
+      val tv = freshVar(new TempSymbol(S(unq), initErasedType = N, "cde"))
+      val cr = freshVar(new TempSymbol(S(unq), initErasedType = N, "ctx"))
       constrain(tryMkMono(ty, body), InvalCtx.codeTy(tv, cr))
       (tv, cr, eff)
     case blk @ Term.Blk(LetDecl(sym, _) :: DefineVar(sym2, rhs) :: Nil, body)
@@ -285,7 +313,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
       val sk = freshSkolem(sym)
       nestCtx &= (sym, rhsTy, sk)
       val (bodyTy, bodyCtx, bodyEff) = typeCode(body)
-      val res = freshVar(new TempSymbol(S(blk), erasedType = N, "ctx"))(using ctx)
+      val res = freshVar(new TempSymbol(S(blk), initErasedType = N, "ctx"))(using ctx)
       constrain(bodyCtx, sk | res)
       (bodyTy, rhsCtx | res, rhsEff | bodyEff)
     case Term.IfLike(_, IfLikeForm.ReturningIf, SimpleSplit.IfThenElse(cond, cons, alts)) =>
@@ -297,15 +325,21 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
     case _ =>
       (error(msg"Cannot quote ${code.toString}" -> code.toLoc :: Nil), Bot, Bot)
 
-  private def typeFunDef(sym: Symbol, lam: Term, sig: Opt[Term])(using ctx: InvalCtx, cctx: CCtx, scope: Scope) = lam match
-    case Term.Lam(params, body) => sig match
-      case S(sig) =>
-        val sigTy = typeType(sig)(using ctx)
+  /** Checks a function body against its written signature or infers its type. */
+  private def typeFunDef(td: TermDefinition, lam: Term)(using ctx: InvalCtx, cctx: CCtx, scope: Scope) = lam match
+    case Term.Lam(params, body) =>
+      val sym = td.sym
+      // Separate signatures enter the block's context before its bodies.
+      val signature = td.fullSignature match
+        case S(_) => S(ctx.get(sym).getOrElse(die))
+        case N => td.writtenType.map(typeType)
+      signature match
+      case S(sigTy) =>
         ctx += sym -> sigTy
         ascribe(lam, sigTy)
         ()
       case N =>
-        val outer = freshOuter(new TempSymbol(S(lam), erasedType = N, "outer"))(using ctx)
+        val outer = freshOuter(new TempSymbol(S(lam), initErasedType = N, "outer"))(using ctx)
         given InvalCtx = ctx.nestWithOuter(outer)
         val funTyV = freshVar(sym)
         ctx += sym -> funTyV // for recursive functions
@@ -314,7 +348,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
         given CCtx = CCtx.init(lam, N)
         constrain(funTy, funTyV)(using ctx)
         ctx += sym -> PolyType.generalize(funTy, S(outer), ctx.lvl + 1)
-    case _ => error(msg"Function definition shape not yet supported for ${sym.nme}" -> lam.toLoc :: Nil)
+    case _ => error(msg"Function definition shape not yet supported for ${td.sym.nme}" -> lam.toLoc :: Nil)
 
   // Check if a given matching expression is matching on an ADT.
   // An `if` expression can only matching on one ADT and patterns can only carry variables so far.
@@ -391,7 +425,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
             if !isGeneric then // no GADT reasoning so far
               constrain(clsTy, tryMkMono(typeAndSubstType(ext, true)(using map.toMap), scrutinee))
             params.iterator.zip(paramList).foreach:
-              case (p, Param(_, _, S(ty), _)) =>
+              case (p, Param(sign = S(ty))) =>
                 nestCtx += p._1 -> typeAndSubstType(ty, true)(using map.toMap)
               case (_, p) =>
                 error(msg"Invalid ADT parameter." -> p.toLoc :: Nil)
@@ -432,7 +466,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           case S(sym) =>
             val (clsTy, tv, emptyTy) = sym.defn.map(sym -> _) match
             case S((sym, cls)) =>
-              (ClassLikeType(sym, cls.tparams.map(_ => freshWildcard(sym))), (freshVar(new TempSymbol(S(scrutinee), erasedType = N, "scrut"))), ClassLikeType(sym, cls.tparams.map(_ => Wildcard.empty)))
+              (ClassLikeType(sym, cls.tparams.map(_ => freshWildcard(sym))), (freshVar(new TempSymbol(S(scrutinee), initErasedType = N, "scrut"))), ClassLikeType(sym, cls.tparams.map(_ => Wildcard.empty)))
             case _ =>
               error(msg"Cannot match ${scrutinee.toString} as ${sym.toString}" -> split.toLoc :: Nil)
               (Bot, Bot, Bot)
@@ -445,12 +479,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           case N =>
             error(msg"Not a valid class: ${pat.constructor.describe}" -> pat.constructor.toLoc :: Nil)
             Bot
-      case FlatPattern.Lit(lit) => lit match
-        case _: Tree.BoolLit => InvalCtx.boolTy
-        case _: Tree.IntLit => InvalCtx.intTy
-        case _: Tree.DecLit => InvalCtx.numTy
-        case _: Tree.StrLit => InvalCtx.strTy
-        case _: Tree.UnitLit => InvalCtx.unitTy
+      case FlatPattern.Lit(lit) => InvalCtx.litTy(lit)
       case (_: FlatPattern.Tuple) | (_: FlatPattern.Record) => TODO(s"tuple/record patterns in invalml split typing: $pattern")
       constrain(tryMkMono(scrutineeTy, scrutinee), patTy)
       val (consTy, consEff) = typeSplit(cons, sign)(using nestCtx1)
@@ -558,8 +587,8 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
             Left(ty) :: Right(eff) :: Nil
           case spd: Spd => TODO(s"spread arguments: $spd")
         .partitionMap(x => x)
-      val effVar = freshVar(new TempSymbol(S(t), erasedType = N, "eff"))
-      val retVar = freshVar(new TempSymbol(S(t), erasedType = N, "app"))
+      val effVar = freshVar(new TempSymbol(S(t), initErasedType = N, "eff"))
+      val retVar = freshVar(new TempSymbol(S(t), initErasedType = N, "app"))
       constrain(tryMkMono(funTy, t), FunType(argTy.map((tryMkMono(_, t))), retVar, effVar))
       (retVar, argEff.foldLeft[Type](effVar | lhsEff)((res, e) => res | e))
 
@@ -601,7 +630,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
       case clsDef: ClassDef.Parameterized =>
         if clsDef.tparams.isEmpty then
           ctx += clsDef.bsym -> PolyFunType(clsDef.params.params.map {
-            case Param(_, _, S(ty), _) => typeType(ty)
+            case Param(sign = S(ty)) => typeType(ty)
             case p =>
               error(msg"Invalid ADT parameter." -> p.toLoc :: Nil)
               Bot
@@ -614,7 +643,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
             case v: InfVar => v :: Nil
             case other => lastWords(s"unexpected non-InfVar type argument in ADT ctor: $other")
           }, N, PolyFunType(clsDef.params.params.map {
-            case Param(_, _, S(ty), _) => typeAndSubstType(ty, true)(using map.toMap)
+            case Param(sign = S(ty)) => typeAndSubstType(ty, true)(using map.toMap)
             case p =>
               error(msg"Invalid ADT parameter." -> p.toLoc :: Nil)
               Bot
@@ -633,9 +662,9 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
         ctx.get(sym) match
           case Some(ty) => (ty, Bot)
           case _ =>
-            // (error(msg"Variable not found: ${sym.nme} (${sym.toString} @ ${sym.uid.toString})"
-            (error(msg"Variable not found: ${sym.nme}"
-              -> t.toLoc :: Nil), Bot)
+            sym.asTrm.flatMap(_.defn).filter(Inheritance.isExternal) match
+              case S(td) => (declaredType(td), Bot)
+              case N => (error(msg"Variable not found: ${sym.nme}" -> t.toLoc :: Nil), Bot)
       case Blk(stats, res) =>
         val effBuff = ListBuffer.empty[Type]
         def goStats(stats: Ls[Statement]): Unit = stats match
@@ -649,16 +678,14 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
             effBuff += eff
             ctx += sym -> rhsTy
             goStats(stats)
-          case (td @ TermDefinition(k = Fun, params = ps :: Nil, sign = sig, body = S(body))) :: stats =>
-            typeFunDef(td.sym, Term.Lam(ps, body), sig)
+          case (td @ TermDefinition(k = Fun, params = ps :: Nil, body = S(body))) :: stats =>
+            typeFunDef(td, Term.Lam(ps, body)(N))
             goStats(stats)
-          case (td @ TermDefinition(k = Fun, params = Nil, sign = sig, body = S(body))) :: stats =>
-            typeFunDef(td.sym, body, sig)  // * may be a case expressions
+          case (td @ TermDefinition(k = Fun, params = Nil, body = S(body))) :: stats =>
+            typeFunDef(td, body)  // * may be a case expressions
             goStats(stats)
-          case (td1 @ TermDefinition(k = Fun, sign = S(sig), body = None)) :: (td2 @ TermDefinition(k = Fun, body = S(body))) :: stats
-            if td1.sym === td2.sym => goStats(td2 :: stats) // * avoid type check signatures twice
-          case (td @ TermDefinition(k = Fun, sign = S(sig), body = None)) :: stats =>
-            ctx += td.sym -> typeType(sig)
+          case (td @ TermDefinition(k = Fun, writtenType = S(_), body = None)) :: stats =>
+            ctx += td.sym -> declaredType(td)
             goStats(stats)
           case (clsDef: ClassDef) :: stats =>
             typeNames.add(clsDef.sym.nme)
@@ -669,25 +696,25 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           case (modDef: ModuleOrObjectDef) :: stats =>
             typeNames.add(modDef.sym.nme)
             goStats(stats)
-          case Import(sym, str, pth) :: stats =>
+          case Import(sym, str, pth, _) :: stats =>
             goStats(stats) // TODO:
           case stat :: _ =>
             TODO(stat)
+        // Mutually recursive functions can call each other through their separate signatures.
+        stats.foreach:
+          case td @ TermDefinition(k = Fun, body = S(_)) =>
+            td.fullSignature.foreach(sig => ctx += td.sym -> typeType(sig))
+          case _ => ()
         goStats(stats)
         val (ty, eff) = typeCheck(res)
         (ty, effBuff.foldLeft(eff)((res, e) => res | e))
       case UnitVal() => (InvalCtx.unitTy, Bot)
-      case Lit(lit) => ((lit match
-        case _: IntLit => InvalCtx.intTy
-        case _: DecLit => InvalCtx.numTy
-        case _: StrLit => InvalCtx.strTy
-        case _: UnitLit => InvalCtx.unitTy
-        case _: BoolLit => InvalCtx.boolTy), Bot)
+      case Lit(lit) => (InvalCtx.litTy(lit), Bot)
       case Lam(PlainParamList(params), body) =>
         val nestCtx = ctx.nest
         given InvalCtx = nestCtx
         val tvs = params.map:
-          case Param(_, sym, sign, _) =>
+          case Param(sym = sym, sign = sign) =>
             val ty = sign.map(s => typeType(s)(using nestCtx)).getOrElse(freshVar(sym))
             nestCtx += sym -> ty
             ty
@@ -707,7 +734,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
             constrain(tryMkMono(ty, term), ClassLikeType(clsSym, targs))
             require(clsDfn.paramsOpt.forall(_.variadic.isEmpty))
             (clsDfn.paramsOpt.fold(Nil)(_.params).map {
-              case Param(_, sym, sign, _) =>
+              case Param(sym = sym, sign = sign) =>
                 if sym.nme === field.name then sign else N
             }.filter(_.isDefined)) match
               case S(res) :: Nil => (typeAndSubstType(res, pol = true)(using map.toMap), eff)
@@ -719,39 +746,34 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
         app((funTy, lhsEff), rhs, t)
       case Term.New(cls, args, N) =>
         cls.symbol.flatMap(_.asCls.flatMap(_.defn)) match
-        case S(clsDfn: ClassDef.Parameterized) =>
-          require(clsDfn.paramsOpt.forall(_.variadic.isEmpty))
-          val argsList = args match
-            case Nil => Nil
-            case Term.Tup(elems) :: Nil => elems.map:
-              case PlainFld(term) => term
-              case _ => ???
-            case _ => ???
-          if argsList.length != clsDfn.params.params.length then
-            (error(msg"The number of parameters is incorrect" -> t.toLoc :: Nil), Bot)
+        case S(clsDfn) =>
+          // Host classes commonly declare their constructor in the body. All constructor
+          // lists participate in argument checking, including omitted optional arguments.
+          val paramLists = clsDfn.paramsOpt.toList ::: clsDfn.auxParams match
+            case Nil => PlainParamList(Nil)(clsDfn.toLoc) :: Nil
+            case lists => lists
+          val argLists = if args.isEmpty then Term.Tup(Nil)(Tree.DummyTup) :: Nil else args
+          if paramLists.length != argLists.length then
+            (error(msg"The number of constructor parameter lists is incorrect" -> t.toLoc :: Nil), Bot)
           else
-            val map = HashMap[Uid[Symbol], TypeArg]()
-            val targs = clsDfn.tparams.map {
-              case TyParam(_, S(_), targ) =>
-                val ty = freshVar(targ)
-                map += targ.uid -> ty
-                ty
-              case TyParam(_, N, targ) =>
-                // val ty = freshWildcard // FIXME probably not correct
-                val ty = freshVar(targ)
-                map += targ.uid -> ty
-                ty
-            }
+            val map = clsDfn.tparams.map(tp => tp.sym.uid -> freshVar(tp.sym)).toMap
             val effBuff = ListBuffer.empty[Type]
-            require(clsDfn.paramsOpt.forall(_.variadic.isEmpty))
-            argsList.iterator.zip(clsDfn.params.params).foreach {
-              case (arg, Param(sign = S(sign))) =>
-                val (ty, eff) = ascribe(arg, typeAndSubstType(sign, pol = true)(using map.toMap))
-                effBuff += eff
-              case _ => ???
-            }
-            (ClassLikeType(clsDfn.sym, targs), effBuff.foldLeft[Type](Bot)((res, e) => res | e))
-        case S(clsDfn: ClassDef.Plain) => ??? // TODO
+            paramLists.lazyZip(argLists).foreach:
+              case (ps, Term.Tup(elems)) if ps.variadic.isEmpty =>
+                if elems.length < ps.paramCountLB || elems.length > ps.params.length then
+                  error(msg"The number of parameters is incorrect" -> t.toLoc :: Nil)
+                elems.zip(ps.params).foreach:
+                  case (PlainFld(arg), param) =>
+                    val (_, eff) = param.sign match
+                      case S(sign) => ascribe(arg, typeAndSubstType(sign, pol = true)(using map))
+                      case N => typeCheck(arg)
+                    effBuff += eff
+                  case (arg, _) =>
+                    error(msg"InvalML does not support spread constructor arguments." -> arg.toLoc :: Nil)
+              case (_, args) =>
+                error(msg"InvalML requires fixed constructor parameter lists and positional arguments." -> args.toLoc :: Nil)
+            (ClassLikeType(clsDfn.sym, clsDfn.tparams.map(tp => map(tp.sym.uid))),
+              effBuff.foldLeft[Type](Bot)((res, e) => res | e))
         case N => 
           (error(msg"Not a valid class: ${cls.describe}" -> cls.toLoc :: Nil), Bot)
       case Term.Asc(term, ty) =>
@@ -764,25 +786,25 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
         given InvalCtx = nestCtx
         nestCtx += sym -> InvalCtx.regionTy(sk)
         val (res, eff) = typeCheck(body)
-        val tv = freshVar(new TempSymbol(S(reg), erasedType = N, "eff"))(using ctx)
+        val tv = freshVar(new TempSymbol(S(reg), initErasedType = N, "eff"))(using ctx)
         constrain(eff, tv | sk)
         (extrude(res)(using ctx, true), tv)
       case Term.RegRef(reg, value) =>
         val (regTy, regEff) = typeCheck(reg)
         val (valTy, valEff) = typeCheck(value)
-        val sk = freshVar(new TempSymbol(S(reg), erasedType = N, "reg"))
+        val sk = freshVar(new TempSymbol(S(reg), initErasedType = N, "reg"))
         constrain(tryMkMono(regTy, reg), InvalCtx.regionTy(sk))
         (InvalCtx.refTy(tryMkMono(valTy, value), sk), sk | (regEff | valEff))
       case Term.SetRef(lhs, rhs) =>
         val (lhsTy, lhsEff) = typeCheck(lhs)
         val (rhsTy, rhsEff) = typeCheck(rhs)
-        val sk = freshVar(new TempSymbol(S(lhs), erasedType = N, "reg"))
+        val sk = freshVar(new TempSymbol(S(lhs), initErasedType = N, "reg"))
         constrain(tryMkMono(lhsTy, lhs), InvalCtx.refTy(tryMkMono(rhsTy, rhs), sk))
         (tryMkMono(rhsTy, rhs), sk | (lhsEff | rhsEff))
       case Term.Deref(ref) =>
         val (refTy, refEff) = typeCheck(ref)
-        val sk = freshVar(new TempSymbol(S(ref), erasedType = N, "reg"))
-        val ctnt = freshVar(new TempSymbol(S(ref), erasedType = N, "ref"))
+        val sk = freshVar(new TempSymbol(S(ref), initErasedType = N, "reg"))
+        val ctnt = freshVar(new TempSymbol(S(ref), initErasedType = N, "ref"))
         constrain(tryMkMono(refTy, ref), InvalCtx.refTy(ctnt, sk))
         (ctnt, sk | refEff)
       case Term.Quoted(body) =>

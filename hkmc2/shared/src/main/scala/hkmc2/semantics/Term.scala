@@ -14,7 +14,7 @@ import Elaborator.State
 import hkmc2.typing.Type
 import hkmc2.semantics.Elaborator.{Ctx, ctx}
 import hkmc2.Message.MessageContext
-import hkmc2.codegen.Erasure
+import hkmc2.codegen.{ErasedValueType, Erasure, HasDelayedErasedType}
 
 
 final case class QuantVar(sym: VarSymbol, ub: Opt[Term], lb: Opt[Term])
@@ -28,17 +28,21 @@ enum Annot extends Located:
   case JsSymbol(key: SymbolKey)(val toLoc: Opt[Loc])
   case Fresh()(val toLoc: Opt[Loc])
   case Untyped()(val toLoc: Opt[Loc])
+  case Unsafe()(val toLoc: Opt[Loc])
+  case PlainField()(val toLoc: Opt[Loc])
   case Modifier(mod: Keyword)(val toLoc: Opt[Loc])
-  case Trm(trm: Term)(val toLoc: Opt[Loc])
+  // Annotation lookup also accepts wildcard imports and selections through values.
+  // Keep the recognized head for comparisons between a signature and its definition.
+  case Trm(trm: Term)(override val symbol: Opt[Symbol], val toLoc: Opt[Loc])
   // NOTE: The presence of TailRec and TailCall annotations does not affect whether a function is optimized or not;
   // it only affects whether a warning is thrown if the function/call is not actually tail-recursive.
-  case TailRec()(val toLoc: Opt[Loc])
+  case TailRec()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@tailrec")
   case TailCall()(val toLoc: Opt[Loc])
-  case Inline()(val toLoc: Opt[Loc])
-  case NoInline()(val toLoc: Opt[Loc])
-  case Generator()(val toLoc: Opt[Loc])
-  case Async()(val toLoc: Opt[Loc])
-  case RaiseEffects()(val toLoc: Opt[Loc])
+  case Inline()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@inline")
+  case NoInline()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@noInline")
+  case Generator()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@generator")
+  case Async()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@async")
+  case RaiseEffects()(val toLoc: Opt[Loc]) extends Annot, Annot.RequiresFunctionBody("@raiseEffects")
   // * EffectAnalysis Annotations
   // @pure: overriding annotation indicating that the function is pure.
   case Pure()(val toLoc: Opt[Loc])
@@ -58,26 +62,21 @@ enum Annot extends Located:
   //   `f` is one-shot and each function value produced by `f(a)` is also one-shot.
   case Affine(whichParamList: Int)(val toLoc: Opt[Loc])
   
-  def symbol: Opt[Symbol] = this match
-    case Trm(trm) => trm.symbol
-    case _ => N
+  def symbol: Opt[Symbol] = N
   
   def subTerms: Vector[Term] = this match
     case Trm(trm) => Vector.single(trm)
     case JsSymbol(key) => Vector.single(key.term)
-    case Fresh() | _: Modifier | Untyped() | TailRec() | TailCall() | Inline() | NoInline()
+    case Fresh() | _: Modifier | Untyped() | Unsafe() | PlainField() | TailRec() | TailCall() | Inline() | NoInline()
       | Generator() | Async() | RaiseEffects() | Pure() | _: Bufferable | _: Config | _: Debug | _: Affine => Vector.empty
   
   def show(using Scope, ShowCfg, Raise): Document = this match
     case JsSymbol(key) => doc"@jsSymbol(${key.term.show})"
+    case a: Annot.RequiresFunctionBody => doc"${a.spelling}"
     case Fresh() => doc"@annotations.fresh"
     case Untyped() => doc"@untyped"
-    case Inline() => doc"@inline"
-    case NoInline() => doc"@noInline"
-    case Generator() => doc"@generator"
-    case Async() => doc"@async"
-    case RaiseEffects() => doc"@raiseEffects"
-    case TailRec() => doc"@tailrec"
+    case Unsafe() => doc"@unsafe"
+    case PlainField() => doc"@js.plainField"
     case TailCall() => doc"@tailcall"
     case Affine(n) => doc"@affine($n)"
     case Modifier(mod) => doc"@${mod.name}"
@@ -96,6 +95,24 @@ object Annot:
   /** The `declare` modifier in `annotations`, if present. */
   def declareModifierOf(annotations: Ls[Annot]): Opt[Annot.Modifier] = annotations.collectFirst:
     case mod @ Annot.Modifier(Keyword.`declare`) => mod
+  
+  /** An annotation whose effect requires a function body. `spelling` names it in source and diagnostics. */
+  sealed trait RequiresFunctionBody(val spelling: Str)
+  
+  /** Where an annotation belongs on a member that has both a separate signature (`fun f: T`) and a definition. */
+  enum Placement:
+    /** Affects only how the body is compiled. */
+    case Definition
+    /** Affects what callers see. */
+    case Signature
+    /** Fits either side. */
+    case Either
+  
+  object Placement:
+    def of(annot: Annot): Placement = annot match
+      case TailRec() | Inline() | NoInline() | Config(_) | Debug(_) | RaiseEffects() => Definition
+      case Pure() | JsSymbol(_) | Affine(_) | PlainField() | Fresh() => Signature
+      case _ => Either
   
 end Annot
 
@@ -250,9 +267,9 @@ object Resolvable:
       case defn: TermDefinition => S(CallableDefinition(
         defn.sym,
         defn.params,
-        defn.tparams,
+        defn.signatureHeader.tparams,
         defn.sign,
-        defn.flags,
+        defn.signatureHeader.flags,
         defn.modulefulness,
         defn,
       ))
@@ -261,7 +278,7 @@ object Resolvable:
         Nil,
         if defn.tparams.isEmpty
         then N
-        else S(defn.tparams.map(tp => Param(FldFlags.empty, tp.sym, N, Modulefulness.none)(tp.toLoc))),
+        else S(defn.tparams.map(tp => Param(FldFlags.empty, tp.sym, N, Modulefulness.none, Nil)(tp.toLoc))),
         defn.rhs,
         TermDefFlags.empty, // TODO: handle class-like definitions with flags
         Modulefulness.none, // TODO: handle modulefulness for class-like definitions
@@ -272,7 +289,7 @@ object Resolvable:
         defn.paramsOpt.toList ::: defn.auxParams, 
         if defn.tparams.isEmpty
         then N
-        else S(defn.tparams.map(tp => Param(FldFlags.empty, tp.sym, N, Modulefulness.none)(tp.toLoc))),
+        else S(defn.tparams.map(tp => Param(FldFlags.empty, tp.sym, N, Modulefulness.none, Nil)(tp.toLoc))),
         N, // TODO: handle class-like definitions with signatures
         TermDefFlags.empty, // TODO: handle class-like definitions with flags
         Modulefulness.none, // TODO: handle modulefulness for class-like definitions
@@ -281,6 +298,11 @@ object Resolvable:
 
 case class SrcScope(outer: Elaborator.OuterCtx, parent: Opt[SrcScope]):
   
+  /** Bring a value defined at the root into this scope, capturing each intervening definition in lexical order. */
+  def captureFromRoot[A](value: A)(capture: (A, AnyDefinitionSymbol) => A): A =
+    val enclosing = parent.fold(value)(_.captureFromRoot(value)(capture))
+    outer.resolutionBoundary.fold(enclosing)(capture(enclosing, _))
+
   /** Whether code written in this scope can access the private members of `owner`: whether it is nested in the
     * definition of `owner` or of one of its companions, which are the other class-like definitions of its block member
     * symbol. These are found through `owner`, whose definition is complete, unlike the definitions enclosing this scope,
@@ -295,6 +317,24 @@ object SrcScope:
 
 
 
+/** A positional aggregate. A lazy spread makes its runtime value a lazy concatenation. */
+sealed trait TupleLiteral extends ShapeHost:
+  val fields: Ls[Elem]
+  val tree: Tree.Tup
+  lazy val hasLazySpread: Bool = fields.exists:
+    case Spd(SpreadKind.Lazy, _, _) => true
+    case _ => false
+
+/** Identifies the values that a lambda returns: the value that its body completes with and, when a `return`
+  * in its body returns from the lambda itself (see `Lam`), the values of these returns.
+  * Resolution collects these values under this slot. Erasure gives the slot the representation of the
+  * lambda's declared result type or, without one, the common representation of the collected values.
+  */
+final class LambdaResultSlot extends HasDelayedErasedType[ErasedValueType]
+
+sealed trait LambdaImpl:
+  val resultSlot = new LambdaResultSlot
+
 enum Term extends Statement, AutoLocated, ShapePublisher:
   /** Filled by the type interpreter during elaboration; erasure validates the completed result. */
   private[hkmc2] var typeInterpretation: Opt[TypeResolution] = N
@@ -307,13 +347,16 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
   
   // --- NEW ---
   case SimpleRef(sym: SimpleRefSymbol)(val tree: Opt[Tree.Ident]) extends Term, NewRefImpl
-  case SelfRef(sym: InnerSymbol)(val tree: Tree.Ident) extends Term, NewRefImpl
+  case SelfRef(sym: ThisSymbol)(val tree: Tree.Ident) extends Term, NewRefImpl
   case MemberRef(sym: MemberSymbol)(val tree: Opt[Tree.Ident], val resSym: FlowSymbol) extends Term, NewResolvableImpl, NewRefImpl
   /** A direct reference to an inherited implementation, retaining the lexical receiver. */
   case Super(receiver: Term, owner: InnerSymbol, id: Tree.Ident)(val resSym: FlowSymbol) extends Term, NewResolvableImpl, ShapeHost
   /** An optional class selection fixes the lookup scope for an explicit member projection. */
   case NewSel(prefix: Term, id: Tree.Ident, cls: Opt[NewSel])(val resSym: FlowSymbol) extends Term, NewSelImpl, ShapeHost
-  case UnresolvedRef(prefixes: Ls[Term], id: Tree.Ident)(val resSym: FlowSymbol) extends Term, UnresolvedRefImpl, ShapeHost
+  /** A name without an explicit binding, looked up in the wildcard imports visible where it is written
+    * (`prefixes`, possibly none) or in implicit namespaces, as `lookup` specifies. */
+  case UnresolvedRef(prefixes: Ls[Term], id: Tree.Ident)(val resSym: FlowSymbol, val lookup: NameLookup)
+    extends Term, UnresolvedRefImpl, ShapeHost
   case Capture(base: Term, thru: AnyDefinitionSymbol) extends Term
   // --- LEGACY ---
   /** A term that wraps another term, indicating that the symbol of the inner term is resolved.
@@ -341,9 +384,9 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
     * interface (`obj.[idx]`); it does not require a compile-time index value.
     * `arrayIdx` independently selects array indexing in the generated code. */
   case DynSel(prefix: Term, fld: Term, arrayIdx: Bool, checked: Bool)
-  case Tup(fields: Ls[Elem])(val tree: Tree.Tup) extends Term, ShapeHost
+  case Tup(fields: Ls[Elem])(val tree: Tree.Tup) extends Term, TupleLiteral
   case Mut(underlying: Tup | Rcd | New | DynNew)
-  case CtxTup(fields: Ls[Elem])(val tree: Tree.Tup) extends Term, ShapeHost
+  case CtxTup(fields: Ls[Elem])(val tree: Tree.Tup) extends Term, TupleLiteral
   case IfLike(kw: Keyword.SplitLike, form: IfLikeForm, split: SimpleSplit) extends Term, ShapeHost
   /** `If` expressions synthesized by the pattern compiler. It should only be
    *  created and used in `Lowering`. One must make sure that all terms in the
@@ -356,7 +399,15 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
    *  branch matches. Used by `ups.FixedPointCompiler` to drive the generated
    *  matcher machine. */
   case SynthWhile(split: Split)
-  case Lam(params: ParamList, body: Term)
+  /** A function that takes `params` and returns the result of `body`.
+    * A function literal declares no result type, and a `return` in its body returns from the enclosing definition.
+    * A definition is also elaborated into one `Lam` for each parameter list that it writes after those of its
+    * signature, as `fun f(x)(y): Int = ...` does for `(y)` following `fun f: Int -> (Int -> Int)`.
+    * The body of the last of these functions is the body of the definition: a `return` in it returns from this
+    * function, and `declaredResult` is the result type that the definition declares. As for a definition, the
+    * values that the body returns must have this type, and callers observe it in place of those values.
+    */
+  case Lam(params: ParamList, body: Term)(val declaredResult: Opt[Term]) extends Term, LambdaImpl
   case FunTy(lhs: Term, rhs: Term, eff: Opt[Term])
   case Forall(tvs: Ls[QuantVar], outer: Opt[VarSymbol], body: Term)
   case Constrained(constraints: Ls[SubConstraint], body: Term)
@@ -368,7 +419,8 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
   case New(cls: Term, args: Ls[Term], rft: Opt[ClassSymbol -> ObjBody])
     (val resSym: FlowSymbol, val typ: Opt[Type]) extends Term, ResolvableImpl
   case DynNew(cls: Term, args: Ls[Term])
-  case Asc(term: Term, ty: Term)
+  /** A source type ascription. Its erased target identifies the runtime representation of the result. */
+  case Asc(term: Term, ty: Term) extends Term, HasDelayedErasedType[ErasedValueType]
   case CompType(lhs: Term, rhs: Term, pol: Bool)
   case Neg(rhs: Term)
   case Region(name: VarSymbol, body: Term)
@@ -384,6 +436,7 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
   case Continue(label: LabelSymbol)
   case Try(body: Term, finallyDo: Term)
   case Annotated(annot: Annot, target: Term)
+  // Each argument term represents one constructor argument list, as in New.
   case Handle(lhs: LocalVarSymbol, rhs: Term, args: List[Term],
     derivedClsSym: ClassSymbol, defs: Ls[HandlerTermDefinition], body: Term)(
     // Abortive handlers never resume their body: a method's result is the handled expression's result.
@@ -551,6 +604,14 @@ enum Term extends Statement, AutoLocated, ShapePublisher:
 end Term
 
 object Term:
+  /** Builds a lambda after source erasure with the representation of its body's result.
+    * Pass `N` when the generated body has no known result representation.
+    */
+  def erasedLambda(params: ParamList, body: Term, resultType: Opt[ErasedValueType]): Lam =
+    val lam: Lam = Lam(params, body)(N)
+    lam.resultSlot.erasedType = resultType
+    lam
+
   /** Compute the free variable names of a block given its statements and the
     * free vars of its result term. Processes statements right-to-left so that
     * bindings introduced by `LetDecl`, `TermDefinition`, class definitions,
@@ -581,7 +642,7 @@ object Term:
   private[semantics] def termDefFreeVars(td: TermDefinition): Set[Str] =
     val paramNames = td.params.iterator.flatMap(_.allParams).map(_.sym.nme).toSet
     val bodyFree = td.body.iterator.flatMap(_.freeVars).toSet
-    val signFree = td.sign.iterator.flatMap(_.freeVars).toSet
+    val signFree = td.typeAnnotations.flatMap(_.freeVars).toSet
     (bodyFree ++ signFree) -- paramNames
   
   /** Free vars of a ClassLikeDef body, with constructor params subtracted. */
@@ -615,7 +676,9 @@ end ShowCfg
 
 object ShowCfg:
   // * For use when displaying things for internal use (not for end users)
-  val internal = ShowCfg(
+  // Each display must collect its own symbols: sharing this set across compilations retains
+  // their owner states and resolver graphs, and lets parallel displays mutate the same set.
+  def internal: ShowCfg = ShowCfg(
     showErasedTypes = true,
     showFlowSymbols = true,
     showExpansionMappings = false,
@@ -629,41 +692,100 @@ sealed trait Statement extends StatementImpl
 
 final case class LetDecl(sym: LocalVarSymbol | TermSymbol, annotations: Ls[Annot])(val toLoc: Opt[Loc]) extends Statement
 
-/** The symbol identifies the property, independently of any local binding used
-  * to evaluate its value. Computed keys also have an identity, but cannot be
-  * selected statically until their key is known. Cloning preserves this identity.
+/** A field of a record literal or of a structural record type. Its member symbol identifies the
+  * property independently of local bindings in its initializer and survives cloning. A computed
+  * field can be selected statically once its key is known. The `mut` flag tells whether the field is
+  * written with `mut`. Whether it can be assigned also depends on its record: see `tsym.mutable`.
+  * Resolution also creates the fields that a record or a record type derives from others
+  * (see RecordFieldSymbol). Such a field is no statement of any record literal.
   */
-final case class RcdField(field: Term, rhs: Term, sym: BlockMemberSymbol)(val key: Opt[MemberKey]) extends Statement, AutoLocated:
-  // The two-argument RcdField.apply sets sym.tsym and its definition before
-  // constructing this node. Lowering clones reuse the same initialized symbols.
-  val tsym: TermSymbol = sym.tsym.get
-  require((tsym.k is RecordField) && tsym.owner.isEmpty && tsym.defn.exists(_.sym is sym))
+final case class RcdField(field: Term, rhs: Term, sym: BlockMemberSymbol)(val mut: Bool, val key: Opt[MemberKey]) extends Statement, AutoLocated:
+  // Fresh fields have a completed member definition. Lowering clones reuse its symbols.
+  val tsym: RecordFieldSymbol = sym.tsym match
+    case S(tsym: RecordFieldSymbol) => tsym
+    case _ => lastWords(s"Record field '${sym.nme}' has no field symbol")
+  require(tsym.owner.isEmpty && tsym.defn.exists(_.sym is sym))
   field match
     case Term.Lit(Tree.StrLit(name)) => require(sym.nme == name)
     case _ => ()
 
 object RcdField:
-  def apply(field: Term, rhs: Term)(using State): RcdField = make(field, rhs, false, N)
-  def signature(field: Term, sign: Term)(using State): RcdField = make(field, sign, true, N)
-  def signature(field: Term, sign: Term, symbol: SymbolKey)(using State): RcdField =
-    make(field, sign, true, S(symbol))
-  private def make(field: Term, rhs: Term, signature: Bool, symbol: Opt[SymbolKey])(using State): RcdField =
+  /** Construct a generated value field of an immutable record, whose symbol does not participate in source erasure. */
+  def apply(field: Term, rhs: Term)(using State): RcdField =
+    make(field, rhs, signature = N, signatureParams = Nil, initializer = S(rhs), source = false, mut = false,
+      mutable = false, symbol = N)
+  /** Construct a field that a record literal declares with the value `rhs`. It is written with `mut` if `mut`,
+    * and its record is written with `mut` if `mutableRecord`. */
+  def source(field: Term, rhs: Term, mut: Bool, mutableRecord: Bool)(using State): RcdField =
+    make(field, rhs, signature = N, signatureParams = Nil, initializer = S(rhs), source = true, mut = mut,
+      mutable = mut || mutableRecord, symbol = N)
+  /** Declare a structural field with the given type or bounds. Its term symbol carries the
+    * read type for erasure. The field retains the written bounds for reads and assignments.
+    * A method field has the parameter lists `signatureParams`, which its type spells out
+    * (see TermDefinition). `mut` and `mutableRecord` are those of `source`. */
+  def signature(field: Term, bounds: Term, signatureParams: Ls[ParamList], mut: Bool, mutableRecord: Bool,
+      symbol: Opt[SymbolKey])(using State, Ctx): RcdField =
+    val readType = bounds match
+      case Term.WildcardTy(_, output) =>
+        output.getOrElse(ctx.builtins.Any.ref(new Tree.Ident("Any").withLocOf(bounds)))
+      case tpe => tpe
+    make(field, bounds, signature = S(readType), signatureParams = signatureParams, initializer = N, source = true,
+      mut = mut, mutable = mut || mutableRecord, symbol = symbol)
+  /** Create the field that `spread` copies from `origin`. The field name retains its declaration site.
+    * The spread identifies the copy in the receiving record, whose mutability determines whether it can be assigned.
+    * Resolution reads its initial value through the field's `root`, so its definition has no body. */
+  def copied(origin: RcdField, mutableRecord: Bool, spread: RcdSpread)(using State): RcdField =
+    val definition = origin.tsym.defn.get
+    val tsym = derivedSymbol(origin.sym.nme, RecordFieldSymbol.Origin.Copied(origin.tsym)(spread.toLoc), mutableRecord,
+      definition.sign, definition.annotations, origin.tsym.toLoc)
+    RcdField(origin.field, origin.rhs, tsym.member)(false, origin.key)
+  /** Create the shared property of record types that declare the same runtime key. Its bounds come from
+    * all the declarations. A symbol key retains its runtime access path even if the source names differ. */
+  def mergedSymbol(key: MemberKey, declarations: Ls[RecordFieldSymbol], source: Term)(using State): RecordFieldSymbol =
+    require(declarations.sizeIs >= 2)
+    val (name, annotations) = key match
+      case name: Str => (name, Nil)
+      case key: SymbolKey => (key.name, Annot.JsSymbol(key)(key.term.toLoc) :: Nil)
+    derivedSymbol(name, RecordFieldSymbol.Origin.Merged(declarations), declarations.exists(_.mutable),
+      N, annotations, source.toLoc)
+  private def derivedSymbol(name: Str, origin: RecordFieldSymbol.Origin, mutable: Bool,
+      signature: Opt[Term], annotations: Ls[Annot], loc: Opt[Loc])(using State): RecordFieldSymbol =
+    val id = new Tree.Ident(name)
+    id.withLoc(loc)
+    val sym = new BlockMemberSymbol(name, Nil)
+    val tsym = new RecordFieldSymbol(id, mutable, origin)
+    sym.tsym = S(tsym)
+    tsym.defn = S(TermDefinition(RecordField, sym, tsym, Nil, Nil, N, signature, N, TermDefFlags.empty,
+      Modulefulness.none, annotations, N)(loc, loc, N))
+    sym.complete()
+    tsym
+  /** Create a record property with a fresh member symbol so that selection can identify its definition.
+    * The field retains `rhs`, a value expression or structural field bounds. Its member definition
+    * takes its declared read type from `signature`, the parameter lists of a method field from
+    * `signatureParams`, and its body from `initializer` independently.
+    * `source` indicates that source erasure will assign the symbol's representation.
+    * `mut` tells whether the field is written with `mut`, and `mutable` whether it can be assigned.
+    * `symbol` supplies the property key for an `@jsSymbol` field.
+    */
+  private def make(field: Term, rhs: Term, signature: Opt[Term], signatureParams: Ls[ParamList], initializer: Opt[Term],
+      source: Bool, mut: Bool, mutable: Bool, symbol: Opt[SymbolKey])(using State): RcdField =
     val name = field match
       case Term.Lit(Tree.StrLit(name)) => name
       case _ => "computed field"
     val id = new Tree.Ident(name)
     id.withLocOf(field)
     val sym = new BlockMemberSymbol(name, Nil)
-    val tsym = TermSymbol(RecordField, N, id, erasedType = N)
+    val tsym = new RecordFieldSymbol(id, mutable, RecordFieldSymbol.Origin.Declared)
+    // Source erasure skips symbols whose erasure is already initialized. Fields outside
+    // that pass need an initialized, unknown representation before consumers can query it.
+    if !source then tsym.initializeErasure(N)
     sym.tsym = S(tsym)
-    // Value-field lookup removes the synthetic definition's capture mark, leaving
-    // enclosing call-site marks intact. A structural type field instead refers
-    // directly to its written type: projection does not invoke a value definition.
-    tsym.defn = S(TermDefinition(RecordField, sym, tsym, Nil, N,
-      if signature then S(rhs) else N,
-      if signature then N else S(Term.Capture(rhs, tsym)), TermDefFlags.empty, Modulefulness.none, symbol.toList.map(Annot.JsSymbol(_)(field.toLoc)), N)(field.toLoc, field.toLoc, N))
+    // Field lookup removes this initializer's capture mark, leaving enclosing call-site marks intact.
+    val body = initializer.map(Term.Capture(_, tsym))
+    tsym.defn = S(TermDefinition(RecordField, sym, tsym, Nil, signatureParams, N, signature, body, TermDefFlags.empty,
+      Modulefulness.none, symbol.toList.map(Annot.JsSymbol(_)(field.toLoc)), N)(field.toLoc, field.toLoc, N))
     sym.complete()
-    RcdField(field, rhs, sym)(symbol.orElse(field match
+    RcdField(field, rhs, sym)(mut, symbol.orElse(field match
       case Term.Lit(Tree.StrLit(name)) => S(name)
       case _ => N))
 final case class RcdSpread(rcd: Term) extends Statement, AutoLocated
@@ -675,14 +797,26 @@ final case class DefineVar(sym: LocalSymbol | TermSymbol, rhs: Term)(val toLoc: 
 final case class SetConfig(modify: hkmc2.Config => hkmc2.Config)(val toLoc: Opt[Loc]) extends Statement:
   override def toString: String = "#config(...)"
 
+/** Where an UnresolvedRef looks up its name (see NewResolver.unresolvedRef). */
+enum NameLookup:
+  /** Only in wildcard imports. */
+  case Wildcards
+  /** In the implicit namespaces that flow reveals, and otherwise in wildcard imports. */
+  case NamespacesThenWildcards
+  /** Only in implicit namespaces, for a leading-dot selection `.name`, which never
+    * consults the scope where it is written. */
+  case LeadingDot
+
 enum Visibility:
   case Public, Private
 
 object Visibility:
-  def of(annotations: Ls[Annot]): Visibility = annotations.collectFirst:
-      case Annot.Modifier(Keyword.`private`) => Visibility.Private
-      case Annot.Modifier(Keyword.`public`) => Visibility.Public
-    .getOrElse(Visibility.Public)
+  /** The visibility written among `annotations`, if any. */
+  def written(annotations: Ls[Annot]): Opt[Visibility] = annotations.collectFirst:
+    case Annot.Modifier(Keyword.`private`) => Visibility.Private
+    case Annot.Modifier(Keyword.`public`) => Visibility.Public
+  
+  def of(annotations: Ls[Annot]): Visibility = written(annotations).getOrElse(Visibility.Public)
 
 /** `isMethod` distinguishes methods from functions. `hasResultAnnotation` records whether a
   * signature describes just the result; erasure consumes leading arrows only for full signatures.
@@ -732,16 +866,28 @@ object Modulefulness:
   
   val none = Modulefulness(N)(false)
 
+/** A `fun`, `val`, record field, or other term-level definition.
+  *
+  * `params` are the parameter lists that the definition writes, in its header or, when its signature spells
+  * them out, as an immediate function literal in its body. In new resolution, a signature spells out parameter
+  * lists with its unparenthesized arrows: `fun f: (Int, Int) -> Int` declares a method with one `(Int, Int)`
+  * parameter list, and so does the record type field `f: (Int, Int) -> Int`, whereas `fun f: ((Int, Int) -> Int)`
+  * returns a function value. `signatureParams` holds the lists spelled by this header's arrows and
+  * their domain types. A body writes its own parameters, which can have different names or omit
+  * droppable inputs. [[publicParams]] describes calls and overrides, and [[physicalParams]] gives
+  * the parameters bound by the implementation (or declared by a bodiless member).
+  */
 final case class TermDefinition(
     k: TermDefKind, // * The only reason we store it here in addition to tsym.k is for refining patmats
     sym: BlockMemberSymbol,
     tsym: TermSymbol,
     params: Ls[ParamList],
+    signatureParams: Ls[ParamList],
     tparams: Opt[Ls[Param]],
-    sign: Opt[Term],
+    writtenType: Opt[Term],
     body: Opt[Term],
     flags: TermDefFlags,
-    modulefulness: Modulefulness,
+    writtenModulefulness: Modulefulness,
     annotations: Ls[Annot],
     companion: Opt[CompanionSymbol],
 )(val toLoc: Opt[Loc], val headerLoc: Opt[Loc],
@@ -749,8 +895,29 @@ final case class TermDefinition(
   val scope: Opt[SrcScope],
 ) extends CompanionValue:
   require(k is tsym.k)
+  require(signatureParams.isEmpty || writtenType.nonEmpty, "Signature parameter lists come from a signature")
   def bsym: BlockMemberSymbol = sym
   val owner = tsym.owner
+  /** The parameters bound at run time, including those declared by an abstract or external signature. */
+  def physicalParams: Ls[ParamList] = if body.isEmpty && params.isEmpty then signatureParams else params
+  /** The argument layout promised by this member to its callers and subclasses. */
+  def publicParams: Ls[ParamList] = signatureHeader.signatureParams match
+    case Nil => physicalParams
+    case declared => declared
+  /** Type parameters introduced by this header, in declaration order. */
+  def typeParamSymbols: Ls[VarSymbol] = tparams.iterator.flatten.map(_.sym).toList
+  /** The header supplying the public type and its binders. */
+  def signatureHeader: TermDefinition = tsym.termDeclaration.getOrElse(this)
+  /** The public type supplied by the declaration or written on this definition. */
+  def sign: Opt[Term] = signatureHeader.writtenType
+  /** The public type when it describes the whole member, including any parameter lists. */
+  def fullSignature: Opt[Term] =
+    val header = signatureHeader
+    if header.flags.hasResultAnnotation then N else header.writtenType
+  /** Types written on the declaration and definition, in source order. */
+  def typeAnnotations: Iterator[Term] =
+    tsym.termDeclaration.iterator.filterNot(_ is this).flatMap(_.writtenType) ++ writtenType
+  def modulefulness: Modulefulness = signatureHeader.writtenModulefulness
   /** Only function bodies are wrapped by AsyncLowering; annotations on other
     * definitions are ignored with a warning and must not change their interface.
     */
@@ -758,17 +925,30 @@ final case class TermDefinition(
     if (k is syntax.Fun) && body.nonEmpty then annotations.collectFirst:
       case annotation: Annot.Async => annotation
     else N
-  /** A result annotation denotes the whole result; a separate function signature
-    * includes the arrows corresponding to the definition's written parameter lists.
+  /** A generator call returns a generator object; the body's result is only the payload of its
+    * final step. The elaborator rejects the annotation on functions without a parameter list,
+    * which are then compiled as ordinary functions.
     */
+  def generatorAnnotation: Opt[Annot.Generator] =
+    if (k is syntax.Fun) && body.nonEmpty && params.nonEmpty then annotations.collectFirst:
+      case annotation: Annot.Generator => annotation
+    else N
+  /** The annotation whose lowering replaces the function's result by a wrapper object
+    * (a promise or a generator) once all of its written parameter lists have been applied.
+    * Async generators are not modeled: a function with both annotations is treated as async.
+    */
+  def resultWrapperAnnotation: Opt[Annot.Async | Annot.Generator] =
+    asyncAnnotation.orElse(generatorAnnotation)
+  /** The public result after the member's physical lists. A parenthesized arrow or an alias
+    * remains intact as soon as the last physical list has been consumed. */
   def resultSignature: Opt[Term] =
-    def strip(sign: Term, count: Int): Term = (sign, count) match
-      case (Term.Forall(_, _, body), _) => strip(body, count)
-      case (Term.FunTy(_, rhs, _), n) if n > 0 => strip(rhs, n - 1)
+    def strip(sign: Term, count: Int): Term = sign match
+      case Term.Forall(_, _, body) => strip(body, count)
+      case Term.FunTy(_, rhs, _) if count > 0 => if count == 1 then rhs else strip(rhs, count - 1)
       case _ => sign
-    sign.map: sign =>
-      if (k is syntax.Fun) && !flags.hasResultAnnotation then strip(sign, params.length)
-      else sign
+    if (k is syntax.Fun) || signatureParams.nonEmpty then
+      fullSignature.map(strip(_, physicalParams.length)).orElse(sign)
+    else sign
   lazy val mayRaiseEffects: Bool =
     annotations.forall:
       case Annot.Pure() => false
@@ -783,7 +963,8 @@ final case class TermDefinition(
 
 final case class HandlerTermDefinition(
   resumeSym: VarSymbol,
-  td: TermDefinition
+  td: TermDefinition,
+  annots: Ls[Annot],
 )
 
 object ObjBody:
@@ -839,13 +1020,35 @@ case class ObjBody(blk: Term.Blk):
 end ObjBody
 
 
-/** `sym` is a `BlockMemberSymbol` or a `VarSymbol` when the import is made by the user
-  * and can be referred to by name (it's either the BMS of the imported module
-  * or the VarSymbol of the alias, in an aliased import `import "..." as alias`),
-  * in which case it is a `BlockMemberSymbol` when importing files explicitly
-  * and a `TermSymbol` when the import is made implicitly by the compiler (eg, importing "Predef").
-  * Note that the `file` Path may not represent a real file; eg when importing "fs". */
-case class Import(sym: ImportSymbol, str: Str, file: io.Path)(val toLoc: Opt[Loc]) extends Statement
+/** Which value of a JavaScript module an import binds.
+  * The compiler knows the exports of the modules that it compiles from MLscript sources.
+  * The exports of any other module are only known to the JavaScript loader. */
+enum ImportKind:
+  /** The default export, which the module must have.
+    * Imports of MLscript sources and of the compiler's runtime modules use this kind. */
+  case Default
+  /** The default export if the module has one, including one whose value is `null` or `undefined`,
+    * and the module namespace object otherwise.
+    * Imports of JavaScript files and of host modules use this kind. */
+  case DefaultOrNamespace
+  /** The module namespace object, whose members are the named exports and `default`.
+    * Imports whose path ends with the namespace marker (a slash followed by a star) use this kind,
+    * including those of MLscript sources. */
+  case Namespace
+
+/** The import of one JavaScript module, whose value of kind `kind` the symbol `sym` denotes.
+  *
+  * `sym` is the `BlockMemberSymbol` of the definition that an MLscript source exports when `kind` is
+  * `Default`, so that resolution and WASM linking reach that definition, and aliases of one source
+  * denote the same definition. An import of the runtime modules uses the symbol that the compiler
+  * predefines for it. Any other import has its own `VarSymbol`, named after the alias or the module.
+  *
+  * `str` is the JavaScript module specifier to emit: the path of the JavaScript file to load,
+  * where a module resolver deploys it, or a host specifier such as `"fs"` or a URL.
+  *
+  * `file` is the MLscript source or the JavaScript file that the program imports.
+  * For a host specifier, it is a path made from the module name, which names no file. */
+case class Import(sym: ImportSymbol, str: Str, file: io.Path, kind: ImportKind)(val toLoc: Opt[Loc]) extends Statement
 
 
 /** Declaration spans come from the syntax that introduced them, never from semantic
@@ -904,7 +1107,7 @@ sealed abstract class TypeLikeDef extends Definition:
 sealed abstract class ClassLikeDef extends TypeLikeDef:
   val owner: Opt[InnerSymbol]
   val kind: ClsLikeKind
-  val sym: DefinitionSymbol[? <: ClassLikeDef] & InnerSymbol
+  val sym: ClassLikeDefSymbol
   val bsym: BlockMemberSymbol
   val ctorSym: Opt[ClassCtorSymbol]
   val tparams: Ls[TyParam]
@@ -962,15 +1165,37 @@ case class PatternDef(
      *  `[x, y] | Pair(x, y)` in `pattern PairLike(x, y) = [x, y] | Pair(x, y)`.
      */
     pattern: Pattern,
+    /** The parent of the class of a pattern object (see `isPatternObject`): an instantiation of the `Pattern`
+     *  class of the runtime, which declares the methods `unapply` and `unapplyStringPrefix` and implements
+     *  the method `apply` with them. It is `N` for a definition with pattern parameters. */
+    ext: Opt[New],
+    /** The method `apply` of the object of a definition with pattern parameters, which uses the pattern as
+     *  a partial function. It takes one pattern object per pattern parameter, in declaration order, followed
+     *  by the value to match, and returns the output of the pattern. It raises a match error when the value
+     *  does not match. For example, `Nullable.apply(Positive, null)`. It is `N` for a pattern object, which
+     *  inherits `apply` from the `Pattern` class of the runtime, as in `Positive.apply(1)`. */
+    applyMethod: Opt[TermDefinition],
+    /** The type that the name of the pattern denotes where a type is expected, as in `fun f(x: P): P`: the
+     *  type of the values that the pattern matches. It is an abstract type declaration, so resolution knows
+     *  neither the members nor the representation of these values, and accepts any value where the type is
+     *  written. The declaration is a statement of the block that defines the pattern, where it shares the
+     *  pattern's `bsym`. It is `N` under legacy resolution, where a pattern's name is not a type. */
+    matchedType: Opt[TypeDef],
     annotations: Ls[Annot],
 )(val toLoc: Opt[Loc], val headerLoc: Opt[Loc]) extends ClassLikeDef:
   self =>
   val kind: ClsLikeKind = Pat
-  val ext: Opt[New] = N
-  /** Each pattern definition should contain two methods: `unapply` and
-   *  `unapplyStringPrefix`, which are generated in `Lowering`. Hence, there
-   *  is no need to make `body` a parameter. */
-  val body: ObjBody = ObjBody(Blk(Nil, Term.Lit(syntax.Tree.UnitLit(false))))
+  /** Whether the object of this pattern is a pattern object, i.e., implements the `Pattern` interface of
+    * the runtime: its `unapply` and `unapplyStringPrefix` methods then take the value to match alone, and a
+    * match can pass the object as a pattern argument. The methods of a definition with pattern parameters
+    * take the pattern objects of these parameters first, so its object is no pattern object: a match has
+    * to supply its pattern arguments. */
+  def isPatternObject: Bool = patternParams.isEmpty
+  /** The members that the object of the pattern declares, as opposed to those that it inherits: the
+   *  method `apply` of a definition with pattern parameters. `Lowering` generates the methods `unapply`
+   *  and `unapplyStringPrefix` from `pattern` under the symbols of `sym` (see `PatternSymbol.Method`),
+   *  so the body does not declare them. */
+  val body: ObjBody = ObjBody(Blk(applyMethod.toList, Term.Lit(syntax.Tree.UnitLit(false))))
   /** Pattern definitions do not need parameter lists. */
   val paramsOpt: Opt[ParamList] = N
   val auxParams: Ls[ParamList] = Nil
@@ -1060,6 +1285,10 @@ object ClassDef:
       selfType: Opt[Term],
   )(val toLoc: Opt[Loc], val headerLoc: Opt[Loc], val ctorLoc: Opt[Loc]) extends ClassDef:
     val paramsOpt: Opt[ParamList] = S(params)
+    /** The field symbol bound to each primary constructor parameter, in declaration order. */
+    lazy val primaryFields: Ls[TermSymbol] = params.params.map: param =>
+      // A cloned class has its own field symbols and erasures. Follow its parameter bindings.
+      param.fldSym.flatMap(_.asTrm).getOrElse(lastWords(s"Missing field for parameter ${param.sym.nme} of ${sym.nme}"))
   
   case class Plain(
       owner: Opt[InnerSymbol],
@@ -1082,6 +1311,8 @@ end ClassDef
 
 
 case class TypeDef(
+  /** The class, module, or object whose body declares the alias, if any. */
+  owner: Opt[InnerSymbol],
   sym: TypeAliasSymbol,
   bsym: BlockMemberSymbol,
   tparams: Ls[TyParam],
@@ -1140,6 +1371,7 @@ enum IfLikeForm:
 
 
 sealed abstract class Elem extends AutoLocated:
+  def term: Term
   def subTerms: Ls[Term] = this match
     case Fld(_, term, asc) => term :: asc.toList
     case Spd(_, term, _) => term :: Nil
@@ -1166,9 +1398,10 @@ final case class TyParam(flags: FldFlags, vce: Opt[Bool], sym: VarSymbol)(val to
 
 
 object Param:
-  def simple(sym: VarSymbol) = Param(FldFlags.empty, sym, N, Modulefulness.none)(sym.toLoc)
+  def simple(sym: VarSymbol) = Param(FldFlags.empty, sym, N, Modulefulness.none, Nil)(sym.toLoc)
 
-final case class Param(flags: FldFlags, sym: VarSymbol, sign: Opt[Term], modulefulness: Modulefulness)
+final case class Param(flags: FldFlags, sym: VarSymbol, sign: Opt[Term], modulefulness: Modulefulness,
+    annotations: Ls[Annot])
 (val toLoc: Opt[Loc]) extends Declaration:
   var fldSym: Opt[MemberSymbol] = N
   
@@ -1182,11 +1415,12 @@ final case class Param(flags: FldFlags, sym: VarSymbol, sign: Opt[Term], modulef
     signType = p.signType
     this
   
-  def subTerms: Ls[Term] = sign.toList
+  def subTerms: Ls[Term] = sign.toList ::: annotations.flatMap(_.subTerms)
   
   
   def show(using Scope, ShowCfg, Raise): Document =
-    doc"${flags.show(true)}${sym.showName}${flags.showOptMarker}${sign.fold(doc"")(": " :: _.show)}"
+    annotations.map(a => a.show :: " ").mkDocument(doc"") ::
+      doc"${flags.show(true)}${sym.showName}${flags.showOptMarker}${sign.fold(doc"")(": " :: _.show)}"
   
   def showDbg(using DebugPrinter): Str =
     flags.show(true) + sym.showDbg + flags.showOptMarker + sign.fold("")(": " + _.showDbg)

@@ -4,7 +4,7 @@ package semantics
 import scala.collection.mutable
 
 import hkmc2.utils.*, shorthands.*
-import syntax.*, Elaborator.State, codegen.{Erasure, ErasedType, ErasedValueType, ErasedFuncType, CanonicalErasedValueType}
+import syntax.*, Elaborator.State, codegen.{Erasure, ErasedType, ErasedValueType, ErasedCallableSignature, CanonicalErasedValueType}
 import Term.*
 import ucs.FlatPattern
 
@@ -64,8 +64,9 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
 
   private def canonicalType(source: CanonicalErasedValueType): CanonicalErasedValueType = source match
     case ErasedType.AnyRef(rsc, symbol) => ErasedType.AnyRef(rsc, mapType(symbol))
-    case ErasedType.Incompatible(left, right) => ErasedType.Incompatible(canonicalType(left), canonicalType(right))
-    case source @ (_: ErasedType.Primitive | ErasedType.Unknown) => source
+    case source @ ErasedType.Incompatible(left, right) =>
+      ErasedType.Incompatible(canonicalType(left), canonicalType(right))(source.reported)
+    case source @ (_: ErasedType.Primitive | ErasedType.Unknown | ErasedType.Nothing) => source
 
   private def valueType(source: ErasedValueType): ErasedValueType = source match
     case source: CanonicalErasedValueType => canonicalType(source)
@@ -73,11 +74,7 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       val symbol = mapType(summon[Erasure].typeSymbol(source))
       new ErasedType.ValueLike(source.rsc, symbol)
     case ErasedType.Union(members) => ErasedType.Union(members.map(valueType))
-
-  private def erasedType(source: ErasedType): ErasedType = source match
-    case source: ErasedValueType => valueType(source)
-    case source: ErasedFuncType => ErasedType.FuncRef(source.rsc,
-      source.paramLists.map(_.map(_.map(valueType))), source.ret.map(valueType))
+    case ErasedType.Intersection(members) => ErasedType.Intersection(members.map(valueType))
 
   private def located[A <: AutoLocated](source: AutoLocated, copy: A): A =
     if source is copy then copy else copy.withLoc(source.getLoc)
@@ -94,15 +91,14 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
 
   private def bindLocal(symbol: LocalVarSymbol): Unit = symbol match
     case s: VarSymbol => variables.getOrElseUpdate(s, {
-      val copy = new VarSymbol(s.id)
-      if s.isErased then copy.erasedType = s.erasedType.map(valueType)
+      val copy = new VarSymbol(s.id, erasedType = s.erasedType.map(valueType), mut = s.mut)
       copy.sourceAliases = s.sourceAliases
       copy.decl = s.decl
       copy.shapes.copyFrom(s.shapes)
       copy
     })
     case s: TempSymbol => temporaries.getOrElseUpdate(s, {
-      val copy = new TempSymbol(s.trm, s.erasedType.map(erasedType), s.nme)
+      val copy = new TempSymbol(s.trm, s.erasedType.map(valueType), s.nme)
       copy.shapes.copyFrom(s.shapes)
       copy
     })
@@ -123,7 +119,16 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     val copy = s match
       case s: ClassSymbol => classes.getOrElseUpdate(s, new ClassSymbol(s.tree, s.id))
       case s: ModuleOrObjectSymbol => modules.getOrElseUpdate(s, new ModuleOrObjectSymbol(s.tree, s.id))
-      case s: PatternSymbol => patterns.getOrElseUpdate(s, new PatternSymbol(s.id, s.params, s.body))
+      case s: PatternSymbol =>
+        val fresh = patterns.getOrElseUpdate(s, new PatternSymbol(s.id, s.params, s.body))
+        // The pattern symbol owns its generated methods outside the declaration body. Register both
+        // targets of a selection here so forward references and erased signatures follow the copy.
+        def bindMethod(source: PatternSymbol#Method, target: PatternSymbol#Method): Unit =
+          members(source.member) = target.member
+          terms(source.term) = target.term
+        bindMethod(s.unapply, fresh.unapply)
+        bindMethod(s.unapplyStringPrefix, fresh.unapplyStringPrefix)
+        fresh
     temporaries.getOrElseUpdate(s.thisProxy, copy.thisProxy)
 
   /** A source type tree owns its definition symbol. Copy its outer node as well as
@@ -174,7 +179,6 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     stats.foreach:
       case d: ClassLikeDef => d.sym match
         case s: (ClassSymbol | ModuleOrObjectSymbol | PatternSymbol) => bindInner(s)
-        case _: TopLevelSymbol => lastWords("A top-level compilation unit is not a nested declaration")
       case d: TypeDef => aliases.getOrElseUpdate(d.sym, new TypeAliasSymbol(d.sym.id))
       case _ => ()
     stats.foreach:
@@ -199,10 +203,11 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
   private def prepare(stats: Ls[Statement]): Unit =
     prepareDefinitions(stats)
     prepareLocals(stats)
-    // An annotation can name a class nested in a later declaration. Wait until
-    // all nominal symbols are allocated before renaming erased signatures.
-    terms.foreach: (source, copy) =>
-      if source.isErased then copy.erasedType = source.erasedType.map(erasedType)
+    (terms.iterator ++ constructors.iterator).foreach: (source, copy) =>
+      copy.initializeErasure:
+        source.sourceErasure.map:
+          case sig: ErasedCallableSignature => sig.mapTypes(valueType)
+          case tpe: ErasedValueType => valueType(tpe)
     // All member names, including nested classes' methods, now have replacements.
     // Override edges must follow them for common-member selection during lowering.
     (members.iterator ++ terms.iterator).foreach: (source, copy) =>
@@ -224,9 +229,8 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     case imp: Import =>
       val sym: ImportSymbol = imp.sym match
         case s: VarSymbol => s.subst
-        case s: TempSymbol => s.subst
         case s: BlockMemberSymbol => s.subst
-      Import(sym, imp.str, imp.file)(imp.toLoc)
+      Import(sym, imp.str, imp.file, imp.kind)(imp.toLoc)
     case LetDecl(sym, annotations) =>
       val copy: LocalVarSymbol | TermSymbol = sym match
         case s: LocalVarSymbol => s.subst
@@ -234,7 +238,7 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       LetDecl(copy, annotations.map(annotation))(source.toLoc)
     // A record property's identity is not a lexical binding. Its value may bind
     // locals, but selecting this property must still use the resolved field key.
-    case f @ RcdField(field, rhs, sym) => located(f, RcdField(term(field), term(rhs), sym)(f.key))
+    case f @ RcdField(field, rhs, sym) => located(f, RcdField(term(field), term(rhs), sym)(f.mut, f.key))
     case s @ RcdSpread(rcd) => located(s, RcdSpread(term(rcd)))
     case DefineVar(sym, rhs) =>
       val copy: LocalSymbol | TermSymbol = sym match
@@ -247,17 +251,22 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     case sc: SetConfig => sc
 
   def annotation(source: Annot): Annot = source match
-    case Annot.Trm(t) => Annot.Trm(term(t))(source.toLoc)
+    case a @ Annot.Trm(t) => Annot.Trm(term(t))(a.symbol.map(_.subst), a.toLoc)
     case Annot.JsSymbol(key) => Annot.JsSymbol(key.copy(path = key.path.map(_.subst))(term(key.term)))(source.toLoc)
     case _ => source
 
   private def modulefulness(source: Modulefulness): Modulefulness =
     Modulefulness(source.msym.map(_.subst))(source.modified)
 
-  private def parameter(source: Param): Param =
-    val copy = Param(source.flags, source.sym.subst, source.sign.map(term), modulefulness(source.modulefulness))(source.toLoc)
+  private def parameter(source: Param): Param = parameterWithType(source, source.sign.map(term))
+
+  private def parameterWithType(source: Param, sign: Opt[Term]): Param =
+    val copy = Param(source.flags, source.sym.subst, sign, modulefulness(source.modulefulness),
+      source.annotations.map(annotation))(source.toLoc)
     copy.fldSym = source.fldSym.map(_.subst)
-    copy.sym.decl = S(copy)
+    source.sym.decl match
+      case S(tp: TyParam) => typeParameter(tp)
+      case _ => copy.sym.decl = S(copy)
     source.fldSym.toList.flatMap:
       case s: TermSymbol => s :: Nil
       case s: BlockMemberSymbol => s.tsym.toList
@@ -278,17 +287,44 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     copy.sym.decl = S(copy)
     copy
 
+  /** Copy arrow parameters with the domain terms of the cloned signature. A domain can refer to
+    * a quantifier inside the signature, whose fresh binder does not belong to the header scope. */
+  private def signatureParameters(lists: Ls[ParamList], original: Term, copied: Term): Ls[ParamList] =
+    if lists.isEmpty then Nil else (original, copied) match
+      case (Forall(_, _, body), Forall(_, _, fresh)) => signatureParameters(lists, body, fresh)
+      case (FunTy(domain, result, _), FunTy(fresh, rest, _)) =>
+        val list = lists.head
+        val domains = fresh match
+          case Tup(fields) if !list.allParams.headOption.exists(_.sign.exists(_ is domain)) =>
+            fields.iterator.map(_.term)
+          case single => Iterator.single(single)
+        def copy(p: Param): Param = parameterWithType(p, S(domains.next()))
+        val params = list.copy(params = list.params.map(copy), variadic = list.variadic.map(_.map(copy)))(list.toLoc)
+        assert(!domains.hasNext, "Each arrow parameter must have one domain")
+        params :: signatureParameters(lists.tail, result, rest)
+      case _ => lastWords("A signature parameter list must come from an arrow")
+
   private def termDefinition(source: TermDefinition): TermDefinition =
-    val scope = nested
-    scope.bindParameters(source.params)
-    source.tparams.foreach(_.foreach(p => scope.bindLocal(p.sym)))
-    val copy = source.copy(sym = source.sym.subst, tsym = source.tsym.subst,
-      params = source.params.map(scope.parameterList), tparams = source.tparams.map(_.map(scope.parameter)),
-      sign = source.sign.map(scope.term), body = source.body.map(scope.term),
-      modulefulness = modulefulness(source.modulefulness), annotations = source.annotations.map(scope.annotation),
-      companion = source.companion.map(mapType))(source.toLoc, source.headerLoc, source.scope)
+    def copyHeader(source: TermDefinition): TermDefinition =
+      val scope = nested
+      scope.bindParameters(source.params)
+      scope.bindParameters(source.signatureParams)
+      source.tparams.foreach(_.foreach(p => scope.bindLocal(p.sym)))
+      val writtenType = source.writtenType.map(scope.term)
+      val signatureParams = if source.signatureParams.isEmpty then Nil
+        else scope.signatureParameters(source.signatureParams, source.writtenType.get, writtenType.get)
+      val copy = source.copy(sym = source.sym.subst, tsym = source.tsym.subst,
+        params = source.params.map(scope.parameterList), signatureParams = signatureParams,
+        tparams = source.tparams.map(_.map(scope.parameter)),
+        writtenType = writtenType, body = source.body.map(scope.term),
+        writtenModulefulness = modulefulness(source.writtenModulefulness), annotations = source.annotations.map(scope.annotation),
+        companion = source.companion.map(mapType))(source.toLoc, source.headerLoc, source.scope)
+      copy.isErroneous = source.isErroneous
+      copy
+    val symbol = source.tsym.subst
+    source.tsym.termDeclaration.foreach(decl => symbol.decl = S(copyHeader(decl)))
+    val copy = copyHeader(source)
     copy.tsym.defn = S(copy)
-    copy.isErroneous = source.isErroneous
     copy
 
   private def knownDefinition(source: Definition): Opt[Definition] =
@@ -307,7 +343,7 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
           definition(companion) match
             case copy: CompanionValue => copy
             case _ => lastWords("A cloned companion must remain a value definition")
-        val copy = source.copy(sym = source.sym.subst, bsym = source.bsym.subst,
+        val copy = source.copy(owner = source.owner.map(_.subst), sym = source.sym.subst, bsym = source.bsym.subst,
           tparams = source.tparams.map(scope.typeParameter), rhs = source.rhs.map(scope.term),
           companion = companion, annotations = source.annotations.map(scope.annotation))(source.toLoc, source.headerLoc)
         copy.sym.defn = S(copy)
@@ -350,10 +386,22 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
           case s: PatternDef =>
             s.parameters.foreach(p => scope.bindLocal(p.sym))
             scope.bindPattern(s.pattern)
+            // The body of a pattern is derived from its `apply` method, which `body` holds the copy of.
+            val applyMethod = body.blk.stats match
+              case Nil => N
+              case (method: TermDefinition) :: Nil => S(method)
+              case _ => lastWords("The body of a pattern can only define its `apply` method")
+            // The type declaration is also a statement of the block that defines the pattern: `definition`
+            // returns one copy for both.
+            val matchedType = s.matchedType.map: declaration =>
+              definition(declaration) match
+                case copy: TypeDef => copy
+                case _ => lastWords("The copy of a pattern's type declaration must be a type declaration")
             val c = s.copy(owner = s.owner.map(_.subst), sym = s.sym.subst, bsym = s.bsym.subst,
               tparams = tparams, parameters = s.parameters.map(scope.parameter),
               patternParams = s.patternParams.map(scope.parameter), extractionParams = s.extractionParams.map(scope.parameter),
-              pattern = scope.pattern(s.pattern), annotations = annotations)(s.toLoc, s.headerLoc)
+              pattern = scope.pattern(s.pattern), ext = ext, applyMethod = applyMethod, matchedType = matchedType,
+              annotations = annotations)(s.toLoc, s.headerLoc)
             c.sym.defn = S(c)
             c
         (source.sym, copy.sym) match
@@ -517,11 +565,16 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       case term: NewSel => return cloneSel(term)
       case term @ UnresolvedRef(prefixes, id) =>
         val clonedPrefixes = prefixes.map(_.cloned)
-        val copy = UnresolvedRef(clonedPrefixes, id)(term.resSym)
+        val clonedNamespaces = term.namespacePrefixes.map(_.cloned)
+        val copy = UnresolvedRef(clonedPrefixes, id)(term.resSym, term.lookup)
         def cloneReceiver(receiver: Term): Term =
           val index = prefixes.indexWhere(_ is receiver)
-          assert(index >= 0, "A wildcard candidate must belong to an opened prefix")
-          clonedPrefixes(index)
+          if index >= 0 then clonedPrefixes(index)
+          else
+            val namespace = term.namespacePrefixes.indexWhere(_ is receiver)
+            assert(namespace >= 0, "A candidate must belong to the prefix of a wildcard import or to an implicit namespace")
+            clonedNamespaces(namespace)
+        copy.namespacePrefixes = clonedNamespaces
         copy.resolvedMembers = term.resolvedMembers.map((receiver, member) => cloneReceiver(receiver) -> member.subst)
         copy.dynamicPrefixes = term.dynamicPrefixes.map(cloneReceiver)
         copyNewResolution(term, copy)
@@ -551,10 +604,12 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       case IfLike(kw, form, split) => IfLike(kw, form, simpleSplit(split))
       case SynthIf(value) => SynthIf(split(value))
       case SynthWhile(value) => SynthWhile(split(value))
-      case Lam(params, body) =>
+      case lam @ Lam(params, body) =>
         val scope = nested
         scope.bindParameters(params :: Nil)
-        Lam(scope.parameterList(params), scope.term(body))
+        val copy = Lam(scope.parameterList(params), scope.term(body))(lam.declaredResult.map(scope.term))
+        copy.resultSlot.erasedType = lam.resultSlot.erasedType.map(scope.valueType)
+        copy
       case FunTy(lhs, rhs, eff) => FunTy(lhs.cloned, rhs.cloned, eff.map(_.cloned))
       case Forall(tvs, outer, body) =>
         val scope = nested
@@ -584,7 +639,10 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       case DynNew(cls, args) => DynNew(cls.cloned, args.map(_.cloned))
       case term @ SelProj(prefix, cls, proj) =>
         copySelection(term, SelProj(prefix.cloned, cls.cloned, proj)(term.sym.map(_.subst), term.resSym, term.typ, term.originalCtx))
-      case Asc(term, ty) => Asc(term.cloned, ty.cloned)
+      case asc @ Asc(term, ty) =>
+        val copy = Asc(term.cloned, ty.cloned)
+        copy.erasedType = asc.erasedType.map(valueType)
+        copy
       case CompType(lhs, rhs, pol) => CompType(lhs.cloned, rhs.cloned, pol)
       case Neg(rhs) => Neg(rhs.cloned)
       case Region(name, body) =>
@@ -619,7 +677,7 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
           // Abortive handlers also expose these same definitions in their synthetic
           // class body. They are one binding, with the resumption symbol in scope.
           scope.definitions(Identity(handler.td)) = definition
-          HandlerTermDefinition(handlerScope.mapVarSym(handler.resumeSym), definition)
+          HandlerTermDefinition(handlerScope.mapVarSym(handler.resumeSym), definition, handler.annots)
         derivedClsSym.defn.foreach(scope.definition)
         Handle(scope.mapLocal(lhs), rhs.cloned, args.map(_.cloned), scope.mapClsSym(derivedClsSym), handlers, scope.term(body))(handle.isAbortive)
     copyMetadata(source, that)

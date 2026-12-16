@@ -17,9 +17,9 @@ class Empty {
   fun answer() = 42
 }
 
-:expect [42, 42]
-[(new Empty).answer(), new Empty().answer()]
-//│ = [42, 42]
+:expect [42, 42, 42]
+[(new Empty).answer(), new Empty().answer(), (new Empty() with {}).answer()]
+//│ = [42, 42, 42]
 
 :e
 fun extraArgument() = new Empty(1)
@@ -38,6 +38,16 @@ fun extraEmptyList() = new Empty()()
 //│ ╟── Class 'Empty' expected at most 1 argument list, but got 2
 //│ ║  l.XX: 	class Empty {
 //│ ╙──      	^^^^^^^^^^^
+
+// An instantiation with a surplus argument or argument list throws when it runs: the constructor
+// of a class can take other parameters than the declared ones, which a surplus argument would occupy.
+:re
+extraArgument()
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:re
+extraEmptyList()
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Spreads use the same tuple arity checking as ordinary function applications.
 :e
@@ -127,6 +137,10 @@ fun tooManyArguments() = new Pair(1, 2)(3)
 //│ ║  l.XX: 	class Pair(val first)(val second) {
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+:re
+tooManyArguments()
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
 
 // Auxiliary constructor lists count even when absent from the class header.
 class Auxiliary {
@@ -163,13 +177,10 @@ fun extraAuxiliaryList() = new Auxiliary(5)(6)()
 fun invalidRefinement() = (new Empty(1) with {})
 //│ ╔══[COMPILATION ERROR] Resolution error in object instantiation
 //│ ║  l.+1: 	fun invalidRefinement() = (new Empty(1) with {})
-//│ ║        	                           ^^^^^^^^^^^^^^^^^
+//│ ║        	                           ^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Class value expected 0 arguments, but got 1
 //│ ║  l.XX: 	class Empty {
 //│ ╙──      	^^^^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Too many parameter lists for parent class
-//│ ║  l.+1: 	fun invalidRefinement() = (new Empty(1) with {})
-//│ ╙──      	                           ^^^^^^^^^^^^^^^^^
 
 :e
 class InvalidParent extends Empty(1)
@@ -179,9 +190,7 @@ class InvalidParent extends Empty(1)
 //│ ╟── Class value expected 0 arguments, but got 1
 //│ ║  l.XX: 	class Empty {
 //│ ╙──      	^^^^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Too many parameter lists for parent class
-//│ ║  l.+1: 	class InvalidParent extends Empty(1)
-//│ ╙──      	                            ^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 
 // Foreign constructors use their declared parameter lists. Their optional slots
