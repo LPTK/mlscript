@@ -94,3 +94,26 @@ pattern CopyChild = Child(x => x)
 set count = 0
 [CopyChild.apply(Child(1)).value, count]
 //│ = [1, 2]
+
+
+// Check the entire right spine without using recursion to build or inspect
+// it. The last leaf changes, and every left sibling must keep its identity.
+fun deepRewrite(n) = {
+  let tree = Leaf(0)
+  let i = 0
+  while i < n do
+    set tree = Fork(kept, tree)
+    set i += 1
+  let root = rewrite(tree)
+  let node = root
+  let shared = true
+  while i > 0 do
+    set shared = shared && (node.left === kept)
+    set node = node.right
+    set i -= 1
+  [root === tree, shared, node.value, Rewrite.apply(root) === root]
+}
+
+:expect [false, true, 1, true]
+deepRewrite(20000)
+//│ = [false, true, 1, true]

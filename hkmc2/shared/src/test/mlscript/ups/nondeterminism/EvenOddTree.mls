@@ -103,3 +103,19 @@ b(A, B) is @compile OddTree
 
 b(A, B) is OddTree
 //│ = true
+
+
+// Each layer adds one A. The compiled predicates share both parity
+// results for the long left branch, including on a rejected match.
+:lift
+:checkIR
+fun deepParity(n) = {
+  let tree = B
+  let i = 0
+  while i < n do
+    set tree = a(tree, B)
+    set i += 1
+  (tree is @compile OddTree) && not (tree is EvenTree)
+}
+deepParity(20001)
+//│ = true

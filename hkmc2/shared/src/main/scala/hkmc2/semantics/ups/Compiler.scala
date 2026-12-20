@@ -9,7 +9,7 @@ import syntax.{Keyword, LetBind, SpreadKind, Tree}, Tree.{BoolLit, DecLit, Ident
 import Term.{Blk, Rcd, SynthIf}
 import Pattern.{Instantiation, Head}
 import Elaborator.{Ctx, State, ctx}, utils.TL
-import ucs.{TermSynthesizer, FlatPattern, safeRef}
+import ucs.{FlatPattern, safeRef}
 import Message.MessageContext, ucs.error
 
 import collection.mutable.{Queue, Map as MutMap}, collection.immutable.{Set, Map}
@@ -18,7 +18,7 @@ import collection.mutable.{Queue, Map as MutMap}, collection.immutable.{Set, Map
   * a few matcher functions. Each matcher function matches a set of patterns
   * and returns their results together, sharing the tests on each field.
   */
-class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasure)(using tl: TL)(using Ctx, State, Raise, Config) extends TermSynthesizer:
+class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasure)(using tl: TL)(using Ctx, State, Raise, Config) extends Traversal:
   import Compiler.*, tl.*
   import Pattern.*
 
@@ -26,7 +26,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     * its output and each exported binding as a nullary function. Selecting
     * a label decides the match without requesting any of these values.
     */
-  private final case class MatcherResult(symbol: VarSymbol, labels: Set[Label])(using ResultMode):
+  private final case class MatcherResult(symbol: VarSymbol, labels: Set[Label])(using ResultMode, Calls):
     private val packed = labels.sizeCompare(1) > 0 && packable(labels.iterator)
 
     /** Read the result for one label, forcing an ordered test on demand. */
@@ -38,7 +38,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
         app(State.builtinOpsMap(">=").safeRef, tup(fld(low), fld(int(bit))), "label matched")
       else
         val value = if labels.sizeCompare(1) === 0 then symbol.safeRef else entry(symbol.safeRef, label.asFieldName)
-        if orderedLabels(label) then force(value) else value
+        if orderedLabels(label) then readOutput(value) else value
     /** Produce the default failure value for this matcher result with the same
       * shape that a successful submatcher call would have produced.
       */
@@ -57,8 +57,8 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       * speculative call here, leaving its direct return value intact.
       */
     def matchField(matcher: LocalVarSymbol, input: LocalVarSymbol): Term =
-      val call = app(matcher.safeRef, tup(fld(input.safeRef)), "result")
-      if labels.sizeCompare(1) === 0 && orderedLabels(labels.head) then delayed(call) else call
+      val result = callMatcher(matcher, input.safeRef, "result")
+      if labels.sizeCompare(1) === 0 && orderedLabels(labels.head) then suspendOutput(result) else result
   
   // Eager Boolean labels can share one integer. Use the label itself as
   // the bit index so readers need no remapping table. The modulus for
@@ -132,12 +132,69 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
   def buildMatcher(pattern: Pat, resultMode: ResultMode): (LocalVarSymbol, Ls[Implementation]) = scoped("ucs:compiler"):
     given ResultMode = resultMode
     val entryPointSymbol = buildMultiMatcher(Iterator.single(pattern))
-    val implementations = List.newBuilder[Implementation]
+    val bodies = collection.mutable.LinkedHashMap.empty[LocalVarSymbol, Body]
     while buildQueue.nonEmpty do
       val (symbol, patterns, mode) = buildQueue.dequeue()
-      val (paramList, term) = buildMultiMatcherBody(patterns)(using mode)
-      implementations += ((symbol, paramList, term))
-    entryPointSymbol -> implementations.result()
+      val calls = Discover(collection.mutable.HashSet.empty)
+      // Expand once so an unproductive synonym reports its error once,
+      // even when a recursive body needs more than one calling convention.
+      val expanded = patterns.map(p => (p.label, p.expand(Set.empty)))
+      val (params, term) = buildMultiMatcherBody(expanded)(using mode, calls)
+      bodies(symbol) = Body(expanded, mode, calls.targets, (symbol, params, term))
+    // Earlier entry points have already drained all their dependencies.
+    // Only edges within this batch can participate in a new cycle.
+    val groups = MutMap.empty[LocalVarSymbol, Map[LocalVarSymbol, TempSymbol]]
+    if config.target != CompilationTarget.Wasm then
+      def successors(symbol: LocalVarSymbol) = bodies(symbol).targets.iterator.filter(bodies.contains)
+      SccAnalysis.sccsFrom[LocalVarSymbol](successors, bodies.keysIterator).foreach: members =>
+        if members.tail.nonEmpty || bodies(members.head).targets.contains(members.head) then
+          val peers = members.iterator.map: symbol =>
+            symbol -> TempSymbol(N, initErasedType = N, "visit")
+          .toMap
+          members.foreach(groups(_) = peers)
+    val implementations = bodies.iterator.flatMap: (symbol, body) =>
+      groups.get(symbol) match
+        case N => Iterator.single(body.direct)
+        case S(peers) => recursive(symbol, body, peers)
+    .toList
+    softAssert(buildQueue.isEmpty, "Traversal introduced new pattern specializations")
+    entryPointSymbol -> implementations
+
+  private final case class Body(patterns: Ls[(Label, ExPat)], mode: ResultMode,
+      targets: collection.Set[LocalVarSymbol], direct: Implementation)
+
+  // A generator yields only calls in its recursive group. Calls across
+  // groups cannot come back and use the regular matcher convention.
+  private sealed trait Calls
+  private final case class Discover(targets: collection.mutable.Set[LocalVarSymbol]) extends Calls
+  private final case class Iterative(peers: Map[LocalVarSymbol, TempSymbol]) extends Calls
+
+  private def recursive(symbol: LocalVarSymbol, body: Body, peers: Map[LocalVarSymbol, TempSymbol])
+      : Iterator[Implementation] =
+    val (params, term) = buildMultiMatcherBody(body.patterns)(using body.mode, Iterative(peers))
+    val worker = peers(symbol)
+    val input = VarSymbol(Ident("input"), erasedType = N, mut = false)
+    val start = app(worker.safeRef, tup(fld(input.safeRef)), "start traversal")
+    Iterator((symbol, paramList(param(input)), runTraversal(start)),
+      (worker, params, force(generator(paramList(), term))))
+
+  private def callMatcher(matcher: LocalVarSymbol, input: Term, label: Str)(using calls: Calls): Term =
+    def invoke(target: LocalVarSymbol) = app(target.safeRef, tup(fld(input)), label)
+    calls match
+      case Discover(targets) =>
+        targets += matcher
+        invoke(matcher)
+      case Iterative(peers) => peers.get(matcher) match
+        case S(worker) => awaitChild(invoke(worker))
+        case N => invoke(matcher)
+
+  private def readOutput(output: Term)(using calls: Calls): Term = calls match
+    case _: Iterative => readChild(output)
+    case _ => force(output)
+
+  private def suspendOutput(body: Term)(using calls: Calls): Term = calls match
+    case _: Iterative => delayTraversal(generator(paramList(), body))
+    case _ => delayed(body)
   
   /** Reuse or schedule a multi-matcher and return its callable symbol.
     * `buildMatcher` drains the queue and returns the generated functions. */
@@ -152,13 +209,13 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
   
   /** Build the body of a multi-matcher function. The memoization is done by
    *  `buildMultiMatcher`. */
-  def buildMultiMatcherBody(patterns: Ls[Pat])(using ResultMode): (ParamList, Term) = trace(
+  private def buildMultiMatcherBody(expandedPatterns: Ls[(Label, ExPat)])(using ResultMode, Calls)
+      : (ParamList, Term) = trace(
     pre = s"buildMultiMatcherBody: ${
-      patterns.iterator.map: pattern =>
-        s"${pattern.showDbg} => ${pattern.label}"
+      expandedPatterns.iterator.map: (label, pattern) =>
+        s"${pattern.showDbg} => $label"
       .mkString("{", ", ", "}")}"
   ):
-    val expandedPatterns = patterns.map(p => (p.label, p.expand(Set.empty)))
     val heads = expandedPatterns.iterator.flatMap((_, p) => p.heads).distinct.toList
     // A value can satisfy several heads, for example 1, Int and Num.
     // Dispatch on the most specific one and retain every predicate implied
@@ -208,11 +265,11 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     log(dbg"Multi-matcher body:\n${topmostSplit.prettyPrint}")
     (paramList(param(scrutinee)), bodyTerm)
   
-  def multiMatcherBranch(
+  private def multiMatcherBranch(
       patterns: Ls[(Label, SpPat)],
       scrutinee: LocalVarSymbol,
       knownFields: Map[Ident, LocalVarSymbol]
-  )(using ResultMode): Blk = trace(
+  )(using ResultMode, Calls): Blk = trace(
     pre = s"multiMatcherBranch: scrutinee = ${scrutinee} | patterns = ${
       patterns.iterator.map: (label, pattern) =>
         s"${pattern.showDbg} => ${label}"
@@ -261,7 +318,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
             else Rcd(true, RcdField(str("output"), output.use) ::
               RcdField(str("bindings"), bindings.use) :: Nil),
           alternative = Split.Else(if packed then int(0) else bool(false)))
-        val test = if patterns.tail.nonEmpty && orderedLabels(label) then delayed(SynthIf(split)) else SynthIf(split)
+        val test = if patterns.tail.nonEmpty && orderedLabels(label) then suspendOutput(SynthIf(split)) else SynthIf(split)
         (DefineVar(symbol, test)(N) :: LetDecl(symbol, Nil)(N) :: stmts, (label, symbol.safeRef) :: results)
     // Materialize the matcher's final return value. Singleton matchers return
     // their only field directly. In a packed result each bit occurs once.
@@ -347,7 +404,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       bindings: Ls[Statement],
       named: Map[Ident, MatcherResult],
       originals: Map[Ident, LocalVarSymbol]
-  )(using ResultMode): (Ls[Statement], FieldResults) =
+  )(using ResultMode, Calls): (Ls[Statement], FieldResults) =
     if !tuples.hasNext then return bindings -> FieldResults(originals, named, Map.empty, Map.empty)
     // Keep the first occurrence order of both arities and alternatives.
     val groups = collection.mutable.LinkedHashMap.empty[Int, collection.mutable.ListBuffer[Tuple]]
@@ -406,12 +463,12 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     */
   private def spreadResult(
       scrutinee: LocalVarSymbol, part: TuplePart, pattern: Pat, results: FieldResults
-  )(using ResultMode): Term =
+  )(using ResultMode, Calls): Term =
     val input = part match
       case TuplePart.Element(index) => callTupleGet(scrutinee.safeRef, index, s"tuple element $index")
       case TuplePart.Slice(kind, left, right) => callTupleSlice(scrutinee.safeRef, kind, left, right)
     val matcher = buildMultiMatcher(Iterator.single(pattern))
-    val call = app(matcher.safeRef, tup(fld(input)), "tuple component match")
+    val call = callMatcher(matcher, input, "tuple component match")
     results.spreadSlots.get(part -> pattern.label) match
       case N => call
       case S(slot) =>
@@ -444,7 +501,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       fields: Iterator[Component],
       aliases: Ls[VarSymbol],
       rebuildNeeded: Bool
-  )(rebuild: Iterator[Term] => Term)(using ResultMode): MakeSplit =
+  )(rebuild: Iterator[Term] => Term)(using ResultMode, Calls): MakeSplit =
     if isMatchOnly then testFields(scrutinee, fields)
     else
       val makeMakeSplit = fields.foldRight(
@@ -469,7 +526,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
               makeConsequent(output, bindings)
             if !rebuildNeeded then finish(suspendInput(scrutinee))
             else
-              val output = delayed(rebuild(outputs.reverseIterator))
+              val output = suspendOutput(rebuild(outputs.reverseIterator))
               // An alias and the match result must refer to the same rebuilt value.
               if aliases.isEmpty then finish(output)
               else tempLet("rebuilt", output)(finish)
@@ -487,7 +544,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
               val bindingsSymbol = TempSymbol(N, initErasedType = N, "bindings")
               val accumulatedBindings =
                 if pattern.symbols.isEmpty then bindingsSymbols else bindingsSymbol :: bindingsSymbols
-              val outputs = if rebuildNeeded then force(outputSymbol.safeRef) :: outputFields else outputFields
+              val outputs = if rebuildNeeded then readOutput(outputSymbol.safeRef) :: outputFields else outputFields
               val innerSplit =
                 makeInnerSplit(outputs, accumulatedBindings)
                   (makeConsequent, Split.End)
@@ -529,7 +586,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     */
   private def completeGuard(
       guarded: Guarded, scrutinee: LocalVarSymbol, aliases: Ls[VarSymbol]
-  )(using ResultMode): MakeSplit =
+  )(using ResultMode, Calls): MakeSplit =
     val mode = if isMatchOnly && guarded.inputs.isEmpty then ResultMode.MatchOnly else ResultMode.Full
     val subject =
       if isMatchOnly && guarded.inputs.nonEmpty then forBindings(guarded.pattern, guarded.inputs.toSet)
@@ -538,7 +595,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     (makeConsequent, alternative) =>
       // Finish the inner choice before testing the condition. Calling
       // the matcher here also keeps skipped guards out of field dispatch.
-      val call = app(matcher.safeRef, tup(fld(scrutinee.safeRef)), "guarded match")
+      val call = callMatcher(matcher, scrutinee.safeRef, "guarded match")
       tempLet("guarded", call): result =>
         def check(condition: Term, success: Split): Split =
           tempLet("condition", condition): accepted =>
@@ -553,7 +610,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
           // to the pattern's symbols become local to this occurrence, while
           // captured names keep their original definitions.
           val locals = guarded.inputs.flatMap: symbol =>
-            LetDecl(symbol, Nil)(N) :: DefineVar(symbol, force(read(symbol)))(N) :: Nil
+            LetDecl(symbol, Nil)(N) :: DefineVar(symbol, readOutput(read(symbol)))(N) :: Nil
           val condition = Blk(locals, guarded.guard).mkClone
           val success =
             if isMatchOnly then makeConsequent(scrutinee, rcd())
@@ -618,7 +675,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       scrutinee: LocalVarSymbol,
       subScrutinees: FieldResults,
       aliases: Ls[VarSymbol]
-  )(using ResultMode): MakeSplit = trace(pre = s"completePattern: ${pattern.showDbg}"):
+  )(using ResultMode, Calls): MakeSplit = trace(pre = s"completePattern: ${pattern.showDbg}"):
     pattern match
     case range: Range =>
       val success = completePattern(Wildcard, scrutinee, subScrutinees, aliases)
@@ -693,7 +750,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
             // Here, we need to make a tuple of all output values of patterns.
             // Then we merge the bindings of all patterns.
             val outputSymbol = TempSymbol(N, initErasedType = N, "combinedOutput")
-            val outputTerm = delayed(tup(allOutputs.reverseIterator.map(output => force(output.use))))
+            val outputTerm = suspendOutput(tup(allOutputs.reverseIterator.map(output => readOutput(output.use))))
             val bindingsSymbol = TempSymbol(N, initErasedType = N, "combinedBindings")
             // An outer alias captures the combined output. Passing it to
             // the conjuncts would give two bindings with the same name.
@@ -722,7 +779,8 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       makeMakeSplit(Nil, Nil)
     case Not(pattern) => (_, _) =>
       // TODO: Think about how to handle negation patterns.
-      error(msg"Negation patterns are not supported yet." -> pattern.toLoc)
+      if summon[Calls].isInstanceOf[Discover] then
+        error(msg"Negation patterns are not supported yet." -> pattern.toLoc)
       Split.Else(bool(false))
     case Rename(pattern, name) =>
       completePattern(pattern, scrutinee, subScrutinees,
@@ -730,7 +788,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     case Test(inner) =>
       val matcher = buildMultiMatcher(Iterator.single(inner))(using ResultMode.MatchOnly)
       (makeConsequent, alternative) =>
-        val call = app(matcher.safeRef, tup(fld(scrutinee.safeRef)), "component test")
+        val call = callMatcher(matcher, scrutinee.safeRef, "component test")
         tempLet("accepted", call): result =>
           val output = if isMatchOnly then scrutinee.safeRef else suspendInput(scrutinee)
           Branch(result.safeRef, makeConsequent(output, rcd())) ~: alternative
@@ -760,18 +818,24 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
         // consumes. A declared extraction projects only its own parameters.
         val letBindings = used.flatMap: (symbol, termSymbol) =>
           LetDecl(termSymbol, Nil)(N) ::
-          DefineVar(termSymbol, force(entry(bindingsSymbol.safeRef, symbol.name)))(N) :: Nil
+          DefineVar(termSymbol, readOutput(entry(bindingsSymbol.safeRef, symbol.name)))(N) :: Nil
         val makeSplit = completePattern(pattern, scrutinee, subScrutinees, Nil)
+        val iterative = used.nonEmpty && summon[Calls].isInstanceOf[Iterative]
+        def transformBody =
+          val body = Blk(letBindings, term)
+          if iterative then generator(params, body) else Term.erasedLambda(params, body, N)
         (makeConsequent, alternative) => Split.Let(
           sym = transformSymbol,
-          term = Term.erasedLambda(params, Blk(letBindings, term), N).mkClone,
+          term = transformBody.mkClone,
           tail = makeSplit(
             makeConsequent = (_, bindings) =>
               // A literal is already a value. Every other transformation
               // can be shared by the output and aliases in outer patterns.
               val transform = transformSymbol.safeRef
               val result =
-                if used.nonEmpty then
+                if iterative then
+                  delayTraversal(thunk(app(transform, tup(fld(bindings.use)), "pattern transformation")))
+                else if used.nonEmpty then
                   app(State.patternHelpers.memoizeTransform.safeRef,
                     tup(fld(transform), fld(thunk(bindings.use))), "memoize pattern transformation")
                 else if term.isInstanceOf[Term.Lit] then transform

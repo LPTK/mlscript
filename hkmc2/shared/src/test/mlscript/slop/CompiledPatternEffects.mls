@@ -299,3 +299,28 @@ pattern CheckedPair(first, second) = [Int as first, Partial as second]
 [1, 1] is CheckedPair(0, 0)
 //│ ═══[RUNTIME ERROR] Error: match error
 //│ ═══[RUNTIME ERROR] Expected: 'false', got: 'undefined'
+
+
+// The guard forces the recursive result before the outer transformation
+// reads it again. A rejected first field must skip the whole recursive test.
+:lift
+pattern Depth = 0 => tracked(0) | (Pair(1, Depth as n) where n >= 0) => tracked(n + 1)
+fun depthOf(input) = if input is @compile Depth as n then n else -1
+fun checkDepth(size) = {
+  let input = 0
+  let i = 0
+  while i < size do
+    set input = Pair(1, input)
+    set i += 1
+  set calls = 0
+  fun check(tree) = [depthOf(tree), calls]
+  [check(Pair(2, input)), check(input)]
+}
+
+:expect [[-1, 0], [5, 6]]
+checkDepth(5)
+//│ = [[-1, 0], [5, 6]]
+
+:expect [[-1, 0], [20000, 20001]]
+checkDepth(20000)
+//│ = [[-1, 0], [20000, 20001]]
