@@ -133,9 +133,10 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     given ResultMode = resultMode
     val entryPointSymbol = buildMultiMatcher(Iterator.single(pattern))
     val bodies = collection.mutable.LinkedHashMap.empty[LocalVarSymbol, Body]
+    val shared = SharedCode()
     while buildQueue.nonEmpty do
       val (symbol, patterns, mode) = buildQueue.dequeue()
-      val calls = Discover(collection.mutable.HashSet.empty)
+      val calls = Discover(collection.mutable.HashSet.empty, shared)
       // Expand once so an unproductive synonym reports its error once,
       // even when a recursive body needs more than one calling convention.
       val expanded = patterns.map(p => (p.label, p.expand(Set.empty)))
@@ -156,10 +157,42 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     val implementations = bodies.iterator.flatMap: (symbol, body) =>
       groups.get(symbol) match
         case N => Iterator.single(body.direct)
-        case S(peers) => recursive(symbol, body, peers)
+        case S(peers) => recursive(symbol, body, peers, shared)
     .toList
     softAssert(buildQueue.isEmpty, "Traversal introduced new pattern specializations")
-    entryPointSymbol -> implementations
+    entryPointSymbol -> (shared.definitions ::: implementations)
+
+  // A shared function can capture the surrounding pattern definition.
+  // Every value specific to a particular visit must be an argument.
+  private enum Operation:
+    case Transform(source: Identity[Term], inputs: Ls[VarSymbol])
+    case Argument(symbol: VarSymbol)
+    case Rebuild(constructor: Identity[Term], fields: Ls[Ident])
+    case Combine(patterns: Ls[(Label, SpPat)], fields: Ls[Ident])
+
+  /** Share synchronous code among the matchers of one entry point.
+    * The caller evaluates each argument in its own calling convention,
+    * including any suspension needed to obtain a child's output.
+    */
+  private final class SharedCode:
+    private val functions = collection.mutable.LinkedHashMap.empty[Operation, Implementation]
+
+    def definitions: Ls[Implementation] = functions.valuesIterator.toList
+
+    def call(op: Operation, args: Iterator[Term])(build: => (Ls[VarSymbol], Term)): Term =
+      val (fn, params, _) = functions.getOrElseUpdate(op, {
+        val (inputs, body) = build
+        val symbol = TempSymbol(N, initErasedType = N, op.productPrefix)
+        // A branch's locals and the source transformation's parameters
+        // already have binders. Give the shared definition fresh ones.
+        val lambda = Term.erasedLambda(PlainParamList(inputs.map(param(_)))(N), body, N)
+        lambda.mkClone match
+          case Term.Lam(params, result) => (symbol, params, result)
+          case _ => lastWords("Cloning a matcher helper must preserve its lambda")
+      })
+      val values = tup(args)
+      softAssert(params.params.lengthCompare(values.fields.length) === 0, "Matcher helper argument count")
+      app(fn.safeRef, values, op.productPrefix)
 
   private final case class Body(patterns: Ls[(Label, ExPat)], mode: ResultMode,
       targets: collection.Set[LocalVarSymbol], direct: Implementation)
@@ -169,10 +202,11 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
   private type Workers = Map[LocalVarSymbol, TempSymbol]
   private final case class Group(iterative: Workers, direct: Workers)
 
-  private sealed trait Calls
-  private final case class Discover(targets: collection.mutable.Set[LocalVarSymbol]) extends Calls
-  private final case class Iterative(peers: Workers) extends Calls
-  private final case class Bounded(peers: Workers, budget: VarSymbol) extends Calls
+  private sealed trait Calls:
+    def shared: SharedCode
+  private final case class Discover(targets: collection.mutable.Set[LocalVarSymbol], shared: SharedCode) extends Calls
+  private final case class Iterative(peers: Workers, shared: SharedCode) extends Calls
+  private final case class Bounded(peers: Workers, budget: VarSymbol, shared: SharedCode) extends Calls
 
   /** Enter a recursive group with a fixed budget of direct calls. On
     * exhaustion the iterator takes over before inspecting that input.
@@ -180,8 +214,9 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     * tree never spends its siblings' budget, and deferred reconstruction
     * crosses at most the same bounded prefix of direct calls.
     */
-  private def recursive(symbol: LocalVarSymbol, body: Body, peers: Group): Iterator[Implementation] =
-    val (params, term) = buildMultiMatcherBody(body.patterns)(using body.mode, Iterative(peers.iterative))
+  private def recursive(symbol: LocalVarSymbol, body: Body, peers: Group, shared: SharedCode)
+      : Iterator[Implementation] =
+    val (params, term) = buildMultiMatcherBody(body.patterns)(using body.mode, Iterative(peers.iterative, shared))
     val worker = peers.iterative(symbol)
     val iterative = (worker, params, force(generator(paramList(), term)))
     val input = VarSymbol(Ident("input"), erasedType = N, mut = false)
@@ -191,7 +226,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     if directDepth == 0 then Iterator((symbol, entry, start(input)), iterative)
     else
       val budget = VarSymbol(Ident("budget"), erasedType = S(codegen.ErasedType.Int), mut = false)
-      val (arguments, direct) = buildMultiMatcherBody(body.patterns)(using body.mode, Bounded(peers.direct, budget))
+      val (arguments, direct) = buildMultiMatcherBody(body.patterns)(using body.mode, Bounded(peers.direct, budget, shared))
       val argument = arguments.params.head
       val exhausted = Branch(budget.safeRef, FlatPattern.Lit(IntLit(0)), Split.Else(start(argument.sym)))
       val bounded = SynthIf(exhausted ~: Split.Else(direct))
@@ -202,13 +237,13 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
   private def callMatcher(matcher: LocalVarSymbol, input: Term, label: Str)(using calls: Calls): Term =
     def invoke(target: LocalVarSymbol) = app(target.safeRef, tup(fld(input)), label)
     calls match
-      case Discover(targets) =>
+      case Discover(targets, _) =>
         targets += matcher
         invoke(matcher)
-      case Iterative(peers) => peers.get(matcher) match
+      case Iterative(peers, _) => peers.get(matcher) match
         case S(worker) => awaitChild(invoke(worker))
         case N => invoke(matcher)
-      case Bounded(peers, budget) => peers.get(matcher) match
+      case Bounded(peers, budget, _) => peers.get(matcher) match
         case S(worker) =>
           val next = app(State.builtinOpsMap("-").safeRef, tup(fld(budget.safeRef), fld(int(1))), "remaining depth")
           app(worker.safeRef, tup(fld(input), fld(next)), label)
@@ -329,7 +364,17 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     // For each pattern, we compile a split and bind the result to a variable.
     // An eager predicate contributes its own bit or zero to a packed result.
     val packed = patterns.tail.nonEmpty && packable(patterns.iterator.map(_._1))
-    val z = (bindings, Nil: Ls[(Label, Term)])
+    // Only these branches decide every label from the named field
+    // results alone. Keep tuple accesses, guards and ordered reads in
+    // their original scope, where they can request another child.
+    def readsFieldsOnly(pattern: SpPat): Bool = pattern match
+      case _: MatchedClassLike => true
+      case And(ps) => ps.forall(readsFieldsOnly)
+      case Or(ps) => ps.forall(readsFieldsOnly)
+      case _ => false
+    val combine = packed && !summon[Calls].isInstanceOf[Discover] && fields.nonEmpty &&
+      patterns.forall((_, p) => readsFieldsOnly(p)) && named.valuesIterator.forall(_.labels.forall(!orderedLabels(_)))
+    val z = (if combine then Nil else bindings, Nil: Ls[(Label, Term)])
     val (statements, resultTerms) = patterns.foldLeft(z):
       case ((stmts, results), (label, pattern)) =>
         val symbol = TempSymbol(N, initErasedType = N, label.asFieldName + "$")
@@ -355,7 +400,13 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       case terms => Rcd(true, terms.reverseIterator.map: (label, term) =>
           RcdField(str(label.asFieldName), term)
         .toList)
-    Blk(statements.reverse, resultTerm)
+    val result: Blk = Blk(statements.reverse, resultTerm)
+    if !combine then result
+    else
+      val inputs = fields.map(field => named(field).symbol)
+      val call = summon[Calls].shared.call(Operation.Combine(patterns, fields), inputs.iterator.map(_.safeRef)):
+        inputs -> result
+      Blk(bindings.reverse, call)
   
   import Pattern.*
   
@@ -653,7 +704,7 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     * or a parent constructor may do observable work even for equal fields.
     */
   private def rebuildClass(head: ClassLikeHead, input: LocalVarSymbol, fields: Iterator[Ident],
-      originals: Map[Ident, LocalVarSymbol], arguments: Iterator[Term]): Term =
+      originals: Map[Ident, LocalVarSymbol], arguments: Iterator[Term])(using Calls): Term =
     def construct(values: Iterator[Term]): Term =
       `new`(Compiler.preservedReference(head.constructor), tup(values) :: Nil, s"rebuilt ${head.symbol.nme}")
     // ADT constructors extend the enclosing data class. Its implicit
@@ -674,28 +725,31 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       if !names.forall(originals.contains) then construct(arguments)
       else
         // Evaluate outputs once, left to right, inside the delayed rebuild.
-        // A subclass can satisfy the head but reconstruction discards its
-        // extra fields. Check the prototype even when all arguments agree.
-        val values = names.map(_ => TempSymbol(N, initErasedType = N, "field"))
-        val bindings = values.flatMap: value =>
-          LetDecl(value, Nil)(N) :: DefineVar(value, arguments.next())(N) :: Nil
-        softAssert(!arguments.hasNext, "Each matched field contributes one constructor argument")
-        val cls = new Term.NewSel(Compiler.preservedReference(head.constructor), Ident("class"), N)(FlowSymbol.synthSel("class"))
-        cls.resolvedTargets = head.symbol :: Nil
-        val prototype = app(jsMethod(ref(ctx.builtins.Object), "getPrototypeOf", 1),
-          tup(fld(input.safeRef)), "matched prototype")
-        val unchanged = names.lazyZip(values).foldRight[Split](Split.Else(prototype)):
-          case ((name, value), next) =>
-            // Signed zero compares equal under === but changes the sign of a quotient.
-            val same = app(jsMethod(ref(ctx.builtins.Object), "is", 2),
-              tup(fld(originals(name).safeRef), fld(value.safeRef)), "same field")
-            plainTest(same, "sameField")(next)
-        // A class prototype is never null. Join the failed checks here so
-        // case-of-case cannot copy a wide constructor call into each arm.
-        val candidate = SynthIf(unchanged ~~: Split.Else(`null`))
-        val exact = app(State.builtinOpsMap("===").safeRef, tup(fld(candidate), fld(entry(cls, "prototype"))), "exact class")
-        val reuse = plainTest(exact, "exactClass")(Split.Else(input.safeRef))
-        Blk(bindings, SynthIf(reuse ~~: Split.Else(construct(values.iterator.map(_.safeRef)))))
+        // ClassLikeHead compares only the symbol. Reconstruction also
+        // needs the exact constructor reference chosen by resolution.
+        val args = Iterator.single(input.safeRef) ++ names.iterator.map(n => originals(n).safeRef) ++ arguments
+        summon[Calls].shared.call(Operation.Rebuild(Identity(head.constructor), names), args):
+          val source = VarSymbol(Ident("source"), erasedType = N, mut = false)
+          val original = names.map(n => VarSymbol(n, erasedType = N, mut = false))
+          val values = names.map(_ => VarSymbol(Ident("field"), erasedType = N, mut = false))
+          // A subclass can satisfy the head but reconstruction discards its
+          // extra fields. Check the prototype even when all arguments agree.
+          val cls = new Term.NewSel(Compiler.preservedReference(head.constructor), Ident("class"), N)(FlowSymbol.synthSel("class"))
+          cls.resolvedTargets = head.symbol :: Nil
+          val prototype = app(jsMethod(ref(ctx.builtins.Object), "getPrototypeOf", 1),
+            tup(fld(source.safeRef)), "matched prototype")
+          val unchanged = original.lazyZip(values).foldRight[Split](Split.Else(prototype)):
+            case ((previous, value), next) =>
+              // Signed zero compares equal under === but changes the sign of a quotient.
+              val same = app(jsMethod(ref(ctx.builtins.Object), "is", 2),
+                tup(fld(previous.safeRef), fld(value.safeRef)), "same field")
+              plainTest(same, "sameField")(next)
+          // A class prototype is never null. Join the failed checks here so
+          // case-of-case cannot copy a wide constructor call into each arm.
+          val candidate = SynthIf(unchanged ~~: Split.Else(`null`))
+          val exact = app(State.builtinOpsMap("===").safeRef, tup(fld(candidate), fld(entry(cls, "prototype"))), "exact class")
+          val reuse = plainTest(exact, "exactClass")(Split.Else(source.safeRef))
+          (source :: original ::: values) -> SynthIf(reuse ~~: Split.Else(construct(values.iterator.map(_.safeRef))))
 
   private def completePattern(
       pattern: SpPat,
@@ -820,7 +874,12 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
           val output = if isMatchOnly then scrutinee.safeRef else suspendInput(scrutinee)
           Branch(result.safeRef, makeConsequent(output, rcd())) ~: alternative
     case Parameter(symbol) => (makeConsequent, alternative) =>
-      val call = splitCompiler.parameterMatch(symbol.safeRef, SplitCompiler.SymbolScrut(scrutinee), prefix = false)
+      def test(input: LocalVarSymbol) =
+        splitCompiler.parameterMatch(symbol.safeRef, SplitCompiler.SymbolScrut(input), prefix = false)
+      val call = if config.target == CompilationTarget.Wasm then test(scrutinee)
+      else summon[Calls].shared.call(Operation.Argument(symbol), Iterator.single(scrutinee.safeRef)):
+        val input = VarSymbol(Ident("subject"), erasedType = N, mut = false)
+        (input :: Nil) -> test(input)
       tempLet("argumentMatch", call): result =>
         val raw = TempSymbol(N, initErasedType = N, "argumentOutput")
         val success =
@@ -849,7 +908,14 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
         val makeSplit = completePattern(pattern, scrutinee, subScrutinees, Nil)
         val iterative = used.nonEmpty && summon[Calls].isInstanceOf[Iterative]
         def transformBody =
-          val body = Blk(letBindings, term)
+          // Share the computation, including across result layouts.
+          // Each caller forces only the bindings this occurrence reads.
+          val result = if term.isInstanceOf[Term.Lit] || config.target == CompilationTarget.Wasm then term
+          else
+            val inputs = used.map(_._2)
+            summon[Calls].shared.call(Operation.Transform(Identity(term), inputs), inputs.iterator.map(_.safeRef)):
+              inputs -> term
+          val body = Blk(letBindings, result)
           if iterative then generator(params, body) else Term.erasedLambda(params, body, N)
         (makeConsequent, alternative) => Split.Let(
           sym = transformSymbol,
