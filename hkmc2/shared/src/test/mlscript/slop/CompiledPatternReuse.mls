@@ -117,3 +117,14 @@ fun deepRewrite(n) = {
 :expect [false, true, 1, true]
 deepRewrite(20000)
 //│ = [false, true, 1, true]
+
+
+// Function-to-class conversion must call the JS identity and prototype
+// checks directly, including when a compiled rewrite returns its input.
+:ftc
+:expect [true, true, 1]
+fun rewriteObject(t) = if t is @compile Rewrite as result then result
+let changed = rewriteObject(input)
+[rewriteObject(kept) === kept, changed.left === kept, changed.right.value]
+//│ = [true, true, 1]
+//│ changed = Fork(Fork(Leaf(1), Leaf(2)), Leaf(1))

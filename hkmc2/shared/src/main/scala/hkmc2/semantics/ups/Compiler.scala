@@ -682,17 +682,18 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
         softAssert(!arguments.hasNext, "Each matched field contributes one constructor argument")
         val cls = new Term.NewSel(Compiler.preservedReference(head.constructor), Ident("class"), N)(FlowSymbol.synthSel("class"))
         cls.resolvedTargets = head.symbol :: Nil
-        def objectMethod(name: Str) = sel(ref(ctx.builtins.Object), name)
-        val prototype = app(objectMethod("getPrototypeOf"), tup(fld(input.safeRef)), "matched prototype")
+        val prototype = app(jsMethod(ref(ctx.builtins.Object), "getPrototypeOf", 1),
+          tup(fld(input.safeRef)), "matched prototype")
         val unchanged = names.lazyZip(values).foldRight[Split](Split.Else(prototype)):
           case ((name, value), next) =>
             // Signed zero compares equal under === but changes the sign of a quotient.
-            val same = app(objectMethod("is"), tup(fld(originals(name).safeRef), fld(value.safeRef)), "same field")
+            val same = app(jsMethod(ref(ctx.builtins.Object), "is", 2),
+              tup(fld(originals(name).safeRef), fld(value.safeRef)), "same field")
             plainTest(same, "sameField")(next)
         // A class prototype is never null. Join the failed checks here so
         // case-of-case cannot copy a wide constructor call into each arm.
         val candidate = SynthIf(unchanged ~~: Split.Else(`null`))
-        val exact = app(State.builtinOpsMap("===").safeRef, tup(fld(candidate), fld(sel(cls, "prototype"))), "exact class")
+        val exact = app(State.builtinOpsMap("===").safeRef, tup(fld(candidate), fld(entry(cls, "prototype"))), "exact class")
         val reuse = plainTest(exact, "exactClass")(Split.Else(input.safeRef))
         Blk(bindings, SynthIf(reuse ~~: Split.Else(construct(values.iterator.map(_.safeRef)))))
 
