@@ -143,15 +143,16 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
       bodies(symbol) = Body(expanded, mode, calls.targets, (symbol, params, term))
     // Earlier entry points have already drained all their dependencies.
     // Only edges within this batch can participate in a new cycle.
-    val groups = MutMap.empty[LocalVarSymbol, Map[LocalVarSymbol, TempSymbol]]
+    val groups = MutMap.empty[LocalVarSymbol, Group]
     if config.target != CompilationTarget.Wasm then
       def successors(symbol: LocalVarSymbol) = bodies(symbol).targets.iterator.filter(bodies.contains)
       SccAnalysis.sccsFrom[LocalVarSymbol](successors, bodies.keysIterator).foreach: members =>
         if members.tail.nonEmpty || bodies(members.head).targets.contains(members.head) then
-          val peers = members.iterator.map: symbol =>
-            symbol -> TempSymbol(N, initErasedType = N, "visit")
+          def workers(name: Str) = members.iterator.map: symbol =>
+            symbol -> TempSymbol(N, initErasedType = N, name)
           .toMap
-          members.foreach(groups(_) = peers)
+          val group = Group(workers("visit"), workers("descend"))
+          members.foreach(groups(_) = group)
     val implementations = bodies.iterator.flatMap: (symbol, body) =>
       groups.get(symbol) match
         case N => Iterator.single(body.direct)
@@ -165,18 +166,38 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
 
   // A generator yields only calls in its recursive group. Calls across
   // groups cannot come back and use the regular matcher convention.
+  private type Workers = Map[LocalVarSymbol, TempSymbol]
+  private final case class Group(iterative: Workers, direct: Workers)
+
   private sealed trait Calls
   private final case class Discover(targets: collection.mutable.Set[LocalVarSymbol]) extends Calls
-  private final case class Iterative(peers: Map[LocalVarSymbol, TempSymbol]) extends Calls
+  private final case class Iterative(peers: Workers) extends Calls
+  private final case class Bounded(peers: Workers, budget: VarSymbol) extends Calls
 
-  private def recursive(symbol: LocalVarSymbol, body: Body, peers: Map[LocalVarSymbol, TempSymbol])
-      : Iterator[Implementation] =
-    val (params, term) = buildMultiMatcherBody(body.patterns)(using body.mode, Iterative(peers))
-    val worker = peers(symbol)
+  /** Enter a recursive group with a fixed budget of direct calls. On
+    * exhaustion the iterator takes over before inspecting that input.
+    * The budget follows each branch, including delayed tests. Thus a wide
+    * tree never spends its siblings' budget, and deferred reconstruction
+    * crosses at most the same bounded prefix of direct calls.
+    */
+  private def recursive(symbol: LocalVarSymbol, body: Body, peers: Group): Iterator[Implementation] =
+    val (params, term) = buildMultiMatcherBody(body.patterns)(using body.mode, Iterative(peers.iterative))
+    val worker = peers.iterative(symbol)
+    val iterative = (worker, params, force(generator(paramList(), term)))
     val input = VarSymbol(Ident("input"), erasedType = N, mut = false)
-    val start = app(worker.safeRef, tup(fld(input.safeRef)), "start traversal")
-    Iterator((symbol, paramList(param(input)), runTraversal(start)),
-      (worker, params, force(generator(paramList(), term))))
+    val entry = paramList(param(input))
+    def start(value: VarSymbol) =
+      runTraversal(app(worker.safeRef, tup(fld(value.safeRef)), "start traversal"))
+    if directDepth == 0 then Iterator((symbol, entry, start(input)), iterative)
+    else
+      val budget = VarSymbol(Ident("budget"), erasedType = S(codegen.ErasedType.Int), mut = false)
+      val (arguments, direct) = buildMultiMatcherBody(body.patterns)(using body.mode, Bounded(peers.direct, budget))
+      val argument = arguments.params.head
+      val exhausted = Branch(budget.safeRef, FlatPattern.Lit(IntLit(0)), Split.Else(start(argument.sym)))
+      val bounded = SynthIf(exhausted ~: Split.Else(direct))
+      val descend = peers.direct(symbol)
+      val call = app(descend.safeRef, tup(fld(input.safeRef), fld(int(directDepth))), "bounded traversal")
+      Iterator((symbol, entry, call), (descend, paramList(argument, param(budget)), bounded), iterative)
 
   private def callMatcher(matcher: LocalVarSymbol, input: Term, label: Str)(using calls: Calls): Term =
     def invoke(target: LocalVarSymbol) = app(target.safeRef, tup(fld(input)), label)
@@ -186,6 +207,11 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
         invoke(matcher)
       case Iterative(peers) => peers.get(matcher) match
         case S(worker) => awaitChild(invoke(worker))
+        case N => invoke(matcher)
+      case Bounded(peers, budget) => peers.get(matcher) match
+        case S(worker) =>
+          val next = app(State.builtinOpsMap("-").safeRef, tup(fld(budget.safeRef), fld(int(1))), "remaining depth")
+          app(worker.safeRef, tup(fld(input), fld(next)), label)
         case N => invoke(matcher)
 
   private def readOutput(output: Term)(using calls: Calls): Term = calls match
@@ -855,6 +881,9 @@ class Compiler(splitCompiler: SplitCompiler)(using Context)(using codegen.Erasur
     + "$"
 
 object Compiler:
+  // Zero selects the fully iterative prototype and omits the direct workers.
+  private val directDepth = 64
+
   type Label = Int
 
   /** A full matcher returns false or a suspended output, paired with
