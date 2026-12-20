@@ -1409,7 +1409,13 @@ class FlowConstraintsCollector(
       defn match
       case ValDefn(tsym, sym, rhs) =>
         val rhsStrat = processResult(rhs)
-        cc.constrain(rhsStrat, generatedVars(tsym))
+        val field = generatedVars(tsym)
+        cc.constrain(rhsStrat, field)
+        // AssignField treats later writes as opaque. The initializer alone
+        // cannot describe reads of a mutable field. In particular, lifting
+        // fills capture slots after construction. Missing the callable in
+        // such a slot can make the optimizer discard its live arguments.
+        if tsym.k is syntax.MutVal then cc.constrainOpaque(field)
       case fun: FunDefn =>
         // The eta optimizer requires lifting.
         // Other definitions are deliberately opaque.
