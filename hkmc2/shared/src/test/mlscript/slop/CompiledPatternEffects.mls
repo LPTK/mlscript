@@ -324,3 +324,21 @@ checkDepth(5)
 :expect [[-1, 0], [20000, 20001]]
 checkDepth(20000)
 //│ = [[-1, 0], [20000, 20001]]
+
+
+// Function-to-class conversion freezes the callable objects. Test a
+// suspended result across the transition from direct calls to iterators.
+:ftc
+pattern Nested = 0 => 1 | [Nested as n] => n + 1
+fun countNested(size) = {
+  let input = 0
+  let i = 0
+  while i < size do
+    set input = [input]
+    set i += 1
+  if input is @compile Nested as n then n else -1
+}
+
+:expect 10001
+countNested(10000)
+//│ = 10001

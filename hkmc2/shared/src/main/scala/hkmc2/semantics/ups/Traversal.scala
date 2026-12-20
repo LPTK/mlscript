@@ -14,6 +14,15 @@ import Term.Blk
   * value, which may itself be a function, false, null or an iterator.
   */
 private[ups] trait Traversal(using State) extends TermSynthesizer:
+  // The generated code knows the JS receiver and method even though
+  // these calls have no corresponding member in a source program.
+  protected def jsMethod(receiver: Term, name: Str, arity: Int): Term.NewSel =
+    val id: Ident = Ident(name)
+    val selection = new Term.NewSel(receiver, id, N)(FlowSymbol.synthSel(name))
+    val signature = ErasedFuncSignature.Signature(List.fill(arity)(N) :: Nil, ErasedResult.Direct(N))
+    selection.resolvedTargets = TermSymbol(syntax.Fun, N, id, S(signature)) :: Nil
+    selection
+
   protected def generator(params: ParamList, body: Term): Term =
     val name: Ident = Ident("traverse")
     val member = BlockMemberSymbol(name.name, Nil, false)

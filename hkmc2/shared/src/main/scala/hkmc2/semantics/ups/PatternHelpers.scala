@@ -10,7 +10,7 @@ import ucs.{FlatPattern, safeRef}
 /** A compiler-generated binding shared by the matchers in a compilation unit.
   * Lowering gives each unit its own local for each helper that it uses.
   */
-final class PatternHelper(name: Str, val definition: Ctx ?=> Term)(using State)
+final class PatternHelper(name: Str, val definition: (Ctx, Config) ?=> Term)(using State)
     extends VarSymbol(Ident(name), mut = false):
   erasedType = N
 
@@ -79,16 +79,29 @@ final class PatternHelpers(using State) extends Traversal:
     val run = VarSymbol(Ident("run"), erasedType = N, mut = false)
     memoizer(paramList(param(compute), param(run)), awaitChild(force(compute.safeRef))): read =>
       val start = VarSymbol(Ident("start"), erasedType = N, mut = false)
-      val direct = thunk(app(run.safeRef, tup(fld(force(start.safeRef))), "force pattern output"))
-      val methods = Term.Rcd(true, RcdField(str(step), start.safeRef) :: Nil)
-      val attach = app(sel(ref(ctx.builtins.Object), "assign"), tup(fld(direct), fld(methods)), "suspend output")
+      val direct = app(run.safeRef, tup(fld(force(start.safeRef))), "force pattern output")
+      val attach =
+        if config.funcToCls then
+          // Function objects are frozen. Define both entry points as
+          // methods of the same object so they share the memoized value.
+          def methods(owner: ClassSymbol) =
+            val signature = codegen.ErasedFuncSignature.Signature(Nil :: Nil, codegen.ErasedResult.Direct(N))
+            methodDefinition(owner, "call", paramList(), direct, signature, Nil, N) ::
+              methodDefinition(owner, step, paramList(), force(start.safeRef), signature, Nil, N) :: Nil
+          newSubclass(ref(ctx.builtins.Function), methods, N)
+        else
+          val methods = Term.Rcd(true, RcdField(str(step), start.safeRef) :: Nil)
+          app(jsMethod(ref(ctx.builtins.Object), "assign", 2), tup(fld(thunk(direct)), fld(methods)), "suspend output")
       Term.Blk(LetDecl(start, Nil)(N) :: DefineVar(start, generator(paramList(), read))(N) :: Nil, attach)
   })
 
   lazy val childIterator = PatternHelper("childIterator", {
     val output = VarSymbol(Ident("output"), erasedType = N, mut = false)
-    val deep = app(sel(ref(ctx.builtins.Object), "hasOwn"), tup(fld(output.safeRef), fld(str(step))), "has iterator")
-    val resume = force(entry(output.safeRef, step))
+    val owner = if config.funcToCls then
+      app(jsMethod(ref(ctx.builtins.Object), "getPrototypeOf", 1), tup(fld(output.safeRef)), "function prototype")
+    else output.safeRef
+    val deep = app(jsMethod(ref(ctx.builtins.Object), "hasOwn", 2), tup(fld(owner), fld(str(step))), "has iterator")
+    val resume = force(jsMethod(output.safeRef, step, 0))
     // Acyclic helpers and input-preserving patterns return ordinary thunks.
     val leaf = force(generator(paramList(), force(output.safeRef)))
     Term.erasedLambda(paramList(param(output)), Term.SynthIf(
@@ -105,7 +118,7 @@ final class PatternHelpers(using State) extends Traversal:
     val parents = VarSymbol(Ident("parents"), erasedType = N, mut = true)
     val value = VarSymbol(Ident("value"), erasedType = N, mut = true)
     def perform(stmts: Statement*) = Split.Else(Term.Blk(stmts.toList, Term.OmittedResult()))
-    val next = app(sel(current.safeRef, "next"), tup(fld(value.safeRef)), "resume matcher")
+    val next = app(jsMethod(current.safeRef, "next", 1), tup(fld(value.safeRef)), "resume matcher")
     val loop = tempLet("result", next): result =>
       val finish = perform(Term.Assgn(current.safeRef, `null`))
       val pop = perform(
