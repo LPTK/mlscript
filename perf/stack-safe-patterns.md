@@ -181,3 +181,94 @@ That cost comes from the fallback policy. These experiments do not establish
 that continuations themselves require the slowdown. The shared helpers
 preserve the direct path for every recursive group. They leave two copies
 of the control flow and reduce the duplication of the work between calls.
+
+
+## Direct calls for order-sensitive patterns
+
+Both single-body extensions use direct calls in recursive
+groups containing guards, pattern parameters, records, tuples or spreads.
+They keep the 64-call budget. A recursive call or a demand for an output
+can suspend the current test. The rest of that test becomes a function
+that receives the answer. On a shallow path the child returns directly to
+that function. On a deep path the driver resumes it. A failed test inside
+the function can call a shared fallback for the remaining alternatives.
+This preserves the point where the source would try each alternative.
+
+One prototype uses a generator to request the child and then resume the
+test. The other passes an explicit child request and a continuation to a
+loop. Both share the code for parameter calls and constructor checks.
+They also share the helpers that choose between direct and suspended
+execution. The initial versions inlined this choice at each call site and
+wrapped intermediate results separately. They produced 466,188 and 474,224
+bytes respectively. Sharing dispatch and passing results straight to the
+next continuation reduced these to 406,190 and 420,331 bytes before
+sharing constructor checks and pattern argument calls.
+
+Separate instrumented builds counted driver entries in the
+[recursive guard](../hkmc2/shared/src/test/mlscript/slop/CompiledPatternEffects.mls).
+Each tree level uses two matcher calls. Shared helpers and both extensions
+ran entirely on the direct path through depth 32 and first entered the
+loop at depth 33. Both earlier single-body experiments entered at depth 1.
+
+### Compilation and size
+
+The main comparison used the same five modules and fresh compiler contexts
+as above. The three builds with direct calls for every group ran in five
+fresh JVMs each. The earlier variants ran in the first three rounds. The
+range covers the warm medians of the individual JVMs.
+
+| Build | JS bytes | First ms | Warm ms | Warm range ms | Warm CPU ms | Warm MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared helpers | 379,711 | 2,470 | 546 | 444–817 | 519 | 1,011 |
+| Earlier generators | 355,197 | 2,340 | 434 | 432–439 | 420 | 973 |
+| Earlier explicit continuations | 362,924 | 2,372 | 430 | 428–441 | 415 | 981 |
+| Extended generators | 387,261 | 3,343 | 467 | 422–793 | 444 | 1,021 |
+| Extended explicit continuations | 401,270 | 2,474 | 480 | 446–1,002 | 463 | 1,071 |
+
+The extended builds used 2.0% and 5.7% more JS than shared helpers.
+Evaluator accounted for 5,960 of the 7,550 extra bytes for generators.
+The time ranges overlap substantially. In the last round all three warm
+medians were between 444 and 468 ms. The timing data give little confidence
+in a repeatable compilation speedup.
+
+The guard fixture also includes an unguarded sum for comparison. Compiled
+separately in three fresh JVMs per build, it produced 69,218 bytes with
+shared helpers, 68,171 with generators and 73,118 with explicit continuations.
+The corresponding warm medians were 345, 320 and 305 ms.
+
+### Runtime
+
+The five variants ran in rotation on Node 26.13.0 using the five-process
+protocol above. Times are microseconds. The shallow guard has depth 32.
+The deep guard and spines have depth 8,192. Balanced trees have 8,192 leaves.
+
+| Build | Shallow guard | Deep guard | Balanced parity | Balanced one edit | Spine parity | Spine one edit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared helpers | 3.61 | 3,837 | 294 | 882 | 1,690 | 7,181 |
+| Earlier generators | 12.76 | 4,267 | 307 | 1,122 | 1,890 | 6,740 |
+| Earlier explicit continuations | 12.48 | 3,704 | 322 | 1,066 | 1,121 | 6,276 |
+| Extended generators | 4.93 | 9,931 | 327 | 1,154 | 1,551 | 6,324 |
+| Extended explicit continuations | 4.98 | 2,841 | 338 | 1,017 | 1,180 | 5,512 |
+
+Both extensions cut the earlier shallow guard time by about 60%. Each
+took about 37% longer than shared helpers. The five process medians for
+shared helpers ranged from 3.48 to 4.28 µs. Both extensions took at least
+4.60 µs. The deep guard favored explicit continuations, which took 26%
+less time than shared helpers. The generator extension requests both
+the child and its continuation through the driver. On this workload it
+took 2.6 times as long as shared helpers.
+
+All three builds with direct ordered calls passed the 100,000-level
+parity, rewrite and guarded depth checks. Each also passed the 12
+[diff tests](../hkmc2/shared/src/test/mlscript/slop/) selected by
+`Compiled` and `PatternApply` without changes to their golden output.
+Additional checks covered rejection of every eighth guard with an effect
+counter, recursive pattern arguments, mixed tuples and records, null results
+and overlapping spreads.
+
+Shared helpers remain the preferred default for this prototype. They
+have the smallest total JS among the versions with direct calls for
+every group and the fastest shallow guarded match in this run. Explicit
+continuations look useful for workloads dominated by deep paths. They
+add code and require the compiler to track which remaining alternatives
+are reachable after each suspension.
