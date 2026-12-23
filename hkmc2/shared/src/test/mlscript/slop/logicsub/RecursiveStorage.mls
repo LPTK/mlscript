@@ -148,13 +148,13 @@ new Cell() as Steps
 //│ Type: Steps
 
 // Each explicit layer has a distinct field symbol before the alias repeats.
-new Cell() as { next: () -> ({ next: () -> Steps }) }
+new Cell() as { next: () -> { next: () -> Steps } }
 //│ Type: Object & {next: () -> Object & {next: () -> Steps}}
 
 // The first two results must choose different invariant item types.
 // The recursive tail can reuse the same choice on every later step.
 type IntCells = { mut item: Int, next: () -> IntCells }
-new Cell() as { next: () -> ({ mut item: 1, next: () -> IntCells }) }
+new Cell() as { next: () -> { mut item: 1, next: () -> IntCells } }
 //│ Type: Object & {next: () -> Object & {mut item: 1, next: () -> IntCells}}
 
 // The second receiver has the same method but different type arguments.
@@ -194,6 +194,6 @@ class Forward {
   fun next[A](token: Token[A]) = new Forward
 }
 type Forwards = { next: Token[Bool] -> Forwards }
-new Forward as { next: Token[Int] -> ({ next: Token[Str] -> Forwards }) }
+new Forward as { next: Token[Int] -> { next: Token[Str] -> Forwards } }
 //│ Signature of next: [A] -> (Token[A]) -> Forward
 //│ Type: Object & {next: (Token[Int]) -> Object & {next: (Token[Str]) -> Forwards}}

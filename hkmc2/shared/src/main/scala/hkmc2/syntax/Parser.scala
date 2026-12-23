@@ -868,8 +868,14 @@ abstract class Parser(
   
   
   def effectfulRhs(prec: Int, allowNewlines: Bool)(using Line): Tree =
+    // Braces can supply either an effect or the result itself. Only
+    // consume an effect if a separate result can follow in this item.
+    def hasResult(rest: Ls[TokLoc]): Bool = NOISE.get(rest) match
+      case Nil | (_: NEWLINE_COMMA, _) :: _ => false
+      case (KEYWORD(kw), _) :: _ => prefixRules.kwAlts.contains(kw.name)
+      case _ => true
     yeetSpaces match
-      case (br @ Bracketed(Curly, toks), loc) :: _ =>
+      case (Bracketed(Curly, toks), loc) :: rest if hasResult(rest) =>
         consume
         val eff = rec(toks, S(loc), "effect type").concludeWith(_.expr(0, allowNewlines = allowNewlines))
         Effectful(eff, expr(prec, allowNewlines = allowNewlines))

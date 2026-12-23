@@ -664,6 +664,9 @@ A standalone `{a: T}` requires a pure read. It means the same as
 Passing the receiver around performs no read. Selection, extraction by a
 record pattern and copying a field in a spread account for the effect.
 For `{run: () ->{E} T}`, selecting `run` is pure and calling it performs `E`.
+An arrow can end in a record type, as in `() -> {a: Int}`. When a separate
+result follows the first braces, they describe the effect, as in
+`() ->{E} {a: Int}`.
 
 A bare key in a refinement refers to an existing public member.
 For `class C(val x) { fun y = throw 'missing }`, the type

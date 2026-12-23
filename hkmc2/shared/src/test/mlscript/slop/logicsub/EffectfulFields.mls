@@ -130,6 +130,14 @@ fun callMethod(x: {f: () ->{Str} Int}) = x.f()
 //│ Signature of readMethod: (Object & {f: () ->{Str} Int}) -> () ->{Str} Int
 //│ Signature of callMethod: (Object & {f: () ->{Str} Int}) ->{Str} Int
 
+// The first brace pair ends the parameter type. In the second parameter
+// the effect has a separate record result.
+fun readBoth(f: () -> {a: Int}, g: () ->{Str} {a: Int}) = f().a + g().a
+fun makeRecord: () -> {a: Int} = () => {a: 1}
+makeRecord().a
+//│ Signature of readBoth: (() -> Object & {a: Int}, () ->{Str} Object & {a: Int}) ->{Str} Int
+//│ Type: Int
+
 class Wrapped[A](val action: () ->{A} Int) {
   fun current = action()
 }
