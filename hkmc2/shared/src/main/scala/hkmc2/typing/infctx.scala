@@ -365,6 +365,12 @@ private[logicsub] final class Receiver(
 
   def hasInput(label: FieldLabel): Bool = guarantees.contains(label) || provisional.contains(label)
 
+  /** Closed storage guarantees can contribute recursive edges. Provisional
+    * witnesses still belong to the class body being inferred. */
+  def storedGuarantees(args: Ls[TypeArg]): Iterator[FieldType] =
+    if provisional.nonEmpty then Iterator.empty
+    else guarantees.keysIterator.flatMap(guarantee(_, args))
+
   /** Both a constructor and each method opening must use the receiver's
     * location in both directions. A one-way link would lose writes made by
     * a method when observing the field through the original instance. */
@@ -505,6 +511,7 @@ class InfCtx(
 
 class PrimCtx(using st: Elaborator.State, ctx: Elaborator.Ctx, cfg: Config):
   private[logicsub] lazy val inheritance = new InheritanceCheck(this)
+  private[logicsub] lazy val approximants = new RegularData(this)
   // An ancestry query has no lexical inference scope. Its only free
   // binders are the slots of the receiver. Header validation must stay
   // separate because it can inspect a parent before its checks finish.

@@ -444,6 +444,11 @@ case class Neg(t: Type) extends BasicType
 type FieldLabel = Tree.Ident | TermSymbol | SymbolKey | InfVarSymbol
 
 object FieldLabel:
+  /** Keep the declaration's identifier stable across substitutions, even
+    * for stored fields whose type has no explicit read site. */
+  def declared(field: RcdField): FieldLabel = field.key.get match
+    case _: Str => field.tsym.id
+    case key: SymbolKey => key
   def from(key: MemberKey): FieldLabel = key match
     case name: Str => Tree.Ident(name)
     case symbol: SymbolKey => symbol
@@ -602,31 +607,41 @@ case class ClassLikeType(
   /** A nominal annotation forgets the construction's field refinements.
     * Each instance satisfies the unconditional bounds of the declaration
     * that supplies the field, including a declaration on an ancestor. */
-  def field(label: FieldLabel, required: FieldType, emit: SubOr => Unit)
+  private[logicsub] def field(label: FieldLabel, required: FieldType, emit: SubOr => Unit, projections: RecordProjections)
       (using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
-    fieldsByLabel.get(label).orElse(declaredField(label, required, emit))
+    fieldsByLabel.get(label).orElse(declaredField(label, required, emit, projections))
 
-  private def declaredField(label: FieldLabel, required: FieldType, emit: SubOr => Unit)
+  private def declaredField(label: FieldLabel, required: FieldType, emit: SubOr => Unit, projections: RecordProjections)
       (using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
-    val declared = declaration(label)
+    // Only a storage signature needs this view. Missing members and
+    // methods must not open a data scheme during a recursive comparison.
+    def stored = if required.presence then this else projections.receiver(this, label, required, emit)
+    val declared = sym match
+      case tag: NominalTag => tag.property(label, stored)
+      case _ => N
     declared.flatMap(_._2).orElse:
       // An ancestor's slots can permute, omit or combine the child's type
       // arguments. Project before substituting them into the guarantee.
       def from(tag: NominalTag): Opt[FieldType] = for
         owner <- tag.sym.asClsOrMod
-        view <- atAncestor(tag, checkingHeader = false)
         bound <- declared match
           case S((method, _)) if method.k === Fun && !required.strict => (ctx, required) match
             // A guard can only inspect a pattern. Testing presence never
             // needs to instantiate the scheme of a method.
             case _ if required.presence => S(FieldType.present)
             case (call: InfCtx, r: Readable) =>
-              cc.cache.method(owner, method, r.site)(using call, cc).map: instance =>
-                emit(SubOr(view, instance.receiver, N))
-                instance.bounds.foreach(emit)
-                instance.field
+              atAncestor(tag, checkingHeader = false).flatMap: view =>
+                cc.cache.method(owner, method, r.site)(using call, cc).map: instance =>
+                  emit(SubOr(view, instance.receiver, N))
+                  instance.bounds.foreach(emit)
+                  instance.field
             case _ => N
-          case _ => ctx.receiver(owner).filter(_.hasInput(label)).flatMap(_.guarantee(label, view.args))
+          case _ =>
+            for
+              receiver <- ctx.receiver(owner) if receiver.hasInput(label)
+              view <- stored.atAncestor(tag, checkingHeader = false)
+              field <- receiver.guarantee(label, view.args)
+            yield field
       yield bound
       val member = label match
         case privateField: TermSymbol => S(privateField)

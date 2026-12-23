@@ -20,6 +20,7 @@ final class Cache:
   val visited = mutable.HashSet.empty[(KCtx, (Type, Type))]
   private[logicsub] val facts = new StructuralFacts
   private lazy val methods = mutable.HashMap.empty[(InfCtx, TermSymbol, Opt[Symbol]), Opt[MethodInstance]]
+  private[logicsub] lazy val approximants = mutable.HashMap.empty[DataProjection, RegularViews]
   private val forced = mutable.HashSet.empty[(ConstraintScope, Ls[SubOr])]
 
   /** Within one propagation, an implementation has one instance per
@@ -45,10 +46,13 @@ private[logicsub] trait MethodProjection:
   def open(owner: BaseTypeSymbol, symbol: TermSymbol)(using InfCtx, CCtx): Opt[MethodInstance]
 
 case class CCtx(cache: Cache, parents: Ls[(Type, Type)], origin: Term, exp: Opt[InfType],
-    missing: Opt[MissingType], overrideSite: Opt[(TermDefinition, TermDefinition)])(using scope: Scope, val methods: MethodProjection):
+    missing: Opt[MissingType], overrideSite: Opt[(TermDefinition, TermDefinition)],
+    private[logicsub] val projections: ProjectionPath)(using scope: Scope, val methods: MethodProjection):
   /** A written type must be consistent independently of reachability or
     * any failed comparison at its use site. */
   def annotation(site: Term): CCtx = CCtx.init(site, N)
+  private[logicsub] def withProjections(path: ProjectionPath): CCtx =
+    if projections eq path then this else copy(projections = path)
 
   /** A failed override concerns two declarations, including when the
     * solver discovers the failure several bounds away from the comparison. */
@@ -79,7 +83,7 @@ case class CCtx(cache: Cache, parents: Ls[(Type, Type)], origin: Term, exp: Opt[
     )
 object CCtx:
   inline def init(origin: Term, exp: Opt[InfType])(using Scope, MethodProjection) =
-    CCtx(new Cache, Nil, origin, exp, N, N)
+    CCtx(new Cache, Nil, origin, exp, N, N, ProjectionPath.empty)
 
 object ConstraintSolver:
   private def log(msg: => Any)(using tl: TL) = tl.log(msg, false)
@@ -417,14 +421,15 @@ object ConstraintSolver:
                 // those before projection, which loses both the declarations
                 // of subclasses and refinements on a less specific tag.
                 val strict = mutable.LinkedHashMap.empty[FieldLabel, FieldType]
+                val projections = new RecordProjections
                 def lookup(label: FieldLabel, target: FieldType, emit: SubOr => Unit): Opt[FieldType] =
-                  val field = xs.iterator.flatMap(_.field(label, target, emit)).reduceOption(_.meet(_))
+                  val field = xs.iterator.flatMap(_.field(label, target, emit, projections)).reduceOption(_.meet(_))
                   field.foreach(f => if f.strict then strict(label) = f)
                   field
                 def components = if strict.isEmpty then v.strictComponents else
                   v.copy(refinement = strict.toList ::: v.refinement.filterNot(f => strict.contains(f._1))).strictComponents
                 recordObligations(components, v.args, y, cctx.cache.facts)(lookup) match
-                  case S(obligations) => obligations.foreach(ctx.constrain)
+                  case S(obligations) => projections.check(obligations)
                   case N => requireEmpty()
               case _ => requireEmpty()
           case _ => requireEmpty()
@@ -436,10 +441,11 @@ object ConstraintSolver:
       case Conj(NF.Inter(x :: Nil), NF.Union(y :: Nil), N,N,_,_) =>
         // The target may be Object. Only the original source knows the
         // declarations of the class fields that satisfy this row.
+        val projections = new RecordProjections
         val post = x.atAncestor(y.sym, checkingHeader = false).flatMap: src =>
-          recordObligations(x.strictComponents, src.args, y, cctx.cache.facts)(x.field)
+          recordObligations(x.strictComponents, src.args, y, cctx.cache.facts)(x.field(_, _, _, projections))
         post match
-          case S(obligations) => obligations.foreach(ctx.constrain)
+          case S(obligations) => projections.check(obligations)
           case N => requireAlternative(emptyAlternatives(x.strictComponents))
       case Conj(NF.Inter(xs @ (x :: _)), NF.Union(y :: Nil), N,N,_,_) =>
         if x.sym === y.sym && x.ov.exists(ov => y.args.isDefinedAt(ov.index) && xs.forall(_.args.isDefinedAt(ov.index))) then

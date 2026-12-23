@@ -707,6 +707,63 @@ comparison. It can require independent allocations along the same cycle
 to admit one common specialization. Direct selections and independent
 constraint checks each get their own instances.
 
+### Recursive projections of stored fields
+
+An ordinary stored read substitutes the receiver's arguments into its
+declaration. This can produce infinitely many distinct comparisons even
+when the structural target has only one field symbol. For example, take
+the same `Steps` as above and these two declarations.
+
+```mlscript
+class Even[out A](val next: () -> Odd[Array[out A]])
+class Odd[out B](val next: () -> Even[B])
+```
+
+Starting at `Even[Int]`, the result of two calls has type
+`Even[Array[out Int]]`. The next pair of calls adds another `Array`.
+The exact comparison cache alone never encounters the same pair twice.
+
+The checker prepares a regular approximation for each recursive component
+of stored signatures. It interprets every declaration once with a symbolic
+input and output per parameter. A positive occurrence of `D[T]` inside
+the component contributes `T.out <: D.out` and `D.in <: T.in` for each
+argument. The traversal reverses polarity for writes and function inputs.
+It follows transparent aliases, includes classes with no parameters along
+the path, and visits parent applications so that inherited fields use
+the declaring class's parameters. The solver closes
+these bounds in a separate environment with all the slots already allocated.
+For the example, the output slots `U` of `Even` and `V` of `Odd` satisfy
+`Array[out U] <: V` and `V <: U`. The constraints form a finite graph even
+when expanding their solutions as trees would never finish.
+
+Preparing the scheme does not allocate inference variables in a caller.
+The ordinary comparison cache gets the first chance to close an exact
+cycle. A stored read records the inference context, source class and
+structural field declaration on the current comparison path. A return to
+that key with different receiver arguments opens the component's scheme.
+Independent siblings and distinct fields of a finite prefix keep their
+exact substitutions. The solver checks each incoming argument against the
+shared interval before using it to interpret the field. Both the bounds
+and the incoming comparisons have the same guards as the field read.
+Subsequent visits on the path use the same slots, so further expansion
+reproduces the same field types.
+
+The approximation includes all stored signatures in the component. Adding
+`val reset: () -> Even[Str]` forces `Str <: U` even if the recursive target
+only mentions `next`. A requirement on the elements can therefore fail
+after a recursive hit while every explicit finite prefix succeeds. A
+permutation of arguments can also trigger approximation. See
+[`RegularData.mls`](../hkmc2/shared/src/test/mlscript/slop/logicsub/RegularData.mls)
+for precision and write-safety examples.
+
+This mechanism operates during type checking. Resolution can also follow
+the results of stored functions and methods through a recursive structural
+ascription, even when type checking is disabled. The separate resolver
+limitation is tracked in
+[`RecursiveProjection.mls`](../hkmc2/shared/src/test/mlscript/slop/RecursiveProjection.mls).
+
+### Refinements and instance-specific bounds
+
 A refinement can introduce a requirement with an explicit declaration.
 For example, `Object {val 0: Int}` requires a stored number at key `0`.
 Both `{0: Int}` and `Object & {0: Int}` require only a pure read, while

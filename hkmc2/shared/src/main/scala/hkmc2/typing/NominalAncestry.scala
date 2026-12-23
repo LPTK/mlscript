@@ -127,20 +127,23 @@ final class NominalTag(val sym: TypeSymbol, prim: PrimCtx) extends ClsTag:
           case S(base) => current = base
     N
 
+  /** Interpret a stored field of this declaration under the given parameter intervals. */
+  private[logicsub] def storage(symbol: TermSymbol, args: => Ls[TypeArg]): Opt[FieldType] =
+    val sign = symbol.decl match
+      case S(Param(sign = t)) => t
+      case _ => symbol.defn.filter(_.k.isInstanceOf[syntax.Val]).flatMap(_.sign)
+    sign.map: t =>
+      val params = definition.get.tparams
+      val slots = args.padTo(params.length, Wildcard.empty)
+      require(slots.length === params.length)
+      val env = params.lazyZip(slots).map((p, a) => p.sym -> a).toMap
+      new ParentArguments(prim, env, checkingHeader = false).property(t, symbol.k === syntax.MutVal)
+
   /** Interpret a public field's storage type under this receiver's arguments.
     * Project to the declaring class before reading its parameters. */
-  private[logicsub] def property(label: FieldLabel, instance: ClassLikeType): Opt[(TermSymbol, Opt[FieldType])] =
+  private[logicsub] def property(label: FieldLabel, instance: => ClassLikeType): Opt[(TermSymbol, Opt[FieldType])] =
     member(label).map: (owner, symbol) =>
-      val sign = symbol.decl match
-        case S(Param(sign = t)) => t
-        case _ => symbol.defn.filter(_.k.isInstanceOf[syntax.Val]).flatMap(_.sign)
-      val field = sign.map: t =>
-        val params = owner.definition.get.tparams
-        val view = instance.atAncestor(owner, checkingHeader = false).get
-        val slots = view.args.padTo(params.length, Wildcard.empty)
-        val env = params.lazyZip(slots).map((p, a) => p.sym -> a).toMap
-        new ParentArguments(prim, env, checkingHeader = false).property(t, symbol.k === syntax.MutVal)
-      symbol -> field
+      symbol -> owner.storage(symbol, instance.atAncestor(owner, checkingHeader = false).get.args)
 
   /** Interprets the arguments written on the direct parent under this instance's
     * parameter bounds. An unavailable argument leaves both endpoints unrestricted.
@@ -283,7 +286,7 @@ private[logicsub] final class ParentArguments(prim: PrimCtx, bindings: Map[VarSy
       if checkingHeader then combine(value(l), value(r), union)
       else WellFormed(prim, new StructuralFacts).compose[TypeArg](term)(value, combine, (_, _) => ())
     case Rcd(_, stats) =>
-      val fields = stats.collect { case f: RcdField if f.key.isDefined => FieldLabel.from(f.key.get) -> f }
+      val fields = stats.collect { case f: RcdField if f.key.isDefined => FieldLabel.declared(f) -> f }
       val visible = fields.reverse.distinctBy(_._1).reverse
       def record(positive: Bool) =
         val row = visible.mapValues(f => FieldType.declared(f, positive)((t, p) => bound(value(t), p)))

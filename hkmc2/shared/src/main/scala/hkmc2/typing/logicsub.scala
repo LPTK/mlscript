@@ -203,7 +203,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
             case f: RcdField if f.key.isDefined =>
               val field = FieldType.declared(f, pol)(mono)
               field.write.foreach(in => checkStorage(f.rhs, in, field.read))
-              FieldLabel.from(f.key.get) -> field
+              FieldLabel.declared(f) -> field
           if fields.lengthCompare(stats) =/= 0 then ctx.prim.recovery
           else InfCtx.refinedObj(fields.reverse.distinctBy(_._1).reverse)
         case Term.Tup(fields) =>
@@ -2687,6 +2687,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
     def publish(fn: PolyFunType): Unit =
       val scheme = staged(generalize(fn, N, explicit).scheme)
       enclosing.constructors(symbol) = () => scheme
+      if cls.tparams.nonEmpty then local.prim.approximants.prepare(tag)
       body.stats.foreach:
         case td: TermDefinition if !generated(td) =>
           local.get(td.sym).foreach(binding => receiver.members(td.tsym) = memberType(binding, receiver))

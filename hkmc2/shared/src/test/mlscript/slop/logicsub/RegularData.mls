@@ -1,0 +1,137 @@
+:.
+
+// From the first step onward both classes return an array. The regular
+// receivers must pass that fact through both halves of the cycle.
+class Even[out A](val item: A, val next: () -> Odd[Array[out A]])
+class Odd[out B](val item: B, val next: () -> Even[B])
+type Arrays = { item: Array[out Any], next: () -> Arrays }
+fun alternate(x: Any) =
+  if x is Even then x as { next: () -> Arrays } else ()
+//│ Signature of alternate: (⊤) -> () | Object & {next: () -> Arrays}
+
+// A strict field has the same recursive result obligation.
+type Stored = { val next: (() -> Stored) }
+fun strict(x: Any) = if x is Even then x as Stored else ()
+//│ Signature of strict: (⊤) -> () | Object & {val next: (() -> Stored)}
+
+// The inherited field belongs to Parent. Reading it from Child projects
+// the child's argument through the parent application on each step.
+class Parent[out A](val next: () -> Child[Array[out A]])
+class Child[out A](step: () -> Child[Array[out A]]) extends Parent[A](step)
+fun inherited(x: Any) = if x is Child then x as Stored else ()
+//│ Signature of inherited: (⊤) -> () | Object & {val next: (() -> Stored)}
+
+// An alias can hide both the result class and the growing argument.
+type Later[T] = () -> ViaAlias[Array[T]]
+class ViaAlias[A](val next: Later[A])
+fun indirect(x: Any) = if x is ViaAlias then x as Stored else ()
+//│ Signature of indirect: (⊤) -> () | Object & {val next: (() -> Stored)}
+
+// The same projection recurs while unwrapping a finite nest. The
+// wrapper has no recursive signature and must retain its argument.
+class Wrap[A](val next: () -> A)
+class End(val next: () -> End)
+fun unwrap(x: Wrap[Wrap[End]]) = x as Stored
+//│ Signature of unwrap: (Wrap[Wrap[End]]) -> Stored
+
+// The two nested structural fields have different symbols. The exact
+// prefix never has to account for the unobserved reset operation.
+class Restart[out A](
+  val item: A,
+  val next: () -> Restart[Array[out A]],
+  val reset: () -> Restart[Str]
+)
+fun prefix(x: Any) =
+  if x is Restart then x as { next: () -> { item: Array[out Any], next: () -> { item: Array[out Any] } } }
+  else ()
+//│ Signature of prefix: (⊤) -> () | Object & {next: () -> Object & {item: Array, next: () -> Object & {item: Array}}}
+
+// Siblings share the symbol for item. Neither comparison is an
+// ancestor of the other, so reset cannot affect their results.
+type HasArray = { item: Array[out Any] }
+class Siblings(val left: Restart[Array[Int]], val right: Restart[Array[Str]])
+fun parallel(x: Siblings) = x as { left: HasArray, right: HasArray }
+//│ Signature of parallel: (Siblings) -> Object & {left: HasArray, right: HasArray}
+
+// A recursive hit closes over all the stored fields, including reset.
+// Its result forces Str into the same upper bound as the arrays.
+:e
+fun all(x: Any) =
+  if x is Restart then x as { next: () -> Arrays } else ()
+//│ ╔══[COMPILATION ERROR] Type error in reference with expected type Object & {next: () -> Arrays}
+//│ ║  l.+2: 	  if x is Restart then x as { next: () -> Arrays } else ()
+//│ ║        	                       ^
+//│ ╟── because: cannot constrain  ⊤  <:  ¬Restart
+//│ ╟── because: cannot constrain  Restart  <:  Object & {next: () -> Arrays}
+//│ ╟── because: cannot constrain  () -> Restart[out Array]  <:  () -> Arrays
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Restart[out Array]  <:  Object & {item: Array, next: () -> Arrays}
+//│ ╟── because: cannot constrain  () -> Restart[out Array[out Array]]  <:  () -> Arrays
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Restart[out Array[out Array]]  <:  Object & {item: Array, next: () -> Arrays}
+//│ ╟── because: cannot constrain  'A  <:  Array
+//│ ╙── because: cannot constrain  Str  <:  Array
+//│ Signature of all: (⊤) -> () | Object & {next: () -> Arrays}
+
+// Only Front exposes an item. Its upper bound must include Str from
+// Restarted.back via Back.next. Restarted has no parameters of its own.
+class Front[out A](val item: A, val next: () -> Back[Array[out A]])
+class Back[out B](val next: () -> Front[B], val reset: () -> Restarted)
+class Restarted(val back: Back[Str])
+type EveryOther = { item: Array[out Any], next: () -> { next: () -> EveryOther } }
+
+:e
+fun skip(x: Any) =
+  if x is Front then x as { next: () -> { next: () -> EveryOther } } else ()
+//│ ╔══[COMPILATION ERROR] Type error in reference with expected type Object & {next: () -> Object & {next: () -> EveryOther}}
+//│ ║  l.+2: 	  if x is Front then x as { next: () -> { next: () -> EveryOther } } else ()
+//│ ║        	                     ^
+//│ ╟── because: cannot constrain  ⊤  <:  ¬Front
+//│ ╟── because: cannot constrain  Front  <:  Object & {next: () -> Object & {next: () -> EveryOther}}
+//│ ╟── because: cannot constrain  () -> Back[out Array]  <:  () -> Object & {next: () -> EveryOther}
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Back[out Array]  <:  Object & {next: () -> EveryOther}
+//│ ╟── because: cannot constrain  () -> Front[out Array]  <:  () -> EveryOther
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Front[out Array]  <:  Object & {item: Array, next: () -> Object & {next: () -> EveryOther}}
+//│ ╟── because: cannot constrain  () -> Back[out Array[out Array]]  <:  () -> Object & {next: () -> EveryOther}
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Back[out Array[out Array]]  <:  Object & {next: () -> EveryOther}
+//│ ╟── because: cannot constrain  () -> Front[out Array[out Array]]  <:  () -> EveryOther
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Front[out Array[out Array]]  <:  Object & {item: Array, next: () -> Object & {next: () -> EveryOther}}
+//│ ╟── because: cannot constrain  'A  <:  Array
+//│ ╙── because: cannot constrain  Str  <:  Array
+//│ Signature of skip: (⊤) -> () | Object & {next: () -> Object & {next: () -> EveryOther}}
+
+// A regular cycle repeats exactly. Even a recursive target does not
+// require an approximation if the ordinary comparison cache suffices.
+class Fixed[out A](val item: A, val next: () -> Fixed[A], val reset: () -> Fixed[Str])
+fun exact(x: Fixed[Array[out Any]]) = x as Arrays
+//│ Signature of exact: (Fixed[out Array]) -> Arrays
+
+// The second argument grows but the first must retain both endpoints.
+class Cell[A, out B](mut val value: A, val next: () -> Cell[A, Array[out B]])
+class Start(val cell: Cell[Int, Int])
+type IntCells = { mut value: Int, next: () -> IntCells }
+fun writable(x: Any) = if x is Start then x as { cell: IntCells } else ()
+//│ Signature of writable: (⊤) -> () | Object & {cell: IntCells}
+
+// A later cell has a readable Int but promises no writes.
+class ReadOnly[A](mut val value: A, val next: () -> ReadOnly[out A])
+class Initial(val cell: ReadOnly[Int])
+
+:e
+fun unsafe(x: Any) = if x is Initial then x as { cell: IntCells } else ()
+//│ ╔══[COMPILATION ERROR] Type error in reference with expected type Object & {cell: IntCells}
+//│ ║  l.+1: 	fun unsafe(x: Any) = if x is Initial then x as { cell: IntCells } else ()
+//│ ║        	                                          ^
+//│ ╟── because: cannot constrain  ⊤  <:  ¬Initial
+//│ ╟── because: cannot constrain  Initial  <:  Object & {cell: IntCells}
+//│ ╟── because: cannot constrain  ReadOnly[Int]  <:  Object & {mut value: Int, next: () -> IntCells}
+//│ ╟── because: cannot constrain  () -> ReadOnly[out Int]  <:  () -> IntCells
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  ReadOnly[out Int]  <:  Object & {mut value: Int, next: () -> IntCells}
+//│ ╟── because: cannot constrain  Int  <:  'A
+//│ ╙── because: cannot constrain  Int  <:  ⊥
+//│ Signature of unsafe: (⊤) -> () | Object & {cell: IntCells}

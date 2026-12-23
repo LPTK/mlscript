@@ -210,8 +210,6 @@ class StoredStep[out A](val next: () -> StoredStep[Array[out A]])
 fun followMethod(x: Any) = if x is MethodStep then x as Steps else ()
 //│ Signature of followMethod: (⊤) -> () | Object & {next: () -> Steps}
 
-// A stored function bypasses method instantiation. Substitution into its
-// signature builds successively deeper Array types in the solver's visit key.
-:fixme
+// The recursive stored read needs a regular view closed under Array.
 fun followStored(x: Any) = if x is StoredStep then x as Steps else ()
-//│ /!!!\ Uncaught error: java.lang.StackOverflowError
+//│ Signature of followStored: (⊤) -> () | Object & {next: () -> Steps}
