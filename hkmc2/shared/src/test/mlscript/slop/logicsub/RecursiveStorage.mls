@@ -197,3 +197,21 @@ type Forwards = { next: Token[Bool] -> Forwards }
 new Forward as { next: Token[Int] -> { next: Token[Str] -> Forwards } }
 //│ Signature of next: [A] -> (Token[A]) -> Forward
 //│ Type: Object & {next: (Token[Int]) -> Object & {next: (Token[Str]) -> Forwards}}
+
+// Both signatures wrap the type argument in Array on every step. Narrowing
+// Any puts the recursive comparison in the solver. A method can reuse its
+// symbolic receiver when checking the next result against Steps.
+class MethodStep[out A] {
+  fun next(): MethodStep[Array[out A]] = throw 'stop
+}
+class StoredStep[out A](val next: () -> StoredStep[Array[out A]])
+//│ Signature of next: () -> MethodStep[out Array[out A]]
+
+fun followMethod(x: Any) = if x is MethodStep then x as Steps else ()
+//│ Signature of followMethod: (⊤) -> () | Object & {next: () -> Steps}
+
+// A stored function bypasses method instantiation. Substitution into its
+// signature builds successively deeper Array types in the solver's visit key.
+:fixme
+fun followStored(x: Any) = if x is StoredStep then x as Steps else ()
+//│ /!!!\ Uncaught error: java.lang.StackOverflowError
