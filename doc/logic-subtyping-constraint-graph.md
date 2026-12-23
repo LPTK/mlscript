@@ -674,6 +674,16 @@ never returns. A structural type can explicitly require storage with
 Two getters with disjoint result types can both describe a nonreturning
 getter, so their result types cannot distinguish overloads.
 
+An intersection combines fields by label and retains one read requirement
+per structural field symbol. For example, `{id: Int -> Int} & {id: Str -> Str}`
+has two declarations. A polymorphic identity method can specialize once
+for each. With `{id: (Int -> Int) & (Str -> Str)}` a single instantiation
+must satisfy both arrows. The latter also applies to
+`IdentityAt[Int] & IdentityAt[Str]` when `type IdentityAt[A] = {id: A -> A}`.
+Both applications refer to the same declaration inside the alias. Repeated
+intersections at that symbol combine distinct result and effect conjuncts.
+Reading the resulting property provides the intersection of all its promises.
+
 A refinement can introduce a requirement with an explicit declaration.
 For example, `Object {val 0: Int}` requires a stored number at key `0`.
 Both `{0: Int}` and `Object & {0: Int}` require only a pure read, while

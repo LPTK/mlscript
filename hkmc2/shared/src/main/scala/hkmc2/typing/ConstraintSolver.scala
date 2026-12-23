@@ -214,30 +214,33 @@ object ConstraintSolver:
 
   /** Decomposes compatible record tags into obligations on their fields and
     * type arguments. An empty required source component satisfies the entire
-    * comparison. The source retains its own refinements, and `srcArgs` gives
-    * its arguments viewed at the target tag. */
-  private def recordObligations(src: ClassLikeType, srcArgs: Ls[TypeArg], dst: ClassLikeType, facts: StructuralFacts)
+    * comparison. Field lookup can discover additional strict components
+    * on another factor of the source. Collect them before testing emptiness. */
+  private def recordObligations(components: => Iterator[Type], srcArgs: Ls[TypeArg], dst: ClassLikeType, facts: StructuralFacts)
       (lookup: (FieldLabel, FieldType) => Opt[FieldType])(using ctx: KCtx): Opt[Ls[SubOr]] =
     // A missing argument is unrestricted. Only target slots require a check.
     val args = srcArgs.padTo(dst.args.length, Wildcard.empty)
     val slots = args.lazyZip(dst.args).flatMap(ctx.subArg)
-    // Lookup can instantiate a method scheme. Use that same instance for
-    // both the result and the effect and perform only one lookup per key.
+    // Each read declaration gets one lookup for both result and effect.
+    // An intersection inside a single read type stays one obligation.
     val fields = List.newBuilder[SubOr]
-    val required = dst.refinement.iterator
-    while required.hasNext do
-      val (l, y) = required.next()
-      lookup(l, y) match
+    def check(label: FieldLabel, y: FieldType): Bool =
+      lookup(label, y) match
         case S(x) if x.provides(y) =>
           fields += SubOr(x.read, y.read, N)
           y.write.foreach(in => fields += SubOr(in, x.write.get, N))
           if !x.strict then fields += SubOr(x.readEffect, y.readEffect, N)
-        case _ => return N
+          true
+        case _ => false
+    val available = dst.refinement.forall:
+      case (label, rs: ReadIntersection) => rs.parts.forall(check(label, _))
+      case (label, y) => check(label, y)
+    if !available then return N
     val post = (slots.iterator ++ fields.result()).filterNot(c => facts.below(c.x, c.y)).toList
     if post.isEmpty then return S(Nil)
     // For a single comparison the compared field's own emptiness already
     // implies the comparison. This is the common record-projection case.
-    val empty = emptyAlternatives(src.strictComponents)
+    val empty = emptyAlternatives(components)
     if empty.isEmpty then return S(post)
     val guards = post match
       case k :: Nil =>
@@ -268,7 +271,7 @@ object ConstraintSolver:
         val in = dst.args.head.negPart
         SubOr(in, callbackInput(src, dst), N) :: SubOr(in, Bot, Some(arrowPost(src, dst))) :: Nil
       case (src: ClassLikeType, dst: ClassLikeType) if src.sym === dst.sym && src.sym != ctx.prim.fnSym =>
-        recordObligations(src, src.args, dst, facts)((l, _) => src.fieldsByLabel.get(l)).getOrElse(c :: Nil)
+        recordObligations(src.strictComponents, src.args, dst, facts)((l, _) => src.fieldsByLabel.get(l)).getOrElse(c :: Nil)
       case (_, dst: ClassLikeType) if isArrow(dst) && unary(dst).isDefined =>
         val in = unary(dst).get
         val seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[Type, java.lang.Boolean])
@@ -398,11 +401,14 @@ object ConstraintSolver:
                 // All factors describe fields on the same value. Collect
                 // those before projection, which loses both the declarations
                 // of subclasses and refinements on a less specific tag.
-                val fields = y.refinement.flatMap: (label, target) =>
-                  xs.iterator.flatMap(_.field(label, target)).reduceOption(_.meet(_)).map(label -> _)
-                val source = if fields.isEmpty then v else
-                  v.copy(refinement = fields ::: v.refinement.filterNot(f => y.fieldsByLabel.contains(f._1)))
-                recordObligations(source, v.args, y, cctx.cache.facts)((l, _) => source.fieldsByLabel.get(l)) match
+                val strict = mutable.LinkedHashMap.empty[FieldLabel, FieldType]
+                def lookup(label: FieldLabel, target: FieldType): Opt[FieldType] =
+                  val field = xs.iterator.flatMap(_.field(label, target)).reduceOption(_.meet(_))
+                  field.foreach(f => if f.strict then strict(label) = f)
+                  field
+                def components = if strict.isEmpty then v.strictComponents else
+                  v.copy(refinement = strict.toList ::: v.refinement.filterNot(f => strict.contains(f._1))).strictComponents
+                recordObligations(components, v.args, y, cctx.cache.facts)(lookup) match
                   case S(obligations) => obligations.foreach(ctx.constrain)
                   case N => requireEmpty()
               case _ => requireEmpty()
@@ -416,7 +422,7 @@ object ConstraintSolver:
         // The target may be Object. Only the original source knows the
         // declarations of the class fields that satisfy this row.
         val post = x.atAncestor(y.sym, checkingHeader = false).flatMap: src =>
-          recordObligations(x, src.args, y, cctx.cache.facts)(x.field)
+          recordObligations(x.strictComponents, src.args, y, cctx.cache.facts)(x.field)
         post match
           case S(obligations) => obligations.foreach(ctx.constrain)
           case N => requireAlternative(emptyAlternatives(x.strictComponents))

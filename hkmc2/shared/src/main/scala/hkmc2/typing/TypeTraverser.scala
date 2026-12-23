@@ -18,9 +18,12 @@ class TypeTraverser:
     apply(!pol)(ty)
 
   protected def visitField(pol: Bool, label: FieldLabel, field: FieldType): Unit =
-    field.write.foreach(apply(!pol))
-    apply(pol)(field.read)
-    if !field.strict then apply(pol)(field.readEffect)
+    field match
+      case rs: ReadIntersection => rs.parts.foreach(visitField(pol, label, _))
+      case _ =>
+        field.write.foreach(apply(!pol))
+        apply(pol)(field.read)
+        if !field.strict then apply(pol)(field.readEffect)
 
   protected def visitInstance(pol: Bool, instance: ClassLikeType): Unit =
     instance.args.foreach:
@@ -101,7 +104,7 @@ class TypeMap:
     case ClassLikeType(n, args, refine, i,o) =>
       val fields = refine.mapValues:
         case Writable(in, out) => Writable(apply(!pol)(in), apply(pol)(out))
-        case Readable(result, eff) => Readable(apply(pol)(result), apply(pol)(eff))
+        case r: ReadField => r.mapped(apply(pol))
         case ty: Type => apply(pol)(ty)
       ClassLikeType(n, args.map(applyArg(pol)), fields, i,o)
 

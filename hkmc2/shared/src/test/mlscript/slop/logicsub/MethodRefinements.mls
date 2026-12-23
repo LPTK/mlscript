@@ -181,6 +181,69 @@ applyId(new Polymorphic)
 //│ Signature of applyId: (Polymorphic {id: (Int) -> Int}) -> Int
 //│ Type: Int
 
+// Two field declarations can specialize the same method independently.
+new Polymorphic as ({ id: Int -> Int } & { id: Str -> Str })
+//│ Type: Object & {id: (Int) -> Int} & {id: (Str) -> Str}
+
+fun bothIds(p: { id: Int -> Int } & { id: Str -> Str }) =
+  [p.id(1) as Int, p.id('text) as Str]
+bothIds(new Polymorphic)
+//│ Signature of bothIds: (Object & {id: (Int) -> Int} & {id: (Str) -> Str}) -> [Int, Str]
+//│ Type: [Int, Str]
+
+// One declaration demands a single instance satisfying both arrows.
+:e
+new Polymorphic as { id: (Int -> Int) & (Str -> Str) }
+//│ ╔══[COMPILATION ERROR] Type error in object instantiation with expected type Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ║  l.+1: 	new Polymorphic as { id: (Int -> Int) & (Str -> Str) }
+//│ ║        	^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Polymorphic  <:  Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ╟── because: cannot constrain  ('x) -> 'x  <:  ((Str) -> Str) & ((Int) -> Int)
+//│ ╟── because: cannot constrain  [Str]  <:  ['x]
+//│ ╟── because: cannot constrain  Str  <:  'x
+//│ ╙── because: cannot constrain  Str  <:  Int
+//│ ╔══[COMPILATION ERROR] Type error in object instantiation with expected type Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ║  l.+1: 	new Polymorphic as { id: (Int -> Int) & (Str -> Str) }
+//│ ║        	^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Polymorphic  <:  Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ╟── because: cannot constrain  ('x) -> 'x  <:  ((Str) -> Str) & ((Int) -> Int)
+//│ ╟── because: cannot constrain  [Str]  <:  ⊥
+//│ ╟── because: cannot constrain  'x  <:  Str
+//│ ╙── because: cannot constrain  Int  <:  Str
+//│ Type: Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+
+// Both alias applications use the same field symbol, including when
+// the overlapping views arrive through different type arguments.
+type IdentityAt[A] = { id: A -> A }
+
+:e
+new Polymorphic as (IdentityAt[Int] & IdentityAt[Str])
+//│ ╔══[COMPILATION ERROR] Type error in object instantiation with expected type Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ║  l.+1: 	new Polymorphic as (IdentityAt[Int] & IdentityAt[Str])
+//│ ║        	^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Polymorphic  <:  Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ╟── because: cannot constrain  ('x) -> 'x  <:  ((Str) -> Str) & ((Int) -> Int)
+//│ ╟── because: cannot constrain  [Str]  <:  ['x]
+//│ ╟── because: cannot constrain  Str  <:  'x
+//│ ╙── because: cannot constrain  Str  <:  Int
+//│ ╔══[COMPILATION ERROR] Type error in object instantiation with expected type Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ║  l.+1: 	new Polymorphic as (IdentityAt[Int] & IdentityAt[Str])
+//│ ║        	^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Polymorphic  <:  Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+//│ ╟── because: cannot constrain  ('x) -> 'x  <:  ((Str) -> Str) & ((Int) -> Int)
+//│ ╟── because: cannot constrain  [Str]  <:  ⊥
+//│ ╟── because: cannot constrain  'x  <:  Str
+//│ ╙── because: cannot constrain  Int  <:  Str
+//│ Type: Object & {id: ((Int) -> Int) & ((Str) -> Str)}
+
+// An additional copy of a conjunct does not grow the merged bound.
+:ns
+type ReadsY[A] = { y: A }
+new Input(1) as (ReadsY[1] & ReadsY[Int] & ReadsY[1])
+//│ Type: Object & {y: 1}
+//│ Raw type: Object & {y: 1 & Int}
+//│ Simplified type: Object & {y: 1}
+
 declare class Library {
   fun name: Str
   fun len(): Int

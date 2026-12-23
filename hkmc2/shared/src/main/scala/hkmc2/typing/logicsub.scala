@@ -1139,7 +1139,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
           // An import contributes only its header, with arguments from
           // the declaring class. No implementation scheme is available.
           val args = view.args.padTo(owner.defn.get.tparams.length, Wildcard.empty)
-          mono(open(importedType(td, classBindings(owner, args)))).map(Readable(_, Bot))
+          mono(open(importedType(td, classBindings(owner, args)))).map(Readable(_, Bot, N))
         case _ =>
           for
             receiver <- ctx.receiver(owner)
@@ -2810,10 +2810,10 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
 
   /** Both selection and record pattern extraction evaluate the property.
     * Keep the read effect in the same guarded obligation as its result. */
-  private def readRequirement(site: Term, result: Type)(using ctx: InfCtx): Readable =
+  private def readRequirement(site: Term, result: InfVar)(using ctx: InfCtx): Readable =
     val effect = freshVar(TempSymbol(S(site), N, "eff"), "")
     ctx.evaluation.emit(WhenInhabited.always(effect))
-    Readable(result, effect)
+    Readable(result, effect, S(result.sym))
 
   private def typeTerm(t: Term)(using ctx: InfCtx, scope: Scope): InfType =
   trace[InfType](s"${ctx.lvl}. Typing ${t.showDbg}", _.showDbg):

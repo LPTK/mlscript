@@ -165,8 +165,8 @@ private[logicsub] final case class MemberType(scheme: PolyType, getter: Bool):
     * parameter lists leave their effects on the returned function. */
   def readType(body: InfType)(using KCtx): Opt[Readable] =
     InfCtx.mono(body).flatMap:
-      case ArrowType(Nil, result, eff, _) if getter => S(Readable(result, eff))
-      case t if !getter => S(Readable(t, Bot))
+      case ArrowType(Nil, result, eff, _) if getter => S(Readable(result, eff, N))
+      case t if !getter => S(Readable(t, Bot, N))
       case _ => N
 
 /** Monomorphic variables shared by the bodies of a recursive component.
@@ -405,7 +405,7 @@ private[logicsub] final class Receiver(
             if pol then argsByName(v.sym).posPart else argsByName(v.sym).negPart
         bound match
           case Writable(in, out) => Writable(Read.apply(false)(in), Read.apply(true)(out))
-          case Readable(result, eff) => Readable(Read.apply(true)(result), Read.apply(true)(eff))
+          case r: ReadField => r.mapped(Read.apply(true))
           case t: Type => Read.apply(true)(t)
 
 /** The provisional type available while inferring a recursive component.

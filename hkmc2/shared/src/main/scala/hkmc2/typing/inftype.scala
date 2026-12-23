@@ -270,7 +270,8 @@ sealed abstract class Type extends InfType with TypeArg:
           // Structural records print as intersections. A refinement of a
           // nominal class binds directly to its application.
           val structural = name === summon[InfCtx].prim.objSym
-          group(if structural && fields.nonEmpty then TypePrecedence.Inter else TypePrecedence.Atom):
+          val separate = instance.refinement.exists(_._2.isInstanceOf[ReadIntersection])
+          group(if separate || structural && fields.nonEmpty then TypePrecedence.Inter else TypePrecedence.Atom):
             out ++= name.nme
             val args = name match
               case tag: NominalTag if tag.anonymous.isDefined => slots.take(tag.parentArity)
@@ -299,6 +300,10 @@ sealed abstract class Type extends InfType with TypeArg:
                 out += '}'
               else fields.iterator.addString(out, "", ", ", "}")
             else if omitted.nonEmpty then out ++= s" $omission"
+            if separate then instance.refinement.foreach:
+              case (label, rs: ReadIntersection) => rs.parts.tail.foreach: r =>
+                out ++= " & {" ++= r.showField(label, declaration = false) += '}'
+              case _ => ()
         case AliasName(name) => out ++= name.display(_.show)
         case v: InfVar =>
           if !v.isSkolem then out += '\''
@@ -455,20 +460,58 @@ object FieldLabel:
   * requires a storage location that accepts every value of its input type.
   * Even a location with an empty input bound is distinct from a read-only
   * property, since a subsequent refinement may expose a larger input. */
-type FieldType = Type | Writable | Readable
-final case class Readable(result: Type, effect: Type)
+type FieldType = Type | Writable | ReadField
 final case class Writable(input: Type, output: Type)
+
+/** One public label can have several read declarations. A value
+  * obtained through that label satisfies their intersection. A method
+  * supplying it can specialize independently for each declaration. */
+sealed trait ReadField:
+  def result: Type
+  def effect: Type
+  def mapped(f: Type => Type): ReadField
+
+/** Written fields use the resolver's field symbol. An inferred selection
+  * uses its result symbol, which stays fixed when copying the surrounding
+  * scheme. A presence test or an already projected value needs no site. */
+final case class Readable(result: Type, effect: Type, site: Opt[Symbol]) extends ReadField:
+  def mapped(f: Type => Type): Readable = copy(result = f(result), effect = f(effect))
+
+final case class ReadIntersection private (parts: Ls[Readable]) extends ReadField:
+  lazy val result = parts.iterator.map(_.result).reduceLeft(_ & _)
+  lazy val effect = parts.iterator.map(_.effect).reduceLeft(_ & _)
+  def mapped(f: Type => Type): ReadIntersection = ReadIntersection(parts.map(_.mapped(f)))
+
+object ReadIntersection:
+  private def conjuncts(field: ReadField): Iterator[Readable] = field match
+    case r: Readable => Iterator.single(r)
+    case rs: ReadIntersection => rs.parts.iterator
+
+  // A recursive intersection can revisit the same declaration under
+  // several substitutions. Bound both the number of requirements per
+  // label and the copies of each conjunct within a requirement.
+  def merge(left: ReadField, right: ReadField): ReadField =
+    if left === right then return left
+    def combine(a: Type, b: Type): Type =
+      if a === b then a
+      else (a.conjuncts ++ b.conjuncts).distinct.foldLeft[Type](Top)(_ & _)
+    val seen = scala.collection.mutable.LinkedHashMap.empty[Opt[Symbol], Readable]
+    (conjuncts(left) ++ conjuncts(right)).foreach: r =>
+      seen.updateWith(r.site):
+        case S(p) => S(p.copy(result = combine(p.result, r.result), effect = combine(p.effect, r.effect)))
+        case N => S(r)
+    if seen.size === 1 then seen.head._2 else ReadIntersection(seen.valuesIterator.toList)
 
 object FieldType:
   /** A property test observes the presence of a key before reading its value. */
-  val present = Readable(Top, Top)
+  val present = Readable(Top, Top, N)
   /** Interpret the types accepted and returned by the same location.
     * A projection through a wildcard can give even a plain field annotation
     * two distinct endpoints. */
   def declared(field: RcdField, positive: Bool)(interpret: (Term, Bool) => Type): FieldType =
     field.access match
       case RcdField.Access.Read(effect, _) =>
-        Readable(interpret(field.rhs, positive), effect.fold[Type](Bot)(interpret(_, positive)))
+        Readable(interpret(field.rhs, positive), effect.fold[Type](Bot)(interpret(_, positive)), S(field.tsym))
       case RcdField.Access.Stored if !field.tsym.mutable => interpret(field.rhs, positive)
       case RcdField.Access.Stored => field.rhs match
         case WildcardTy(in, out) =>
@@ -476,20 +519,21 @@ object FieldType:
         case t => Writable(interpret(t, !positive), interpret(t, positive))
 
 extension (field: FieldType)
-  def strict: Bool = !field.isInstanceOf[Readable]
-  def presence: Bool = field === FieldType.present
+  def strict: Bool = !field.isInstanceOf[ReadField]
+  def presence: Bool = !field.strict && field.read === Top && field.readEffect === Top
   def readEffect: Type = field match
-    case Readable(_, eff) => eff
+    case r: ReadField => r.effect
     case _ => Bot
   def read: Type = field match
-    case Readable(result, _) => result
+    case r: ReadField => r.result
     case Writable(_, output) => output
     case t: Type => t
   def write: Opt[Type] = field match
     case Writable(input, _) => S(input)
     case _ => N
   def level: Int = field match
-    case Readable(result, eff) => result.lvl.max(eff.lvl)
+    case r: Readable => r.result.lvl.max(r.effect.lvl)
+    case rs: ReadIntersection => rs.parts.iterator.map(_.level).max
     case Writable(in, out) => in.lvl.max(out.lvl)
     case t: Type => t.lvl
   def showField(label: FieldLabel, declaration: Bool)(using DisplayScope, InfCtx, Raise): Str =
@@ -502,7 +546,9 @@ extension (field: FieldType)
       case Writable(in, out) =>
         val bounds = if in === out then show(in, TypePrecedence.Union) else s"in ${show(in, Arrow)} out ${show(out, Arrow)}"
         s"mut $name: $bounds"
-      case Readable(result, eff) =>
+      case r: ReadField =>
+        val result = r.result
+        val eff = r.effect
         val prefix = if declaration then "fun " else ""
         // The infix ! binds tighter than arrows and Boolean connectives.
         val ty = if eff === Bot then show(result, Arrow) else s"${show(result, Atom)} ! ${show(eff, Atom)}"
@@ -512,9 +558,9 @@ extension (field: FieldType)
         val ty = show(t, TypePrecedence.Union)
         s"${if declaration then "val " else ""}$name: $ty"
   def meet(other: FieldType): FieldType =
-    val out = field.read & other.read
+    def out = field.read & other.read
     (field, other) match
-      case (Readable(_, e), Readable(_, f)) => Readable(out, e & f)
+      case (x: ReadField, y: ReadField) => ReadIntersection.merge(x, y)
       case (Writable(x, _), Writable(y, _)) => Writable(x | y, out)
       case (Writable(in, _), _) => Writable(in, out)
       case (_, Writable(in, _)) => Writable(in, out)

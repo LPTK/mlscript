@@ -306,7 +306,12 @@ object PrettyPrinter:
           case tag: NominalTag if tag.anonymous.isEmpty =>
             !instance.member(label).exists(member => !field.strict || member.k.isInstanceOf[syntax.Val])
           case _ => false
-        Iterator.single(field.showField(label, explicit))
+        // Additional declarations of the same label print as separate
+        // structural conjuncts after this refinement.
+        val first = field match
+          case rs: ReadIntersection => rs.parts.head
+          case _ => field
+        Iterator.single(first.showField(label, explicit))
     instance.sym match
       case tag: NominalTag if tag.anonymous.isDefined =>
         val receiver = tag.anonymous.get
