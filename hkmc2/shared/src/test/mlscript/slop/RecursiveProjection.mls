@@ -7,3 +7,21 @@ class Box[A](val value: A)
 fun unwrap(x) = if x is Box then unwrap(x.Box#value) else x
 unwrap(new Box(new Box(42)))
 //│ = 42
+
+// The resolver follows the result of next through the recursive ascription.
+// Each step adds another Array to the type argument, even with type checking
+// disabled. This affects both a method and a stored function.
+:!js
+type Steps = { next: () -> Steps }
+class MethodStep[A] {
+  fun next(): MethodStep[Array[A]] = throw 'stop
+}
+class StoredStep[A](val next: () -> StoredStep[Array[A]])
+
+:fixme
+fun followMethod(x: MethodStep[Int]) = x as Steps
+//│ /!!!\ Uncaught error: java.lang.StackOverflowError
+
+:fixme
+fun followStored(x: StoredStep[Int]) = x as Steps
+//│ /!!!\ Uncaught error: java.lang.StackOverflowError
