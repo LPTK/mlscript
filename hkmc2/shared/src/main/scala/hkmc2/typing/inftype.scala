@@ -602,10 +602,12 @@ case class ClassLikeType(
   /** A nominal annotation forgets the construction's field refinements.
     * Each instance satisfies the unconditional bounds of the declaration
     * that supplies the field, including a declaration on an ancestor. */
-  def field(label: FieldLabel, required: FieldType)(using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
-    fieldsByLabel.get(label).orElse(declaredField(label, required))
+  def field(label: FieldLabel, required: FieldType, emit: SubOr => Unit)
+      (using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
+    fieldsByLabel.get(label).orElse(declaredField(label, required, emit))
 
-  private def declaredField(label: FieldLabel, required: FieldType)(using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
+  private def declaredField(label: FieldLabel, required: FieldType, emit: SubOr => Unit)
+      (using ctx: KCtx, cc: CCtx, tl: TL, raise: Raise): Opt[FieldType] =
     val declared = declaration(label)
     declared.flatMap(_._2).orElse:
       // An ancestor's slots can permute, omit or combine the child's type
@@ -614,11 +616,15 @@ case class ClassLikeType(
         owner <- tag.sym.asClsOrMod
         view <- atAncestor(tag, checkingHeader = false)
         bound <- declared match
-          case S((method, _)) if method.k === Fun && !required.strict => ctx match
+          case S((method, _)) if method.k === Fun && !required.strict => (ctx, required) match
             // A guard can only inspect a pattern. Testing presence never
             // needs to instantiate the scheme of a method.
             case _ if required.presence => S(FieldType.present)
-            case call: InfCtx => cc.methods.read(view, owner, method)(using call, cc)
+            case (call: InfCtx, r: Readable) =>
+              cc.cache.method(owner, method, r.site)(using call, cc).map: instance =>
+                emit(SubOr(view, instance.receiver, N))
+                instance.bounds.foreach(emit)
+                instance.field
             case _ => N
           case _ => ctx.receiver(owner).filter(_.hasInput(label)).flatMap(_.guarantee(label, view.args))
       yield bound

@@ -684,6 +684,26 @@ Both applications refer to the same declaration inside the alias. Repeated
 intersections at that symbol combine distinct result and effect conjuncts.
 Reading the resulting property provides the intersection of all its promises.
 
+Within one constraint propagation, the solver opens a method once per
+inference context, method symbol and structural field symbol. Consider
+`type Steps = {next: () -> Steps}`. Checking `x as Steps` against a
+class with a polymorphic `next` uses one instance. Checking
+`x as {next: () -> {next: () -> Steps}}` can use three. Each of the two
+explicit fields has its own symbol, and every unfolding of `Steps`
+returns to the third symbol.
+
+The instance includes a receiver with variables for its type arguments,
+inputs and captured locations. Each visit checks the current receiver
+against these requirements under the same guard as the read. For example,
+if `next` changes `Changing[Int]` to `Changing[Str]`, a recursive promise
+to read an `Int` must hold on the second receiver too. Caching the first
+receiver's result alone would miss this check.
+
+This bounds the variables that method instantiation adds to a recursive
+comparison. It can require independent allocations along the same cycle
+to admit one common specialization. Direct selections and independent
+constraint checks each get their own instances.
+
 A refinement can introduce a requirement with an explicit declaration.
 For example, `Object {val 0: Int}` requires a stored number at key `0`.
 Both `{0: Int}` and `Object & {0: Int}` require only a pure read, while

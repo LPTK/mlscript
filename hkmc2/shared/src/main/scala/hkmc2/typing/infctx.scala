@@ -306,18 +306,6 @@ private[logicsub] final class Receiver(
     inputs.iterator.flatMap: (label, v) =>
       field(label).map(f => v.sym -> Wildcard(f.write.getOrElse(Bot), f.read))
 
-  /** Bounds shared by structural member reads on this view, including
-    * both endpoints of each captured location. */
-  def memberBindings(view: ClassLikeType)(using KCtx): Map[InfVarSymbol, TypeArg] =
-    val args = view.sym match
-      case tag: NominalTag if tag.anonymous.isDefined => view.args.drop(tag.parentArity)
-      case _ => view.args
-    val arguments = bindings(args.padTo(parameters.length, Wildcard.empty))
-    def field(label: FieldLabel) = view.fieldsByLabel.get(label).orElse(guarantee(label, args))
-    val slots = captures.flatMap(c => field(c.result.sym)).collect:
-      case CapturedLocations.Row(slots) => slots.toMap
-    arguments ++ inputBindings(field) ++ slots.getOrElse(Map.empty)
-
   /** Variables projected in both directions when opening a member on this receiver. */
   def shared(v: InfVar): Bool = mutableInputs(v) || captures.exists(_.slots(v))
 

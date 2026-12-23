@@ -577,7 +577,11 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
         ns.lowerBounds = st.lowerBounds.map(rename(true))
 
   private def openScheme(x: PolyType, projection: Opt[(Receiver, Map[InfVarSymbol, TypeArg])])
-      (using ctx: InfCtx, cctx: CCtx) =
+      (using ctx: InfCtx, cctx: CCtx): (InfType, Map[InfVarSymbol, InfVar]) =
+    openWith(x, projection)(ctx.demand)
+
+  private def openWith(x: PolyType, projection: Opt[(Receiver, Map[InfVarSymbol, TypeArg])])(emit: SubOr => Unit)
+      (using ctx: InfCtx, cctx: CCtx): (InfType, Map[InfVarSymbol, InfVar]) =
     val captures = projection.fold(Map.empty[InfVarSymbol, TypeArg])(_._2)
     val PolyType(tvs, outer, xbds, body) = x
     val map = tvs.iterator.map(v =>
@@ -596,7 +600,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
     // original interval when the scheme itself specifies different bounds.
     val rename = SchemeRenaming(captures ++ bindings, ctx.lvl + 1, positive = true)
     copyBounds(tvs, v => map(v.sym), rename, S(ctx.constraintScope), projection.map(_._1))
-    xbds.foreach(k => ctx.demand(rename(k)))
+    xbds.foreach(k => emit(rename(k)))
     val result = rename.body(body, true)
     (result, map)
 
@@ -1125,34 +1129,57 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
   private def importedType(td: TermDefinition, bindings: TypeBindings)(using InfCtx, CCtx): InfType =
     memberSignature(td).fold[InfType](new MissingType(td, N))(_.projected(bindings))
 
+  /** The parameter intervals of a receiver used for a single method
+    * instance. An anonymous class also carries its lexical parameters. */
+  private def receiverView(owner: BaseTypeSymbol)(using ctx: InfCtx): (ClassLikeType, Ls[Wildcard]) =
+    val tag = ctx.prim.classTag(owner)
+    val args = tag.anonymous match
+      case S(info) => info.parameters.map(v => freshWildcard(v.sym))
+      case N => owner.defn.get.tparams.map(p => freshWildcard(p.sym))
+    val slots = if tag.anonymous.isDefined then List.fill(tag.parentArity)(Wildcard.empty) ::: args else args
+    ClassLikeType(tag, slots, Nil, slots.map(_ => false), N) -> args
+
+  /** Open a method together with the receiver it requires. An input or
+    * stored location can occur in the result, effect or scheme bounds.
+    * Keep the receiver constraint even when its private row is a variable
+    * whose individual locations will only become known by propagation. */
+  private def openMember(base: ClassLikeType, args: Ls[Wildcard], info: Receiver, member: MemberType)
+      (emit: SubOr => Unit)(using InfCtx, CCtx): (ClassLikeType, InfType) =
+    // Each instance gets its own endpoints for the variables stored on
+    // the receiver. Only the remaining variables are local to the method.
+    val (shared, fresh) = member.scheme.tvs.partition(info.shared)
+    val slots = shared.iterator.map(v => v.sym -> freshWildcard(v.sym)).toMap
+    val scheme = if shared.isEmpty then member.scheme else member.scheme.copy(tvs = fresh)
+    val (value, names) = openWith(scheme, S(info -> (info.bindings(args) ++ slots)))(emit)
+    val inputs = info.inputs.map((label, v) => label -> slots.getOrElse[TypeArg](v.sym, names(v.sym)))
+    val required = info.captures.flatMap: c =>
+      c.row(v => slots.get(v.sym)).map(c.field)
+    base.copy(refinement = required.toList ::: info.storage(inputs)) -> value
+
   /** Structural checking uses the same member schemes as direct selection.
-    * Each proof can instantiate a method independently. Its result and
-    * effect must come from that single instantiation. */
+    * The result and effect come from a single instantiation. Collect the
+    * bounds here and propagate them only after publishing that instance. */
   private given MethodProjection with
-    def read(view: ClassLikeType, owner: BaseTypeSymbol, symbol: TermSymbol)
-        (using ctx: InfCtx, cc: CCtx): Opt[Readable] =
-      @tailrec def open(t: InfType): InfType = t match
-        case p: PolyType => open(instantiate(p))
+    def open(owner: BaseTypeSymbol, symbol: TermSymbol)(using ctx: InfCtx, cc: CCtx): Opt[MethodInstance] =
+      val (base, args) = receiverView(owner)
+      val bounds = List.newBuilder[SubOr]
+      def emit(c: SubOr): Unit = bounds += c
+      @tailrec def specialize(t: InfType): InfType = t match
+        case p: PolyType => specialize(openWith(p, N)(emit)._1)
         case _ => t
       symbol.defn match
         case S(td) if foreign(td) =>
           // An import contributes only its header, with arguments from
           // the declaring class. No implementation scheme is available.
-          val args = view.args.padTo(owner.defn.get.tparams.length, Wildcard.empty)
-          mono(open(importedType(td, classBindings(owner, args)))).map(Readable(_, Bot, N))
+          mono(specialize(importedType(td, classBindings(owner, args)))).map: result =>
+            MethodInstance(base, Readable(result, Bot, N), bounds.result())
         case _ =>
           for
             receiver <- ctx.receiver(owner)
             member <- receiver.members.get(symbol)
-            names = receiver.memberBindings(view)
-            locals = member.scheme.tvs.filterNot(v => names.contains(v.sym))
-            // A pending private row supplies no independent witnesses. Freshening
-            // a missing slot here would separate two views of the same location.
-            if !locals.exists(receiver.shared)
-            scheme = member.scheme.copy(tvs = locals)
-            value = openScheme(scheme, S(receiver -> names))._1
-            field <- member.readType(open(value))
-          yield field
+            (view, value) = openMember(base, args, receiver, member)(emit)
+            field <- member.readType(specialize(value))
+          yield MethodInstance(view, field, bounds.result())
 
   private def projectableField(declaration: DefinitionSymbol[?])(using ctx: InfCtx): Opt[Projection] =
     declaration match
@@ -1203,14 +1230,7 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
       case _ => ()
     val views = fields.map: field =>
       val owner = field.owner
-      val params = owner.defn.get.tparams
-      val tag = ctx.prim.classTag(owner)
-      val anonymous = tag.anonymous
-      val args = anonymous match
-        case S(info) => info.parameters.map(v => freshWildcard(v.sym))
-        case N => params.map(p => freshWildcard(p.sym))
-      val slots = if anonymous.isDefined then List.fill(tag.parentArity)(Wildcard.empty) ::: args else args
-      val base = ClassLikeType(tag, slots, Nil, slots.map(_ => false), N)
+      val (base, args) = receiverView(owner)
       field.sign match
         case S(sign) =>
           val bindings = classBindings(owner, args)
@@ -1253,22 +1273,11 @@ class Typer(using tl: TL)(using Elaborator.State, Raise, codegen.Erasure, Ctx, C
                     case WhenInhabited(_, value) => value
                     case g: Getter => observe(app(WhenInhabited.always(g.arrow), Nil, sel), sel))
             case S(member) =>
-              // Each selection gets its own endpoints for the variables
-              // stored on this instance. The receiver supplies their bounds.
-              // Only the remaining variables are local to the member use.
-              val (shared, fresh) = member.scheme.tvs.partition(info.shared)
-              val slots = shared.iterator.map(v => v.sym -> freshWildcard(v.sym)).toMap
-              val scheme = if shared.isEmpty then member.scheme else member.scheme.copy(tvs = fresh)
-              val (value, names) = openScheme(scheme, S(info -> (info.bindings(args) ++ slots)))
-              val inputs = info.inputs.map((label, v) => label -> slots.getOrElse[TypeArg](v.sym, names(v.sym)))
+              val (view, value) = openMember(base, args, info, member)(ctx.demand)
               def read(): InfType =
                 if member.getter then observe(app(WhenInhabited.always(value), Nil, sel), sel)
                 else value
-              val storage = info.storage(inputs)
-              val required = info.captures.flatMap: c =>
-                c.row(v => slots.get(v.sym)).map(c.field)
-              val view = required.toList ::: storage
-              base.copy(refinement = view) -> (() => read())
+              view -> (() => read())
     val instance = tryMkMono(ty, prefix, Top)
     // The solver compares each class of the receiver with the view that has
     // its tag, which bounds the arguments of that view alone.

@@ -142,8 +142,58 @@ new Copy(1) as Steps
 //│ Signature of next: () -> Copy {x: 'x}
 //│ Type: Steps
 
-// Each structural read of Cell.next opens a fresh item variable. The
-// receiver changes at every step, so the solver misses the cycle.
-:fixme
+// Cell.next allocates fresh storage. The recursive read revisits the
+// same declaration and checks its result with the same instantiation.
 new Cell() as Steps
-//│ /!!!\ Uncaught error: java.lang.StackOverflowError
+//│ Type: Steps
+
+// Each explicit layer has a distinct field symbol before the alias repeats.
+new Cell() as { next: () -> ({ next: () -> Steps }) }
+//│ Type: Object & {next: () -> Object & {next: () -> Steps}}
+
+// The first two results must choose different invariant item types.
+// The recursive tail can reuse the same choice on every later step.
+type IntCells = { mut item: Int, next: () -> IntCells }
+new Cell() as { next: () -> ({ mut item: 1, next: () -> IntCells }) }
+//│ Type: Object & {next: () -> Object & {mut item: 1, next: () -> IntCells}}
+
+// The second receiver has the same method but different type arguments.
+// Reusing the first receiver's result without linking both would accept
+// a string where the client requires an integer.
+class Changing[A](val x: A) {
+  fun read() = x
+  fun next() = new Changing[Str]('later)
+}
+type IntReads = { read: () -> Int, next: () -> IntReads }
+//│ Signature of read: () -> A
+//│ Signature of next: () -> Changing[Str]
+
+:e
+new Changing[Int](1) as IntReads
+//│ ╔══[COMPILATION ERROR] Type error in object instantiation with expected type IntReads
+//│ ║  l.+1: 	new Changing[Int](1) as IntReads
+//│ ║        	^^^^^^^^^^^^^^^^^^^^
+//│ ╟── because: cannot constrain  Changing[Int]  <:  Object & {read: () -> Int, next: () -> IntReads}
+//│ ╟── because: cannot constrain  () ->{'eff} Changing[Str]  <:  () -> IntReads
+//│ ╟── because: cannot constrain  []  <:  ⊥
+//│ ╟── because: cannot constrain  Changing[Str]  <:  Object & {read: () -> Int, next: () -> IntReads}
+//│ ╟── because: cannot constrain  Changing[Str]  <:  Changing[in 'A out 'A1]
+//│ ╟── because: cannot constrain  Str  <:  'A1
+//│ ╙── because: cannot constrain  Str  <:  Int
+//│ Type: IntReads
+
+// A finite prefix can have a stronger promise than the recursive tail.
+type StrReads = { read: () -> Str, next: () -> StrReads }
+new Changing[Int](1) as { read: () -> Int, next: () -> StrReads }
+//│ Type: Object & {read: () -> Int, next: () -> StrReads}
+
+// Invariance forces three different specializations. Only the third
+// structural declaration repeats as we follow the recursive alias.
+class Token[A]()
+class Forward {
+  fun next[A](token: Token[A]) = new Forward
+}
+type Forwards = { next: Token[Bool] -> Forwards }
+new Forward as { next: Token[Int] -> ({ next: Token[Str] -> Forwards }) }
+//│ Signature of next: [A] -> (Token[A]) -> Forward
+//│ Type: Object & {next: (Token[Int]) -> Object & {next: (Token[Str]) -> Forwards}}

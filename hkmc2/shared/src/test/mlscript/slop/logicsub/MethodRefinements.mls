@@ -39,13 +39,15 @@ fun simple(c: C) = c as C { get: Box[in out Int] }
 //│ ║  l.+1: 	fun simple(c: C) = c as C { get: Box[in out Int] }
 //│ ║        	                   ^
 //│ ╟── because: cannot constrain  C  <:  C {get: Box[in out Int]}
-//│ ╟── because: cannot constrain  Box[in 1]  <:  Box[in out Int]
+//│ ╟── because: cannot constrain  Box[in 'A out 'A1]  <:  Box[in out Int]
+//│ ╟── because: cannot constrain  'A1  <:  Int
 //│ ╙── because: cannot constrain  ⊤  <:  Int
 //│ ╔══[COMPILATION ERROR] Type error in reference with expected type C {get: Box[in out Int]}
 //│ ║  l.+1: 	fun simple(c: C) = c as C { get: Box[in out Int] }
 //│ ║        	                   ^
 //│ ╟── because: cannot constrain  C  <:  C {get: Box[in out Int]}
-//│ ╟── because: cannot constrain  Box[in 1]  <:  Box[in out Int]
+//│ ╟── because: cannot constrain  Box[in 'A out 'A1]  <:  Box[in out Int]
+//│ ╟── because: cannot constrain  Int  <:  'A
 //│ ╙── because: cannot constrain  Int  <:  1
 //│ Signature of simple: (C) -> C {get: Box[in out Int]}
 
@@ -116,7 +118,9 @@ dependent(new Input('no))
 //│ ║  l.+1: 	dependent(new Input('no))
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── because: cannot constrain  Input {x: 'x}  <:  Input {y: Int}
-//│ ╟── because: cannot constrain  'x  <:  Int
+//│ ╟── because: cannot constrain  'x  <:  ⊥
+//│ ╟── because: cannot constrain  "no"  <:  ⊥
+//│ ╟── because: cannot constrain  'x1  <:  Int
 //│ ╙── because: cannot constrain  "no"  <:  Int
 //│ Type: Int
 
@@ -133,6 +137,7 @@ fun invalid(x: Parent[Str]) = x as Parent[Str] { get: Int }
 //│ ║  l.+1: 	fun invalid(x: Parent[Str]) = x as Parent[Str] { get: Int }
 //│ ║        	                              ^
 //│ ╟── because: cannot constrain  Parent[Str]  <:  Parent[Str] {get: Int}
+//│ ╟── because: cannot constrain  'A  <:  Int
 //│ ╙── because: cannot constrain  Str  <:  Int
 //│ Signature of invalid: (Parent[Str]) -> Parent[Str] {get: Int}
 

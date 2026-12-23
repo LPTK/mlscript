@@ -19,18 +19,30 @@ import utils.Scope
 final class Cache:
   val visited = mutable.HashSet.empty[(KCtx, (Type, Type))]
   private[logicsub] val facts = new StructuralFacts
+  private lazy val methods = mutable.HashMap.empty[(InfCtx, TermSymbol, Opt[Symbol]), Opt[MethodInstance]]
   private val forced = mutable.HashSet.empty[(ConstraintScope, Ls[SubOr])]
+
+  /** Within one propagation, an implementation has one instance per
+    * structural field declaration in the current inference context.
+    * A recursive read can change the receiver and every argument of
+    * the requested type. Neither belongs in this finite key. */
+  private[logicsub] def method(owner: BaseTypeSymbol, member: TermSymbol, site: Opt[Symbol])
+      (using ctx: InfCtx, cc: CCtx): Opt[MethodInstance] =
+    methods.getOrElseUpdate((ctx, member, site), cc.methods.open(owner, member))
 
   def discharged(scope: ConstraintScope, suffix: Ls[SubOr]): Bool = forced.contains(scope -> suffix)
 
   def discharge(scope: ConstraintScope, suffix: Ls[SubOr]): Unit =
     if forced.add(scope -> suffix) then scope.discharge(suffix)
 
-/** Supply the public read contract of a nominal method for a structural
-  * constraint. The view has the type arguments of the declaring class. */
+/** A method instance accepts any receiver that meets its input constraints.
+  * Every comparison must link its own receiver to these same inputs. */
+private[logicsub] final case class MethodInstance(receiver: ClassLikeType, field: Readable, bounds: Ls[SubOr])
+
+/** Open a method against a symbolic receiver. Return the obligations to
+  * the solver so that the instance is in the cache before they propagate. */
 private[logicsub] trait MethodProjection:
-  def read(view: ClassLikeType, owner: BaseTypeSymbol, symbol: TermSymbol)
-    (using InfCtx, CCtx): Opt[Readable]
+  def open(owner: BaseTypeSymbol, symbol: TermSymbol)(using InfCtx, CCtx): Opt[MethodInstance]
 
 case class CCtx(cache: Cache, parents: Ls[(Type, Type)], origin: Term, exp: Opt[InfType],
     missing: Opt[MissingType], overrideSite: Opt[(TermDefinition, TermDefinition)])(using scope: Scope, val methods: MethodProjection):
@@ -217,15 +229,18 @@ object ConstraintSolver:
     * comparison. Field lookup can discover additional strict components
     * on another factor of the source. Collect them before testing emptiness. */
   private def recordObligations(components: => Iterator[Type], srcArgs: Ls[TypeArg], dst: ClassLikeType, facts: StructuralFacts)
-      (lookup: (FieldLabel, FieldType) => Opt[FieldType])(using ctx: KCtx): Opt[Ls[SubOr]] =
+      (lookup: (FieldLabel, FieldType, SubOr => Unit) => Opt[FieldType])(using ctx: KCtx): Opt[Ls[SubOr]] =
     // A missing argument is unrestricted. Only target slots require a check.
     val args = srcArgs.padTo(dst.args.length, Wildcard.empty)
     val slots = args.lazyZip(dst.args).flatMap(ctx.subArg)
     // Each read declaration gets one lookup for both result and effect.
     // An intersection inside a single read type stays one obligation.
     val fields = List.newBuilder[SubOr]
+    // A structural method read can require receiver slots and scheme
+    // bounds. They belong under the same emptiness guards as its result.
+    def requireBound(c: SubOr): Unit = fields += c
     def check(label: FieldLabel, y: FieldType): Bool =
-      lookup(label, y) match
+      lookup(label, y, requireBound) match
         case S(x) if x.provides(y) =>
           fields += SubOr(x.read, y.read, N)
           y.write.foreach(in => fields += SubOr(in, x.write.get, N))
@@ -271,7 +286,7 @@ object ConstraintSolver:
         val in = dst.args.head.negPart
         SubOr(in, callbackInput(src, dst), N) :: SubOr(in, Bot, Some(arrowPost(src, dst))) :: Nil
       case (src: ClassLikeType, dst: ClassLikeType) if src.sym === dst.sym && src.sym != ctx.prim.fnSym =>
-        recordObligations(src.strictComponents, src.args, dst, facts)((l, _) => src.fieldsByLabel.get(l)).getOrElse(c :: Nil)
+        recordObligations(src.strictComponents, src.args, dst, facts)((l, _, _) => src.fieldsByLabel.get(l)).getOrElse(c :: Nil)
       case (_, dst: ClassLikeType) if isArrow(dst) && unary(dst).isDefined =>
         val in = unary(dst).get
         val seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap[Type, java.lang.Boolean])
@@ -402,8 +417,8 @@ object ConstraintSolver:
                 // those before projection, which loses both the declarations
                 // of subclasses and refinements on a less specific tag.
                 val strict = mutable.LinkedHashMap.empty[FieldLabel, FieldType]
-                def lookup(label: FieldLabel, target: FieldType): Opt[FieldType] =
-                  val field = xs.iterator.flatMap(_.field(label, target)).reduceOption(_.meet(_))
+                def lookup(label: FieldLabel, target: FieldType, emit: SubOr => Unit): Opt[FieldType] =
+                  val field = xs.iterator.flatMap(_.field(label, target, emit)).reduceOption(_.meet(_))
                   field.foreach(f => if f.strict then strict(label) = f)
                   field
                 def components = if strict.isEmpty then v.strictComponents else
