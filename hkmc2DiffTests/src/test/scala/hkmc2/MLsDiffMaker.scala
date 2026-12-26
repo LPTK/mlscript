@@ -80,6 +80,9 @@ abstract class MLsDiffMaker extends DiffMaker:
    * Enables Wasm support. All options in [[WasmDiffMaker]] are no-op if this option is not set.
    */
   val wasm = NullaryCommand("wasm")
+
+  /** Compile and run the worksheet with the JDK. See [[JavaDiffMaker]] for source output. */
+  val javaBackend = NullaryCommand("java")
   
   
   // * Compiler configuration
@@ -178,7 +181,9 @@ abstract class MLsDiffMaker extends DiffMaker:
       patMatConsequentSharingThreshold = patMatConsequentSharingThreshold.get
         .orElse(Config.default.patMatConsequentSharingThreshold),
       stageCode = stageCode.isSet,
-      target = if wasm.isSet then CompilationTarget.Wasm else CompilationTarget.JS(emitCastComments = !noCastComments.isSet),
+      target = if wasm.isSet then CompilationTarget.Wasm
+        else if javaBackend.isSet then CompilationTarget.Java
+        else CompilationTarget.JS(emitCastComments = !noCastComments.isSet),
       targetDirective = N,
       handlersDirective = N,
       rewriteWhileLoops = rewriteWhile.isSet,

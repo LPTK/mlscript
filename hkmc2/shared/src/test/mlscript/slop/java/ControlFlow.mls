@@ -1,0 +1,47 @@
+:.
+
+:noInline
+:expect 120
+fun factorial(n: Int): Int = if n <= 1 then 1 else n * factorial(n - 1)
+factorial(5)
+//│ = 120
+
+:noInline
+:expect 42
+fun sum(n: Int, acc: Int): Int = if n === 0 then acc else sum(n - 1, acc + 2)
+sum(21, 0)
+//│ = 42
+
+:expect 42
+let i = 0
+let total = 0
+while i < 6 do
+  set total += i * 2 + 2
+  set i += 1
+total
+//│ = 42
+
+:expect 42
+fun choose(x: Any): Int = if x is
+  1 then 10
+  2 then 20
+  Int as n then n
+  else 0
+choose(1) + choose(2) + choose(12) + choose(false)
+//│ = 42
+
+:expect 42
+fun optional(x: Int, y?: Int) = if y is null then x else x + y
+optional(20) + optional(20, 2)
+//│ = 42
+
+:re
+throw 'oops
+//│ ═══[RUNTIME ERROR] oops
+
+:noInline
+:expect 42
+fun plusOne(n: Int): Int = n + 1
+fun applyTo(f: Int -> Int, n: Int): Int = f(n)
+applyTo(plusOne, 41)
+//│ = 42

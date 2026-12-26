@@ -140,6 +140,7 @@ nicknamed _hkmc2_ (Hong Kong MLscript Compiler v2).
 ### Project Structure
 
 Most of the important code of the new compiler is in the `hkmc2` folder.
+See [the experimental Java backend](doc/java-backend.md) for generating JVM sources and running Java worksheets.
 
 ### Prerequisites
 

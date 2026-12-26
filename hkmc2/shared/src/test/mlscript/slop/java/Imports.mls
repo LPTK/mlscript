@@ -1,0 +1,11 @@
+:.
+
+:expect 42
+import "../../../../test-fixtures/java/Library.mls"
+import "../../../../test-fixtures/java/Box.mls" as Container
+if Library.box is Container(x) then x + 21 else 0
+//│ = 42
+
+:expect 42
+Library.answer()
+//│ = 42

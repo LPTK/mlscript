@@ -749,7 +749,7 @@ class Compiler(splitCompiler: SplitCompiler, budget: PatternCompilationWorkBudge
       originals: Map[Ident, LocalVarSymbol], arguments: Iterator[Term]): Term =
     def construct(values: Iterator[Term]): Term =
       `new`(Compiler.preservedReference(head.constructor), tup(values) :: Nil, s"rebuilt ${head.symbol.nme}")
-    if !plainData(head) || config.target == CompilationTarget.Wasm then construct(arguments)
+    if !plainData(head) || config.target.backend != Backend.JS then construct(arguments)
     else
       val names = fields.toList
       if !names.forall(originals.contains) then construct(arguments)

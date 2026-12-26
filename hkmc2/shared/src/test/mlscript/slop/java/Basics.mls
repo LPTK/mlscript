@@ -1,0 +1,62 @@
+:.
+
+:expect 42
+fun add(x: Int, y: Int): Int = x + y
+add(20, 22)
+//│ = 42
+
+:expect 42
+add(40, 2)
+//│ = 42
+
+:expect 42
+:sjava
+class Box[T](val value: T) {
+  fun get(): T = value
+}
+fun id[T](x: T): T = x
+fun unbox[T](b: Box[T]): T = b.get()
+unbox(Box(id(42)))
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet3 {
+//│   private Worksheet3() {}
+//│   public static <T> T id(T x$1) {
+//│     return ((T) (Object) (x$1));
+//│   }
+//│   public static <T> T unbox(Worksheet3.Box<T> b$2) {
+//│     return ((T) (Object) (((Worksheet3.Box) (Object) (b$2)).get()));
+//│   }
+//│   public static class Box<T> {
+//│     static { Worksheet3.$init(); }
+//│     public T value;
+//│     public Box(T value$3) {
+//│       ((Worksheet3.Box) this).value = value$3;
+//│     }
+//│     public T get() {
+//│       return ((T) (Object) (((Worksheet3.Box) this).value));
+//│     }
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     Worksheet3.Box tmp$4 = null;
+//│     tmp$4 = new Worksheet3.Box(42);
+//│     return ((Worksheet3.Box) (Object) (tmp$4)).get();
+//│   }
+//│ }
+//│ = 42
+
+:expect 21
+class Counter(mut val x: Int) {
+  fun inc(): Int =
+    set x += 1
+    x
+}
+let counter = Counter(20)
+counter.inc()
+//│ = 21
+
+:expect 22
+counter.inc()
+//│ = 22

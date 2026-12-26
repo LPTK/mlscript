@@ -8,7 +8,7 @@ import Message.MessageContext
 import utils.Scope
 
 
-abstract class LogicSubDiffMaker extends WasmDiffMaker:
+abstract class LogicSubDiffMaker extends JavaDiffMaker:
 
   val showSimplificationStages = NullaryCommand("ns")
 

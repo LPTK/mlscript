@@ -49,7 +49,7 @@ object MLsCompiler:
     def moduleResolver(using io.FileSystem): ModuleResolver
 
 /**
-  * Compiles an MLscript source module using its configured JavaScript or WASM target.
+  * Compiles an MLscript source module using its configured target.
   *
   * @param mkRaise generates a separate `Raise` function for each file.
   */
@@ -64,7 +64,9 @@ class MLsCompiler
   
   
   /** Compiles `file` with its configured target, returning whether it emitted the requested module's code.
-    * Both backends materialize the selected source dependencies, including on cache hits.
+    * All backends materialize the selected source dependencies, including on cache hits.
+    * The Java target writes a complete set of sources for the entry point after
+    * successful generation. The host compiles these sources with a JDK.
     * A JS entry point is written even when it has errors, unless modules in its graph
     * claim the same output. A dependency with frontend errors keeps its previous output.
     * WASM code is not emitted if its source has errors or if compiling
@@ -95,9 +97,12 @@ class MLsCompiler
         import hkmc2.Message.MessageContext
         WarningReport(msg"Missing language version specification for file `${file.relativeToOrSame(config.baseDir).toString}`" -> artifact.tree.toLoc.map(_.left)
           :: msg"Specify a version with #lang; the latest available is #lang(${Config.Language.latestVersion.name})" -> N :: Nil)
-    if artifact.config.target is CompilationTarget.Wasm then
-      new codegen.wasm.WasmCompiler(using cctx, compilerTL).compile(file, artifact, mkRaise).isDefined
-    else emitJsGraph(file, artifact, compilerTL, request)
+    config.target match
+      case CompilationTarget.Wasm =>
+        new codegen.wasm.WasmCompiler(using cctx, compilerTL).compile(file, artifact, mkRaise).isDefined
+      case CompilationTarget.Java =>
+        codegen.javabackend.JavaCompiler.compile(file, artifact, mkRaise)
+      case CompilationTarget.JS(_) => emitJsGraph(file, artifact, compilerTL, request)
 
   /** Emit the JS graph in dependency order. Check ownership of every deployment path
     * before the first write so a resolver collision cannot overwrite an existing module. */

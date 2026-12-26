@@ -24,7 +24,7 @@ fun Annotated() = 42
 
 :ge
 #config(target: SomethingElse)
-//│ ╔══[COMPILATION ERROR] Expected CompilationTarget.JS or CompilationTarget.Wasm
+//│ ╔══[COMPILATION ERROR] Expected CompilationTarget.JS, CompilationTarget.Wasm or CompilationTarget.Java
 //│ ║  l.+1: 	#config(target: SomethingElse)
 //│ ╙──      	                ^^^^^^^^^^^^^
 //│ Wasm result:

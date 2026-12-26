@@ -1,0 +1,64 @@
+:.
+
+:noInline
+:expect 42
+class Box(val value: Int)
+fun opaque(a: Any): Any = a
+fun read(b: Box): Int = b.value
+read(opaque(Box(42)))
+//│ = 42
+
+:noInline
+:expect 42
+class Cell(mut val box: Box)
+fun replace(cell: Cell, next: Any): Box =
+  set cell.box = next
+  opaque(cell.box)
+read(replace(Cell(opaque(Box(0))), Box(42)))
+//│ = 42
+
+// Even classes with identical fields have different nominal types.
+:noInline
+:re
+class Other(val value: Int)
+read(opaque(Other(42)))
+//│ ═══[RUNTIME ERROR] Invalid cast
+
+:noInline
+:re
+fun number(a: Any): Int = opaque(a)
+number("42")
+//│ ═══[RUNTIME ERROR] Invalid cast
+
+:noInline
+:expect 42
+fun curried(x?: Int)(y?: Int): Int =
+  if x is null then y else 0
+curried()(42)
+//│ = 42
+
+// A wider parameter would create a Java overload and leave the inherited method active.
+:ge
+class Consumer() with
+  open fun take(value: Int): Int = value
+class BroadConsumer() extends Consumer() with
+  override fun take(value: Any): Int = 0
+BroadConsumer().take("str")
+//│ ╔══[COMPILATION ERROR] Parameter 'value' of overriding member 'take' receives values represented as 'Unknown', but Java calls it through the signature of the member it overrides, whose parameter is represented as 'Int'
+//│ ║  l.+4: 	  override fun take(value: Any): Int = 0
+//│ ║        	                    ^^^^^^^^^^
+//│ ╟── The overridden member 'take' is defined here
+//│ ║  l.+2: 	  open fun take(value: Int): Int = value
+//│ ╙──      	           ^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+// A bottom-typed argument supplies no value but its effects must run exactly once.
+:noInline
+:expect 42
+let count = 41
+fun bump(): Nothing =
+  set count += 1
+  unsafe.undefined
+fun ignore(n: Int): Int = count
+ignore(bump())
+//│ = 42

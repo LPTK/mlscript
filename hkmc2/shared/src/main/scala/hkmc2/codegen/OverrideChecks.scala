@@ -128,21 +128,21 @@ final class OverrideChecks(definitions: Ls[TermDefinition])(using Config, Ctx, S
               ::: missing.map(param => msg"Parameter '${param.sym.nme}' has no type annotation" -> param.toLoc),
             source = Diagnostic.Source.Compilation))
   
-  /** Computes why a source-compatible override cannot use Wasm's fixed parameter slots.
-    * A variadic list needs argument packing that the Wasm backend does not implement. An override
+  /** Computes why a source-compatible override cannot use the target's fixed parameter slots.
+    * A variadic list needs argument packing that neither Wasm nor Java implements. An override
     * without a variadic list of its own can still drop an inherited one, as with `(Int)` overriding
     * `(Int, drop ...Array[Any])`; the message then names the inherited signature. With fixed
     * lists, each source parameter occupies one slot, including optional and `drop` parameters, so the override
     * must preserve every list's length even when its source bindings permit adding or dropping inputs.
     */
-  private def wasmLayoutFailure(actual: Ls[ParamList], inherited: Ls[ParamList], loc: Opt[Loc]): Opt[OverrideLayout.Failure] =
+  private def fixedLayoutFailure(actual: Ls[ParamList], inherited: Ls[ParamList], loc: Opt[Loc]): Opt[OverrideLayout.Failure] =
     actual.iterator.flatMap(_.variadic).nextOption() match
       case S(rest) => S(OverrideLayout.Failure(
-        msg"cannot use a variadic signature on the Wasm target", rest.param.toLoc.orElse(loc)))
+        msg"cannot use a variadic signature on the ${config.target.displayName} target", rest.param.toLoc.orElse(loc)))
       case N if inherited.exists(_.variadic.nonEmpty) => S(OverrideLayout.Failure(
-        msg"overrides a variadic signature, which the Wasm target does not support", loc))
+        msg"overrides a variadic signature, which the ${config.target.displayName} target does not support", loc))
       case N if actual.map(_.params.length) != inherited.map(_.params.length) => S(OverrideLayout.Failure(
-        msg"must preserve the number of parameters in each parameter list on the Wasm target", loc))
+        msg"must preserve the number of parameters in each parameter list on the ${config.target.displayName} target", loc))
       case N => N
   
   /** Reports source and target incompatibilities for declaration pairs that passed binding checks.
@@ -154,20 +154,20 @@ final class OverrideChecks(definitions: Ls[TermDefinition])(using Config, Ctx, S
     * result payloads, which erasure reports where it assigns them.
     *
     * For example, overriding `fun f(x: Int): Any` with `fun f(x: Any): Int` accepts every inherited
-    * input and returns a permitted result on JavaScript. Wasm uses the inherited method's fixed parameter slots
-    * for direct calls to the override too: its layout must pass [[wasmLayoutFailure]], and its inputs
+    * input and returns a permitted result on JavaScript. Wasm and Java use the inherited method's fixed parameter slots
+    * for direct calls to the override too: its layout must pass [[fixedLayoutFailure]], and its inputs
     * must also fit the inherited representations. A parameter comparison reports the source failure
-    * first, or the additional Wasm restriction when the source comparison succeeds.
+    * first, or the additional target restriction when the source comparison succeeds.
     * Run this after erasure initializes parameter and member signatures. An erroneous declaration
     * has no reliable signature to compare with its counterpart.
     */
   def checkSignatures(): Unit =
-    val isWasm = config.target is CompilationTarget.Wasm
-    if isWasm then definitions.foreach: td =>
-      // JavaScript can ignore dropped arguments and supply defaults. Wasm calls need the
+    val fixedSlots = config.target.backend != Backend.JS
+    if fixedSlots then definitions.foreach: td =>
+      // JavaScript can ignore dropped arguments and supply defaults. Wasm and Java need the
       // same fixed slots in the signature and in the function that receives the arguments.
       if td.body.nonEmpty && td.signatureHeader.signatureParams.nonEmpty then
-        wasmLayoutFailure(td.physicalParams, td.publicParams, td.headerLoc).foreach: failure =>
+        fixedLayoutFailure(td.physicalParams, td.publicParams, td.headerLoc).foreach: failure =>
           raise(ErrorReport(msg"Implementation of '${td.tsym.nme}' ${failure.message}" -> failure.toLoc ::
             msg"The signature is declared here" -> td.sign.flatMap(_.toLoc) :: Nil, source = Diagnostic.Source.Compilation))
     edges.foreach: edge =>
@@ -187,7 +187,7 @@ final class OverrideChecks(definitions: Ls[TermDefinition])(using Config, Ctx, S
             msg"Overriding mutable field '${td.tsym.nme}' with representation '${describe(actualType)
               }' must accept writes through the inherited field with representation '${describe(baseType)}'",
             td.tsym.toLoc)
-        val targetFailure = if isWasm then wasmLayoutFailure(td.publicParams, edge.inherited.publicParams, td.headerLoc) else N
+        val targetFailure = if fixedSlots then fixedLayoutFailure(td.publicParams, edge.inherited.publicParams, td.headerLoc) else N
         targetFailure.foreach: failure =>
           report(base, msg"Overriding member '${td.tsym.nme}' ${failure.message}", failure.toLoc)
         edge.parameters.foreach: (param, inherited) =>
@@ -198,9 +198,9 @@ final class OverrideChecks(definitions: Ls[TermDefinition])(using Config, Ctx, S
             msg"${OverrideLayout.label(param, td.publicParams).capitalize} of overriding member '${td.tsym.nme}' is represented as '${describe(actualType)
               }', which cannot hold the values represented as '${describe(baseType)}' that the member it overrides accepts",
             param.toLoc)
-          else if isWasm && targetFailure.isEmpty && !within(actualType, baseType) then report(base,
+          else if fixedSlots && targetFailure.isEmpty && !within(actualType, baseType) then report(base,
             msg"${OverrideLayout.label(param, td.publicParams).capitalize} of overriding member '${td.tsym.nme}' receives values represented as '${
-              describe(actualType)}', but Wasm calls it through the signature of the member it overrides, whose parameter is represented as '${
+              describe(actualType)}', but ${config.target.displayName} calls it through the signature of the member it overrides, whose parameter is represented as '${
               describe(baseType)}'",
             param.toLoc)
 

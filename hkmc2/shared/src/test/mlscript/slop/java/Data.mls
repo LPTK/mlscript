@@ -1,0 +1,68 @@
+:.
+
+:expect 42
+let xs = mut [1, 2, 21]
+set xs.[0] = xs.[-1]
+xs.[0] + xs.[2]
+//│ = 42
+
+:re
+let ys = [1, 2, 3]
+set ys.[0] = 0
+//│ ═══[RUNTIME ERROR] Cannot update an immutable tuple
+
+:noInline
+:expect 42
+fun first(pair) = if pair is [x, y] then x else 0
+first([42, 3])
+//│ = 42
+
+:expect 42
+fun answer(): Int = 42
+if () is id"()" then answer() else 0
+//│ = 42
+
+:noInline
+:expect "\u03BB\uD83D\uDE8042"
+fun suffix(x: Str, n: Int): Str = x + n
+suffix("λ🚀", 42)
+//│ = "\u03BB\uD83D\uDE8042"
+
+:expect 42
+Int32(42).value
+//│ = 42
+
+:expect 42
+class Words(val id"switch": Int) {
+  fun id"return"(): Int = this.id"switch"
+}
+Words(42).id"return"()
+//│ = 42
+
+:noInline
+:expect 42
+fun add(x: Int)(y: Int): Int = x + y
+add(40)(2)
+//│ = 42
+
+:ge
+import "node:fs"
+//│ ╔══[COMPILATION ERROR] The Java backend requires an MLscript source import
+//│ ║  l.+1: 	import "node:fs"
+//│ ╙──      	       ^^^^^^^^^
+
+:expect [1, ..., ()]
+let cycle = mut [1, null, ()]
+set cycle.[1] = cycle
+cycle
+//│ = [1, ..., ()]
+
+:expect null
+null
+//│ = null
+
+:re
+:noInline
+fun overflow(n: Int): Int = n + 1
+overflow(2147483647)
+//│ ═══[RUNTIME ERROR] integer overflow

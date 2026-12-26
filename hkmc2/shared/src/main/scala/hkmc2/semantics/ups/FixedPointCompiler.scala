@@ -1256,7 +1256,7 @@ class FixedPointCompiler(splitCompiler: SplitCompiler, request: FixedPointCompil
     // An exhausted search that missed the previous path can start visiting
     // the same suffixes in alternation. Keep subsequent failures by identity
     // across paths. Weak keys let the old prefixes die after each rewrite.
-    val canIndex = fallback.isDefined && config.target != CompilationTarget.Wasm
+    val canIndex = fallback.isDefined && config.target.backend == Backend.JS
     lazy val failedSuffixes = TempSymbol(N, initErasedType = N, "failedSuffixes")
     def indexed(op: Str): Term =
       internalCall(sel(failedSuffixes.safeRef, op), tup(fld(focusSymbol.safeRef)), op)

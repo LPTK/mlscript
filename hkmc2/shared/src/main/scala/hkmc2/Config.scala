@@ -34,12 +34,14 @@ enum Instrumentation(val suffix: Str):
 enum Backend(val displayName: Str, val id: Str):
   case JS extends Backend("JavaScript", "js")
   case Wasm extends Backend("Wasm", "wasm")
+  case Java extends Backend("Java", "java")
 
 /** The compilation target of a program, with a name for diagnostics independent of its backend options. */
 enum CompilationTarget(val backend: Backend):
   // Cast comments expose the IR coercions that JavaScript otherwise erases.
   case JS(emitCastComments: Bool) extends CompilationTarget(Backend.JS)
   case Wasm extends CompilationTarget(Backend.Wasm)
+  case Java extends CompilationTarget(Backend.Java)
 
   def displayName: Str = backend.displayName
 
@@ -93,6 +95,7 @@ case class Config(
   def forProfile(profile: CompilationProfile): Config =
     val requested = if target.backend == profile.backend then target else profile.backend match
       case Backend.Wasm => CompilationTarget.Wasm
+      case Backend.Java => CompilationTarget.Java
       case Backend.JS => CompilationTarget.JS(emitCastComments = false)
     val initial = if optimizer.preset == profile.preset then optimizer else profile.preset.options
     copy(target = requested, targetDirective = N, optimizer = initial,
@@ -583,8 +586,10 @@ object ConfigParser:
       S(CompilationTarget.JS(emitCastComments = false))
     case Sel(Ident("CompilationTarget"), Ident("Wasm")) | Ident("Wasm") =>
       S(CompilationTarget.Wasm)
+    case Sel(Ident("CompilationTarget"), Ident("Java")) | Ident("Java") =>
+      S(CompilationTarget.Java)
     case _ =>
-      expect("CompilationTarget.JS or CompilationTarget.Wasm")(tree)
+      expect("CompilationTarget.JS, CompilationTarget.Wasm or CompilationTarget.Java")(tree)
       N
 
   private def parseVersionName(tree: Tree)(using Raise): Opt[Str] = tree match

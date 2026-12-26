@@ -1,0 +1,8 @@
+#lang(0.3.x)
+
+import "./Box.mls"
+
+module Library {
+  val box: Box[Int] = Box(21)
+  fun answer(): Int = box.get() * 2
+}
