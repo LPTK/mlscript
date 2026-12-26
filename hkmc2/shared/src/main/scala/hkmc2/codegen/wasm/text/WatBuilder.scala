@@ -301,6 +301,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   import FunctionCtx.funcCtx
   import Instructions.{block as blockInstr, loop as loopInstr, *}
   import WatBuilder.ExternIntrinsics
+  import TypedBackend.*
 
   given Ctx = ctx
   given elabCtx: Elaborator.Ctx = ctx.elabCtx
@@ -370,16 +371,6 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   private def registerNamespace(ns: AbiNamespace): Unit =
     namespaces(ns.module) = ns
     staticBindings ++= ns.storage
-
-  /** Whether `body` belongs to a standalone module, which the backend compiles as a static namespace.
-    *
-    * Lowering represents a standalone module by a class without members whose companion holds the module's body, the
-    * same shape as a class with a companion module. Only the module's definition records whether a source class is its
-    * companion; when none is, Lowering creates the class (see `Lowering`). The backend does not support classes with
-    * companion modules, and compiling one as a namespace would drop the class.
-    */
-  private def isStandaloneModule(body: ClsLikeBody): Bool =
-    body.isym.defn.exists(mod => (mod.kind is syntax.Mod) && mod.classCompanion.isEmpty)
 
   private def predeclareFileMembers(b: Block)(using Ctx, Raise): Unit =
     new BlockTraverserShallow:
@@ -490,9 +481,6 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
           extraInfo = S(expr.toWat.mkString()),
         )
 
-  private def isBottom(r: codegen.Result): Bool =
-    ctx.elabCtx.givenIn(r.erasedType_!.canonicalize == ErasedType.Nothing)
-
   /** Compiles `r` and narrows it to `target`, the declared type of the slot it flows into. A failed cast is reported at
     * `r`'s location, or at `loc` (such as the enclosing call) when lowering left `r` without one, as it does for
     * temporaries.
@@ -502,13 +490,12 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     target: ValType,
     loc: Opt[Loc],
   )(using FunctionCtx, Raise): Expr =
-    // Nothing supplies no representation to convert. Evaluate non-literal operands for their effects,
-    // then materialize an unspecified value in the destination slot, including for DPE placeholders.
-    if isBottom(r) then
-      val unspecified = target.zeroValue.getOrElse(lastWords("Undefined requires a defaultable value type"))
-      if r.isUndefined then unspecified
-      else Seq(asStatement(result(r)), unspecified).mergeAsBlock_!
-    else castConserve(result(r), target, r.toLoc.orElse(loc))
+    adaptToSlot(r, loc)(result(r))(
+      (expr, at) => castConserve(expr, target, at),
+      effects =>
+        val unspecified = target.zeroValue.getOrElse(lastWords("Undefined requires a defaultable value type"))
+        effects.fold(unspecified)(expr => Seq(asStatement(expr), unspecified).mergeAsBlock_!)
+    )
 
   /** Compile arguments in their physical parameter representations, including undefined placeholders, and supply null
     * for omitted optional arguments. A method's already-evaluated receiver occupies the first parameter. Source arity
@@ -656,22 +643,12 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   private def collectTopLevelDefns(block: Block): (List[ClsLikeDefn], List[FunDefn]) =
     val clsAcc = ArrayBuf.empty[ClsLikeDefn]
     val funAcc = ArrayBuf.empty[FunDefn]
-    new BlockTraverserShallow:
-      applyBlock(block)
-      override def applyBlock(b: Block): Unit = b match
-        case Match(_, _, _, rst) => applySubBlock(rst)
-        case Label(_, _, _, rst) => applySubBlock(rst)
-        case TryBlock(_, _, rst) => applySubBlock(rst)
-        case _ => super.applyBlock(b)
-      override def applyDefn(defn: Defn): Unit = defn match
-        case ClsLikeDefn(companion = S(body)) if localNamespaces(body.isym) =>
-          funAcc ++= body.methods
-          applyBlock(body.ctor)
-        case clsLikeDefn: ClsLikeDefn =>
-          clsLikeDefn.optionIf(isSupportedTopLevelClass).foreach(clsAcc += _)
-        case funDefn: FunDefn =>
-          funDefn.optionIf(isPredeclarableTopLevelFun).foreach(funAcc += _)
-        case _ => ()
+    foreachTopLevel(block):
+      case ClsLikeDefn(companion = S(body)) if localNamespaces(body.isym) =>
+        funAcc ++= body.methods
+      case cls: ClsLikeDefn if isSupportedTopLevelClass(cls) => clsAcc += cls
+      case fun: FunDefn if isPredeclarableTopLevelFun(fun) => funAcc += fun
+      case _ => ()
     (clsAcc.toList, funAcc.toList)
 
   /** Resolves the parent class of a top-level class definition, if present. */
@@ -1137,45 +1114,6 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     ))
   end predeclareTopLevelFun
 
-  /** Collects the bindings in `preserved` that `b` defines at its top level. They live in mutable globals, which the
-    * module exports, so that importing modules and later worksheet blocks can access them.
-    *
-    * TODO: replace this structural scan with an explicit "session-visible bindings" set from lowering once that
-    * information is available directly in the IR.
-    */
-  private def collectPreservedBindings(
-      b: Block,
-      preserved: Set[ScopedSymbol],
-  ): Set[ScopedSymbol] =
-    def restOf(block: Block): Opt[Block] = block match
-      case Define(_, rst) => S(rst)
-      case Assign(_, _, rst) => S(rst)
-      case AssignField(_, _, _, rst) => S(rst)
-      case AssignDynField(_, _, _, _, rst) => S(rst)
-      case Match(_, _, _, rst) => S(rst)
-      case TryBlock(_, _, rst) => S(rst)
-      case Label(_, _, _, rst) => S(rst)
-      case _ => N
-
-    def recur(block: Block): Set[ScopedSymbol] = block match
-      case Scoped(_, body) =>
-        recur(body)
-      case Begin(sub, rst) =>
-        recur(sub) ++ recur(rst)
-      case Define(defn: ValDefn, rst) if preserved(defn.sym) =>
-        recur(rst) + defn.sym
-      case Define(_, rst) =>
-        recur(rst)
-      case Assign(sym: LocalVarSymbol, _, rst) if preserved(sym) =>
-        recur(rst) + sym
-      case _: BlockTail =>
-        Set.empty
-      case block =>
-        restOf(block).fold(Set.empty)(recur)
-
-    recur(b)
-  end collectPreservedBindings
-
   /** Declares the mutable global that stores `sym`, a top-level binding or a module field. */
   private def registerGlobal(sym: ScopedSymbol)(using Raise): Unit =
     if ctx.containsGlobal(sym) then return
@@ -1494,26 +1432,6 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       clsLikeDefn: ClsLikeDefn,
       thisVar: LocalIdx,
   )(using FunctionCtx, Raise): Vector[Expr] =
-    def withRest(block: NonBlockTail, rest: Block): Block = block match
-      case Scoped(syms, _) => Scoped(syms, rest)
-      case Begin(sub, _) => Begin(sub, rest)
-      case TryBlock(sub, finallyDo, _) => TryBlock(sub, finallyDo, rest)
-      case Assign(lhs, rhs, _) => Assign(lhs, rhs, rest)
-      case af @ AssignField(lhs, nme, rhs, _) => AssignField(lhs, nme, rhs, rest)(af.symbol)
-      case AssignDynField(lhs, fld, kind, rhs, _) => AssignDynField(lhs, fld, kind, rhs, rest)
-      case Define(defn, _) => Define(defn, rest)
-      case Match(scrut, arms, dflt, _) => Match(scrut, arms, dflt, rest)
-      case Label(label, loop, body, _) => Label(label, loop, body, rest)
-
-    def splitSuperTail(block: Block): Opt[Block -> Ls[Arg]] = block match
-      case End(_) => N
-      case Assign(NoSymbol, Call(Value.SimpleRef(State.superSymbol), argss), _: End) =>
-        S(End("") -> argss.flatten)
-      case b: NonBlockTail =>
-        splitSuperTail(b.rest).map: (prefix, args) =>
-          withRest(b, prefix) -> args
-      case _ => N
-
     clsLikeDefn.preCtor match
       case End(_) => Vector.empty
       case _ =>
@@ -1786,13 +1704,6 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         extraInfo = S(r.showAsTree),
       )
     case r => result(r)
-
-  /** Returns the class or object that owns a resolved field or method symbol, when available. */
-  private def fieldOwner(sym: DefinitionSymbol[?]): Opt[BaseTypeSymbol] = sym match
-    case ts: TermSymbol => ts.owner match
-      case S(cls: BaseTypeSymbol) => S(cls)
-      case _ => N
-    case _ => N
 
   /** Resolve the layout slot once for both its physical offset and its declared type. */
   private def classField(thisSym: TypeKey | TypeIdx, sym: DefinitionSymbol[?])(using Ctx): (FieldIdx, Field) =
