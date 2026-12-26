@@ -204,6 +204,23 @@ lazy val hkmc2MostTests = project.in(file("hkmc2MostTests"))
     ).value
   )
 
+// Compile the MLscript parser with the existing compiler before compiling its Scala
+// adapter. The compiler itself remains independent of the generated classes.
+lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
+  .dependsOn(hkmc2JVM % "compile->compile;test->test")
+  .settings(
+    scalaVersion := scala3Version,
+    libraryDependencies += "org.scalatest" %%% "scalatest" % scalaTestVersion % "test",
+    Compile / sourceGenerators += Def.task {
+      val input = (Compile / sourceDirectory).value / "mlscript" / "Descent.mls"
+      val output = (Compile / sourceManaged).value / "mlscript"
+      val classpath = (hkmc2JVM / Test / fullClasspath).value.files
+      (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
+        Seq(input.getAbsolutePath, output.getAbsolutePath), streams.value.log).get
+      IO.readLines(output / "sources.txt").map(file)
+    }.taskValue,
+  )
+
 lazy val hkmc2AllTests = project.in(file("hkmc2AllTests"))
   .settings(
     Test / test := (
@@ -215,6 +232,7 @@ lazy val hkmc2AllTests = project.in(file("hkmc2AllTests"))
         .dependsOn(hkmc2SlopTests / Test / test)
         .dependsOn(hkmc2JVM / Test / test)
         .dependsOn(hkmc2JS / Test / test)
+        .dependsOn(hkmc2Bootstrap / Test / test)
         .dependsOn(hkmc2Benchmarks / Test / compile)
         // The performance harness is only run by the Performance workflow. Compiling it here
         // makes a change to the compiler's API that breaks it fail this task too.

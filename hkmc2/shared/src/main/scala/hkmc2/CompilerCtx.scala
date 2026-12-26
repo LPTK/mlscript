@@ -36,6 +36,8 @@ class CompilerCtx(
       * so the identities of the symbols shared within a profile are independent of which
       * unit is compiled or imported first. */
     val rootConfig: Config,
+    // All artifacts in one cache must agree on the parser that produced their trees.
+    val parserFactory: syntax.Parser.Factory,
 ):
   private val outputHandler: DebugOutputHandler = importing match
     case S((_, parent)) => parent.outputHandler
@@ -68,7 +70,7 @@ class CompilerCtx(
     graphProfile.getOrElse(rootConfig.profile.copy(backend = local.target.backend))
 
   private def derive(newFile: io.Path, recorder: CompilerCtx.BuildRecorder, profile: CompilationProfile): CompilerCtx =
-    CompilerCtx(S(newFile, this), beingCompiled + newFile, fs, moduleResolver, cache, S(recorder), S(profile), paths, rootConfig)
+    CompilerCtx(S(newFile, this), beingCompiled + newFile, fs, moduleResolver, cache, S(recorder), S(profile), paths, rootConfig, parserFactory)
 
   /** Parses and elaborates `file` for an analysis request (see `analysis.Analyzer`), as a
     * compilation of `file` does before it erases and lowers the result (see `elaborate`).
@@ -515,8 +517,9 @@ object CompilerCtx:
     collect(blk)
     paths
 
-  def fresh(fs: io.FileSystem, paths: MLsCompiler.Paths, rootConfig: Config): CompilerCtx =
-    CompilerCtx(N, Set.empty, fs, paths.moduleResolver(using fs), new PlatformCompilerCache, N, N, paths, rootConfig)
+  def fresh(fs: io.FileSystem, paths: MLsCompiler.Paths, rootConfig: Config,
+      parserFactory: syntax.Parser.Factory = syntax.Parser.Default): CompilerCtx =
+    CompilerCtx(N, Set.empty, fs, paths.moduleResolver(using fs), new PlatformCompilerCache, N, N, paths, rootConfig, parserFactory)
 
   /** A source file after parsing and elaboration (see `CompilerCtx.elaborate`).
     *

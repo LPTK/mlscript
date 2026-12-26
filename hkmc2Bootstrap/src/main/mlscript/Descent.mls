@@ -1,0 +1,278 @@
+#lang(0.3.x)
+#config(target: Java)
+
+// A grammar alternative retains its result type as it consumes a keyword or
+// expression. In particular, a rule for an infix continuation need not return a
+// tree. The host supplies the semantic actions and an error result of type Value.
+abstract class Rule[Tokens, Node, Value]() {
+  fun accepts(input: Tokens): Bool
+  fun keyword(input: Tokens): Rule[Tokens, Node, Value]
+  fun takesExpr(): Bool
+  fun afterExpr(tree: Node): Rule[Tokens, Node, Value]
+  fun takesBlock(): Bool
+  fun canContinue(): Bool
+  fun block(input: Tokens, prec: Int): Value
+  fun nested(input: Tokens, prec: Int): Value
+  fun finish(input: Tokens, skip: Bool): Value
+}
+
+// Tokens is a suffix of the bracketed lexer output. Keeping a suffix across
+// consume() preserves both the token and the location for its semantic action.
+// Grammar is the compiler rule type for tree-producing alternatives.
+abstract class Descent[Tokens, Node, Nodes, Grammar]() {
+  fun current(): Tokens
+  fun skipSpaces(): Tokens
+  fun consumeOne(): Tokens
+  fun tail(input: Tokens): Tokens
+  fun kind(input: Tokens): Str
+  fun contents(input: Tokens): Tokens
+  fun keywordName(input: Tokens): Str
+  fun rightPrec(input: Tokens, fallback: Int): Int
+  fun minPrec(): Int
+  fun prefix(): Grammar
+  fun expressionRule(): Grammar
+  fun action(grammar: Grammar): Rule[Tokens, Node, Node]
+  fun subrule(grammar: Grammar, input: Tokens): Grammar
+
+  fun continueExpr(tree: Node, prec: Int, lines: Bool): Node
+  fun prefixBlock(rule: Grammar, input: Tokens): Node
+
+  fun isBlock(input: Tokens): Bool =
+    if kind(input) is ("indent" | "curly") then true else false
+
+  fun expr(prec: Int, lines: Bool): Node =
+    let start = parseRule(prec, action(expressionRule()), lines)
+    continueExpr(start, prec, lines)
+
+  fun tryExpr[V](prec: Int, rule: Rule[Tokens, Node, V], lines: Bool): V =
+    if rule.takesExpr() then
+      let tree = primary(prec, lines)
+      parseRule(prec, rule.afterExpr(tree), lines)
+    else rule.finish(current(), false)
+
+  fun parseRule[V](prec: Int, rule: Rule[Tokens, Node, V], lines: Bool): V =
+    let input = skipSpaces()
+    if kind(input) is
+      "end" then rule.finish(input, false)
+      "newline" | "comma" then
+        // An expected clause such as else can follow a newline even inside
+        // parentheses, where newlines cannot separate list elements.
+        if rule.accepts(tail(input)) then
+          consumeOne()
+          parseRule(prec, rule, lines)
+        else rule.finish(input, false)
+      "keyword" then
+        if
+          keywordName(input) is ":" then tryExpr(prec, rule, lines)
+          keywordName(input) is "=" and rule.takesExpr() and rule.accepts(input) is false then
+            tryExpr(prec, rule, lines)
+          rule.accepts(input) then
+            consumeOne()
+            let rest = rule.keyword(input)
+            let p = rightPrec(input, 1)
+            let next = skipSpaces()
+            if isBlock(next) and rest.takesBlock() is false then
+              consumeOne()
+              rest.nested(next, p)
+            else parseRule(p, rest, lines)
+          rule.takesExpr() then
+            consumeOne()
+            if action(prefix()).accepts(input) then
+              let grammar = subrule(prefix(), input)
+              let start = action(grammar)
+              let next = skipSpaces()
+              // End-only rules such as true must leave an indented then/else
+              // for the enclosing conditional.
+              let tree = if isBlock(next) and start.takesBlock() is false and start.canContinue() then
+                consumeOne()
+                prefixBlock(grammar, next)
+              else parseRule(rightPrec(input, minPrec()), start, lines)
+              let lhs = continueExpr(tree, prec, lines)
+              parseRule(prec, rule.afterExpr(lhs), lines)
+            else rule.finish(input, true)
+          else rule.finish(input, true)
+      "indent" | "curly" then
+        if rule.takesBlock() then
+          consumeOne()
+          rule.block(input, prec)
+        else
+          let first = contents(input)
+          if
+            kind(first) is "literal" then
+              consumeOne()
+              rule.nested(input, prec)
+            kind(first) is ("keyword" | "ident" | "key" | "operator" | "annotation") and (rule.accepts(first) || rule.takesExpr()) then
+              consumeOne()
+              rule.nested(input, prec)
+            else rule.finish(input, true)
+      "ident" | "key" | "operator" | "annotation" then tryExpr(prec, rule, lines)
+      else tryExpr(prec, rule, false)
+
+  fun emptyList(): Nodes
+  fun prepend(tree: Node, rest: Nodes): Nodes
+  fun append(left: Nodes, right: Nodes): Nodes
+  fun annotateAll(annotations: Nodes, tree: Node): Node
+  fun definition(lhs: Node, rhs: Node): Node
+  fun annotation(input: Tokens): Node
+  fun loneAnnotation(grammar: Grammar, tree: Node): Node
+  fun nestedStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+  fun keywordStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+  fun prefixedStatements(input: Tokens, sub: Grammar, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+  fun unexpected(grammar: Grammar, input: Tokens): Node
+
+  fun separator(input: Tokens, lines: Bool): Bool =
+    if kind(input) is
+      "comma" then true
+      "newline" then lines
+      else false
+
+  fun more(grammar: Grammar, lines: Bool): Nodes =
+    if separator(skipSpaces(), lines) then
+      consumeOne()
+      statements(grammar, emptyList(), lines)
+    else emptyList()
+
+  // Definitions can have a keyword, selection, or parenthesized expression
+  // on the left, including inside a set block.
+  fun entry(lhs: Node, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
+    let tree = if keywordName(current()) is "=" then
+      consumeOne()
+      definition(lhs, expr(1, lines))
+    else lhs
+    prepend(annotateAll(annotations, tree), more(grammar, lines))
+
+  fun statements(grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
+    let input = current()
+    if
+      kind(input) is "end" then emptyList()
+      separator(input, lines) || kind(input) === "space" then
+        consumeOne()
+        statements(grammar, annotations, lines)
+      kind(input) is "indent" then
+        consumeOne()
+        let group = nestedStatements(input, grammar, annotations, true)
+        append(group, more(grammar, lines))
+      kind(input) is "annotation" then
+        let a = annotation(input)
+        if kind(skipSpaces()) is "end" then prepend(loneAnnotation(grammar, a), emptyList())
+        else statements(grammar, prepend(a, annotations), lines)
+      kind(input) is "keyword" and keywordName(input) !== ":" and keywordName(input) !== "=" then
+        consumeOne()
+        let rule = action(grammar)
+        if rule.accepts(input) then
+          let sub = subrule(grammar, input)
+          let next = skipSpaces()
+          if isBlock(next) and action(sub).takesBlock() is false then
+            consumeOne()
+            let group = keywordStatements(next, sub, annotations, lines)
+            append(group, more(grammar, lines))
+          else
+            let head = parseRule(rightPrec(input, 1), action(sub), lines)
+            entry(continueExpr(head, 1, lines), grammar, annotations, lines)
+        else if rule.takesExpr() then
+          // Skip the same padding and delimited operand on failed alternatives
+          // as on success. Error nodes point at the first unconsumed token.
+          let next = skipSpaces()
+          if isBlock(next) do consumeOne()
+          if action(prefix()).accepts(input) then
+            let sub = subrule(prefix(), input)
+            if isBlock(next) then
+              if action(sub).takesBlock() then
+                prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
+              else
+                let group = prefixedStatements(next, sub, grammar, annotations, lines)
+                append(group, more(grammar, lines))
+            else
+              let head = continueExpr(parseRule(1, action(sub), lines), 1, lines)
+              let tree = parseRule(1, rule.afterExpr(head), lines)
+              entry(tree, grammar, annotations, lines)
+          else prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
+        else prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
+      else entry(tryExpr(1, action(grammar), lines), grammar, annotations, lines)
+
+  fun atom(input: Tokens): Node
+  fun name(input: Tokens): Str
+  fun selectionPrec(): Int
+  fun applicationPrec(): Int
+  fun leftPrec(input: Tokens): Int
+  fun opLeft(input: Tokens): Int
+  fun opRight(input: Tokens): Int
+  fun startsOperand(input: Tokens): Bool
+  fun unary(operator: Node, rhs: Node): Node
+  fun binary(lhs: Node, operator: Node, rhs: Node): Node
+  fun operatorBlock(input: Tokens): Node
+  fun select(lhs: Node, input: Tokens): Node
+  fun application(lhs: Node, input: Tokens): Node
+  fun infix(input: Tokens, lhs: Node): Rule[Tokens, Node, Node]
+  fun hasInfix(input: Tokens): Bool
+  fun specialAtom(prec: Int, lines: Bool): Node
+  fun specialContinuation(lhs: Node, prec: Int, lines: Bool, spaces: Bool): Node
+  fun regRef(lhs: Node): Bool
+  fun juxtapose(lhs: Node, prec: Int): Node
+
+  fun primary(prec: Int, lines: Bool): Node =
+    let input = skipSpaces()
+    if kind(input) is
+      "literal" | "key" | "ident" then
+        consumeOne()
+        climb(atom(input), prec, lines, true)
+      "operator" and name(input) !== ":" and name(input) !== "=" then
+        consumeOne()
+        let op = atom(input)
+        // A symbolic name followed by an argument list is an ordinary callee.
+        let tree = if startsOperand(skipSpaces()) then unary(op, expr(opRight(input), lines)) else op
+        climb(tree, prec, lines, true)
+      else specialAtom(prec, lines)
+
+  // Climb only across operators whose left precedence exceeds the current
+  // threshold. The right precedence is independent for asymmetric operators.
+  // Spaces after a qualified annotation separate it from its target.
+  fun climb(lhs: Node, prec: Int, lines: Bool, spaces: Bool): Node =
+    let input = current()
+    if kind(input) is
+      "end" then lhs
+      "space" and spaces and regRef(lhs) is false then
+        consumeOne()
+        climb(lhs, prec, lines, spaces)
+      "selection" and prec <= selectionPrec() then
+        consumeOne()
+        climb(select(lhs, input), prec, lines, spaces)
+      "typeArgs" then
+        consumeOne()
+        climb(application(lhs, input), prec, lines, spaces)
+      "round" and prec <= applicationPrec() then
+        consumeOne()
+        climb(application(lhs, input), prec, lines, spaces)
+      "keyword" and keywordName(input) is "of" and prec <= applicationPrec() then
+        consumeOne()
+        climb(application(lhs, input), prec, lines, spaces)
+      "keyword" and leftPrec(input) > prec and hasInfix(input) then
+        let rule = infix(input, lhs)
+        if rule.takesExpr() then
+          consumeOne()
+          let p = rightPrec(input, minPrec())
+          let rhs = expr(p, lines)
+          let combined = parseRule(p, rule.afterExpr(rhs), lines)
+          climb(combined, prec, lines, spaces)
+        else specialContinuation(lhs, prec, lines, spaces)
+      "operator" then
+        if
+          // These spellings also introduce projections, dynamic access or
+          // optional parameters. Their token splitting depends on source spans.
+          name(input) is ("::" | "!" | "?" | "?:") then specialContinuation(lhs, prec, lines, spaces)
+          opLeft(input) > prec then
+            consumeOne()
+            if separator(skipSpaces(), true) do consumeOne()
+            let next = skipSpaces()
+            let rhs = if isBlock(next) then
+              consumeOne()
+              operatorBlock(next)
+            else expr(opRight(input), lines)
+            climb(binary(lhs, atom(input), rhs), prec, lines, spaces)
+          else lhs
+      "ident" then juxtapose(lhs, prec)
+      // Quotes, arrows, layout-sensitive operator splits, and dynamic accesses
+      // use the compiler's shared syntax handlers. Their recursive calls re-enter
+      // this parser with the appropriate binding power.
+      else specialContinuation(lhs, prec, lines, spaces)
+}

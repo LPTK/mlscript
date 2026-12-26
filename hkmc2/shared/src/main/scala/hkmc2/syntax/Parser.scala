@@ -49,6 +49,18 @@ object Parser:
   
   type LTL = Ls[TokLoc]
   
+  /** Builds parsers for a compilation session. Every source uses its own elaboration
+    * state, including the prelude and the units loaded by nested imports. */
+  trait Factory:
+    def create(origin: Origin, tokens: LTL, rules: ParseRules, report: Raise)(using State): Parser
+
+  object Default extends Factory:
+    def create(origin: Origin, tokens: LTL, rules: ParseRules, report: Raise)(using State): Parser =
+      new Parser(origin, tokens, rules, report, dbg = false):
+        // * Tracing is not supported for compiled files,
+        // * as debug flags to enable traces are only available after parsing.
+        def doPrintDbg(msg: => Str): Unit = ()
+
   private val MinPrec = 0
   private val NoElsePrec = MinPrec + 1
   
@@ -70,8 +82,8 @@ object Parser:
   private val CommaPrec = 0
   private val CommaPrecNext = CommaPrec + 1
   private val CommaPrecNext2 = CommaPrecNext + 1
-  private val SelPrec = precOf('.')
-  private val AppPrec = SelPrec - 1
+  private[syntax] val SelPrec = precOf('.')
+  private[syntax] val AppPrec = SelPrec - 1
   // * Annotation body precedence: above all keyword infix ops (like `as`, `is`)
   // * but below character-based operators (like `+`, `;`).
   private val AnnotBodyPrec = Keyword.maxPrec.get + 1
@@ -119,7 +131,7 @@ object Parser:
   /** Indentation enclosing an entire brace body is layout, including when comments surround it.
     * Nested indentation following an expression must remain: it can be an operand or continuation.
     * Normalize before grammar lookahead so `{\n  + 1\n}` continues its left operand just like `{ + 1 }`. */
-  private def bracketContents(br: BRACKETS): LTL =
+  private[syntax] def bracketContents(br: BRACKETS): LTL =
     def isPadding(t: TokLoc): Bool = t._1 match
       case SPACE | NEWLINE | COMMENT(_) => true
       case _ => false
@@ -136,7 +148,7 @@ object Parser:
   private object Bracketed:
     def unapply(br: BRACKETS): S[BracketKind -> LTL] = S(br.k -> bracketContents(br))
   
-  private def isKey(id: IDENT, rest: Ls[TokLoc]): Bool =
+  private[syntax] def isKey(id: IDENT, rest: Ls[TokLoc]): Bool =
     !id.symbolic && rest.match
       case NOISE(IDENT(":", _) -> _ :: _) => true
       case _ => false
@@ -228,7 +240,8 @@ abstract class Parser(
     printDbg(s"= $res")
     res
   
-  final def rec(tokens: Ls[Stroken -> Loc], fallbackLoc: Opt[Loc], description: Str): Parser =
+  /** Bracketed subparsers must use the same grammar implementation as their parent. */
+  def rec(tokens: Ls[Stroken -> Loc], fallbackLoc: Opt[Loc], description: Str): Parser =
     new Parser(origin, tokens, rules, raiseFun, dbg
         // , fallbackLoc, description
     ):
@@ -238,14 +251,14 @@ abstract class Parser(
     _cur = newCur
     // _modifiersCache = ModifierSet.empty
   
-  private lazy val lastLoc =
+  private[syntax] lazy val lastLoc =
     tokens.lastOption.map(_._2.right)//.orElse(fallbackLoc)
   
   private def summarizeCur =
     Lexer.printTokens(_cur.take(5)) + (if _cur.sizeIs > 5 then "..." else "")
   
   
-  private def cur(implicit l: Line, n: Name) =
+  private[syntax] def cur(implicit l: Line, n: Name) =
     if dbg then printDbg(s"? ${n.value}\t\tinspects ${summarizeCur}    [at syntax/Parser.scala:${l.value}]")
     while !_cur.isEmpty && (_cur.head._1 match {
       case COMMENT(_) => true
@@ -261,7 +274,7 @@ abstract class Parser(
     if dbg then printDbg(s"! ${n.value}\t\tconsumes ${Lexer.printTokens(_cur.take(1))}    [at syntax/Parser.scala:${l.value}]")
     resetCur(_cur.tailOption.getOrElse(Nil)) // FIXME throw error if empty?
   
-  private def yeetSpaces(using Line, Name): Ls[TokLoc] =
+  private[syntax] def yeetSpaces(using Line, Name): Ls[TokLoc] =
     _cur = NOISE.get(_cur)
     _cur
   
@@ -271,7 +284,7 @@ abstract class Parser(
   final def raise(mkDiag: => Diagnostic): Unit =
     raiseFun(mkDiag)
   
-  private def errExpr =
+  private[syntax] def errExpr =
     Tree.Error().withLoc(cur.headOption.fold(lastLoc)(_._2 |> some))
   private def empty =
     Tree.Empty().withLoc(cur.headOption.fold(lastLoc)(_._2.left |> some))
@@ -336,7 +349,7 @@ abstract class Parser(
   
   /** Braces and indentation delimit statements; other brackets contain lists whose
     * newline separators require indentation. Local imports and ordinary brace expressions share this rule. */
-  private def bracketedBlock(br: BRACKETS): Ls[Tree] =
+  private[syntax] def bracketedBlock(br: BRACKETS): Ls[Tree] =
     rec(bracketContents(br), S(br.innerLoc), br.describe).concludeWith: p =>
       br.k match
       case _: Indent_Curly => p.block(allowNewlines = true)
@@ -344,7 +357,7 @@ abstract class Parser(
   
   /** Construct a block whose span includes its explicit braces, even when it is empty.
     * Indentation tokens cover only leading whitespace, so indented blocks use their statements' span. */
-  private def locatedBlock(br: BRACKETS, loc: Loc, stmts: Ls[Tree]): Block =
+  private[syntax] def locatedBlock(br: BRACKETS, loc: Loc, stmts: Ls[Tree]): Block =
     val block = Block(stmts)
     if br.k is Curly then block.withLoc(S(loc)) else block
   
@@ -483,7 +496,7 @@ abstract class Parser(
    *  Once admitted, use normal infix parsing for operand precedence and indentation: an
    *  indented clause can finish before the enclosing rule consumes a dedented `else`.
    *  Explicit braces around clauses instead enclose both the infix and the rest of the rule. */
-  private def blockContinuation[A](block: Tree, prec: Int, infixes: Set[Keyword], rest: ParseRule[A]): Opt[(Tree, A)] =
+  private[syntax] def blockContinuation[A](block: Tree, prec: Int, infixes: Set[Keyword], rest: ParseRule[A]): Opt[(Tree, A)] =
     def startsInfix(toks: Ls[TokLoc]): Bool = toks match
       case (KEYWORD(kw), _) :: _ => infixes.contains(kw)
       case _ => false
@@ -691,10 +704,22 @@ abstract class Parser(
     * the parentheses still group part of the operand, and multiplication stays inside the RHS.
     * Single-expression parentheses retain their grouping, including legacy implicit-lambda boundaries.
     * Curly blocks, nested parentheses, and the unit literal `()` remain single arguments. */
-  private def operatorArgs(rhs: Tree): Ls[Tree] = rhs match
+  private[syntax] def operatorArgs(rhs: Tree): Ls[Tree] = rhs match
     case Bra(Round, Block(args)) => args
     case _ => rhs :: Nil
   
+  // * An operator identifier behaves like a normal identifier
+  // * when followed by argument lists, selections, and expression delimiters.
+  // * In particular, `op(args)`, `op[T](args)`, and `op \ arg` are normal applications.
+  // * Curly and indented blocks instead supply a single prefix operand, including when they
+  // * start with an operator that would otherwise continue the operator value as an infix split.
+  private[syntax] def startsPrefixOperand(input: LTL): Bool = input match
+    case (KEYWORD(Keyword.`else` | Keyword.`in` | Keyword.`finally`), _) :: _ => false
+    case (KEYWORD(kw), _) :: _ => prefixRules.kwAlts.contains(kw.name)
+    case (IDENT(_, _) | ESC_IDENT(_) | LITVAL(_) | QUOTE | SUSPENSION(_), _) :: _ => true
+    case (Bracketed(_: Indent_Curly, _), _) :: _ => true
+    case _ => false
+
   def simpleExprImpl(prec: Int, allowNewlines: Bool): Tree =
     yeetSpaces match
     case (IDENT("=", _), l0) :: (IDENT(nme, false), l1) :: rest =>
@@ -728,19 +753,7 @@ abstract class Parser(
       case N =>
         consume
         val id = new Tree.Ident(nme).withLoc(S(loc))
-        if symb &&
-          // * An operator identifier behaves like a normal identifier
-          // * when followed by argument lists, selections, and expression delimiters.
-          // * In particular, `op(args)`, `op[T](args)`, and `op \ arg` are normal applications.
-          // * Curly and indented blocks instead supply a single prefix operand, including when they
-          // * start with an operator that would otherwise continue the operator value as an infix split. */
-          yeetSpaces.match
-          case (KEYWORD(Keyword.`else` | Keyword.`in` | Keyword.`finally`), _) :: _ => false
-          case (KEYWORD(kw), _) :: _ => prefixRules.kwAlts.contains(kw.name)
-          case (IDENT(_, _) | ESC_IDENT(_) | LITVAL(_) | QUOTE | SUSPENSION(_), _) :: _ => true
-          case (Bracketed(_: Indent_Curly, _), _) :: _ => true
-          case _ => false
-        then
+        if symb && startsPrefixOperand(yeetSpaces) then
           val rhs = expr(opPrec(nme)._2, allowNewlines = allowNewlines)
           exprCont(PrefixOpApp(id, rhs), prec, allowNewlines = allowNewlines)
         else exprCont(id, prec, allowNewlines = allowNewlines)
@@ -1024,7 +1037,7 @@ abstract class Parser(
   final def exprCont(acc: Tree, prec: Int, allowNewlines: Bool, gobbleSpaces: Bool = true)(using Line): Tree =
     wrap(prec, s"`$acc`", allowNewlines)(exprContImpl(acc, prec, allowNewlines, gobbleSpaces))
   
-  final def exprContImpl(acc: Tree, prec: Int, allowNewlines: Bool, gobbleSpaces: Bool): Tree =
+  def exprContImpl(acc: Tree, prec: Int, allowNewlines: Bool, gobbleSpaces: Bool): Tree =
     // Qualified annotation names must retain the space separating them from their target.
     def continueWith(tree: Tree): Tree =
       exprCont(tree, prec, allowNewlines = allowNewlines, gobbleSpaces = gobbleSpaces)

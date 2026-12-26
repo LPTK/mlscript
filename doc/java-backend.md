@@ -94,3 +94,56 @@ arguments, class companions, virtual fields, computed member names, asynchronous
 functions or JavaScript imports. Some unsupported programs produce a backend
 diagnostic, while others fail at Java compilation. Check both results before
 loading generated classes.
+
+## Bootstrap the compiler parser
+
+Run `hkmc2Bootstrap/test` in SBT. The `hkmc2Bootstrap` project uses the existing
+Scala compiler to compile [Descent.mls](../hkmc2Bootstrap/src/main/mlscript/Descent.mls).
+SBT compiles the resulting Java sources alongside
+[BootstrapParser.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/BootstrapParser.scala).
+This ordering keeps the compiler build independent of its own generated parser.
+
+The source generator writes `DescentModule.java` and `MlsRuntime.java` under
+`hkmc2Bootstrap/target/scala-*/src_managed/main/mlscript/`. The Scala adapter
+imports `mlscript.generated.DescentModule.{Descent, Rule}` directly. For another
+entry point, run the same generator from the SBT shell. Pass the input path and
+an output directory dedicated to generated sources.
+
+```text
+hkmc2JVM/Test/runMain hkmc2.GenerateJava Example.mls target/example-java
+```
+
+The generator resolves the compiler's test libraries and writes a `sources.txt`
+manifest listing the Java files for the current graph. SBT consumes exactly those
+files so a removed import cannot leave a stale source in the build.
+
+A JVM client with `hkmc2Bootstrap` on its class path selects the parser when
+creating a new compiler session.
+
+```scala
+import hkmc2.*
+import hkmc2.syntax.BootstrapParser
+
+given CompilerCtx = CompilerCtx.fresh(fs, paths, defaults, parserFactory = BootstrapParser)
+val compiler = new MLsCompiler(report.mkRaise)
+compiler.compileModule(file)
+```
+
+The selection applies to the prelude, imports and nested token streams. Omit
+`parserFactory` for the default Scala implementation. A session has its own cache,
+so switching parsers cannot reuse another parser's trees.
+
+The MLscript code controls recursive descent through grammar alternatives,
+statements, definitions, annotations, primary expressions and precedence climbing.
+The host provides the existing lexer, bracketed tokens, grammar table, tree
+constructors and diagnostics. Specialized syntax such as quotation, arrows,
+dynamic access and layout-sensitive operator splits uses the Scala parser's
+handlers. Recursive calls from these handlers re-enter the generated code.
+The parser therefore accepts the compiler's own tokens and produces its existing
+trees without a conversion pass. It depends on the Scala host.
+
+[BootstrapParserTest](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/BootstrapParserTest.scala)
+compares trees, source spans and diagnostics on the compilation fixtures, parser
+worksheets and malformed inputs. It compiles the parser's own source with both
+implementations, compares the generated Java text and checks that a cached build
+can reproduce a missing file.

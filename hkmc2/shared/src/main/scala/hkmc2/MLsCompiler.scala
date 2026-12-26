@@ -18,10 +18,7 @@ class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
   val tokens = lexer.bracketedTokens
   
   val rules = syntax.ParseRules()
-  val parser = new syntax.Parser(origin, tokens, rules, raise, dbg = false):
-    // * Tracing is not supported for compiled files,
-    // * as debug flags to enable traces are only available after parsing.
-    def doPrintDbg(msg: => Str): Unit = ()
+  val parser = CompilerCtx.get.parserFactory.create(origin, tokens, rules, raise)
   
   val result = parser.parseAll(parser.block(allowNewlines = true))
   val effectiveConfig = Config.elaborationConfig(result, file.up)
