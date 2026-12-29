@@ -8,6 +8,9 @@ open scala.collection.immutable.{ List }
 // functions here are Scala accessors, including the fields of case classes.
 declare module hkmc2 {
   class Loc
+  open class AutoLocated {
+    fun withLoc(loc: Option[Loc]): AutoLocated
+  }
 
   module syntax {
     type Tokens = List[Tuple2[Stroken, Loc]]
@@ -44,9 +47,7 @@ declare module hkmc2 {
       object Round extends BracketKind
     }
 
-    open class Tree {
-      fun withLoc(loc: Option[Loc]): Tree
-    }
+    open class Tree extends AutoLocated
     module Tree {
       // Scala exposes its enum cases to Java through their companion factories.
       class Ident extends Tree {
@@ -85,7 +86,8 @@ declare module hkmc2 {
       fun name: Str
       fun leftPrecOrMin: Int
       fun rightPrecOrMin: Int
-      fun rightPrec: Option[Int]
+      // Scala emits Option[Object] for Option[Int] in the Java signature.
+      fun rightPrec: Option[Any]
     }
     module Keyword {
       fun all: scala.collection.Map[Str, Keyword]

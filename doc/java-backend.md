@@ -55,11 +55,17 @@ or `Object`. The emitter needs no `@export` annotation. Type parameter bounds an
 variance have no general translation in this prototype. The generic API describes
 the intended use of values. It does not add runtime checks for type arguments.
 
-Local storage and member access use erased Java types. A narrowing cast through
-`Object` lets the JVM check the runtime class even if Java would reject the
-direct conversion. An erased value returned as a type parameter needs a cast to
-that parameter. Boxed numeric and Boolean slots can hold `null` for missing
-arguments. Calls fill each parameter list's optional slots before flattening it.
+Locals use erased Java types. The emitter uses the types visible to `javac` for
+parameters, `this` and member reads. For example, `b.get()` on a `Box<T>` already
+returns `T`. On a raw `Box` the same call returns `Object` and may need a cast.
+Writing an erased value through a parameterized receiver can require a cast
+of the receiver to its raw class. The [cast worksheet](../hkmc2/shared/src/test/mlscript/slop/java/Casts.mls)
+shows both reads and writes.
+
+The emitter uses a direct narrowing cast where Java allows one. A conversion
+through `Object` preserves the runtime check between unrelated classes. Boxed
+numeric and Boolean slots can hold `null` for missing arguments. Calls fill
+each parameter list's optional slots before flattening it.
 The Wasm and Java backends share declaration discovery, preserved bindings,
 parent constructor splitting, handling of bottom-typed operands and checks for
 the fixed parameter layouts of overrides.

@@ -30,10 +30,21 @@ private object JavaNames:
 
 /** The JVM erasure used by a body and the Java source type exposed at its boundary.
   * Boxed primitives also represent missing optional arguments and type arguments. */
-private final case class JavaType(raw: Str, signature: Str)
+private final case class JavaType(raw: Str, signature: Str, arguments: Map[VarSymbol, JavaType], parameter: Opt[VarSymbol]):
+  def valueType: Str = if raw == "Object" then signature else raw
+
+  // Substitute by binder identity. A shadowing method parameter with the
+  // same spelling as a class parameter has a different symbol.
+  def through(receiver: JavaType): JavaType = parameter.flatMap(receiver.arguments.get) match
+    case S(actual) => actual
+    case N if arguments.isEmpty || receiver.arguments.isEmpty => this
+    case N =>
+      val args = arguments.iterator.map((v, arg) => v -> arg.through(receiver)).toMap
+      copy(arguments = args)
 private object JavaType:
-  val any = JavaType("Object", "Object")
-  def plain(name: Str): JavaType = JavaType(name, name)
+  val any = plain("Object")
+  def plain(name: Str): JavaType = JavaType(name, name, Map.empty, N)
+  def parameter(v: VarSymbol): JavaType = JavaType("Object", JavaNames.identifier(v.nme), Map.empty, S(v))
 
 private final class JavaTypes(nameOf: Symbol => Opt[Str])(using ctx: Ctx, state: State):
   private val b = ctx.builtins
@@ -65,13 +76,14 @@ private final class JavaTypes(nameOf: Symbol => Opt[Str])(using ctx: Ctx, state:
         // as Array[T] can have a non-generic representation in the Java runtime.
         case TypeShape.Nominal(cls) :: Nil if args.nonEmpty && cls.tparams.length == args.length =>
           nameOf(cls.sym).map: name =>
-            val params = args.iterator.map:
-              case TypeArgumentResolution.Type(arg) => read(arg, Nil, seen + res, expandAlias).fold("?")(_.signature)
-              case _ => "?"
-            JavaType(name, name + params.mkString("<", ", ", ">"))
+            val params = args.map:
+              case TypeArgumentResolution.Type(arg) => read(arg, Nil, seen + res, expandAlias)
+              case _ => N
+            val bindings = cls.tparams.lazyZip(params).flatMap((p, arg) => arg.map(p.sym -> _)).toMap
+            JavaType(name, name + params.iterator.map(_.fold("?")(_.signature)).mkString("<", ", ", ">"), bindings, N)
         case TypeShape.Nominal(cls) :: Nil => nominal(cls.sym).map(JavaType.plain)
         case TypeShape.Parameter(symbol = v) :: Nil if args.isEmpty && bound(v) =>
-          S(JavaType("Object", JavaNames.identifier(v.nme)))
+          S(JavaType.parameter(v))
         case TypeShape.Reference(base = base) :: Nil => read(base, args, seen + res, expandAlias)
         // Expand one alias per path. Repeatedly substituting a shared alias
         // such as Pair[Previous, Previous] can produce exponentially large headers.
@@ -80,6 +92,17 @@ private final class JavaTypes(nameOf: Symbol => Opt[Str])(using ctx: Ctx, state:
         case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res, expandAlias)
         case _ => N
     term.typeInterpretation.flatMap(read(_, Nil, Set.empty, expandAlias = true))
+
+  /** The Java type of a read through a parameterized receiver. A member whose
+    * declared type is a class parameter (e.g. Box[A].value) has the corresponding
+    * argument type. Raw receivers expose only the erased member type. */
+  def member(sym: TermSymbol, receiver: JavaType): JavaType =
+    val tpe = if sym.k == syntax.Fun then sym.declaredResultType else sym.erasedType
+    val sign = if sym.k == syntax.Fun then sym.defn.flatMap(_.resultSignature)
+      else sym.defn.flatMap(_.sign).orElse(sym.decl.collect { case p: Param => p }.flatMap(_.sign))
+    val genericOwner = TypedBackend.fieldOwner(sym).flatMap(_.defn).exists(_.tparams.nonEmpty)
+    if genericOwner && receiver.arguments.isEmpty then JavaType.plain(raw(tpe))
+    else slot(tpe, sign, receiver.arguments.keySet).through(receiver)
 
   /** Only retain type parameters bound by this header or its enclosing class. Rewrites
     * may have specialized a slot or lifted it out of the source binder's scope. */

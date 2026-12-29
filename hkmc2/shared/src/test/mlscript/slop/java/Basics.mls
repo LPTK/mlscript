@@ -22,19 +22,19 @@ unbox(Box(id(42)))
 //│ public final class Worksheet3 {
 //│   private Worksheet3() {}
 //│   public static <T> T id(T x$1) {
-//│     return ((T) (Object) (x$1));
+//│     return x$1;
 //│   }
 //│   public static <T> T unbox(Worksheet3.Box<T> b$2) {
-//│     return ((T) (Object) (((Worksheet3.Box) (Object) (b$2)).get()));
+//│     return b$2.get();
 //│   }
 //│   public static class Box<T> {
 //│     static { Worksheet3.$init(); }
 //│     public T value;
 //│     public Box(T value$3) {
-//│       ((Worksheet3.Box) this).value = value$3;
+//│       this.value = value$3;
 //│     }
 //│     public T get() {
-//│       return ((T) (Object) (((Worksheet3.Box) this).value));
+//│       return this.value;
 //│     }
 //│   }
 //│   public static void $init() {}
@@ -42,7 +42,7 @@ unbox(Box(id(42)))
 //│   private static Object $entry() {
 //│     Worksheet3.Box tmp$4 = null;
 //│     tmp$4 = new Worksheet3.Box(42);
-//│     return ((Worksheet3.Box) (Object) (tmp$4)).get();
+//│     return tmp$4.get();
 //│   }
 //│ }
 //│ = 42

@@ -33,18 +33,20 @@ declare module scala {
       fun nonEmpty: Bool
     }
 
+    open class IterableOnce[A]
+
     // SeqOps supplies the generic methods behind List's bridge methods.
     // Use the same-element specialization, so the result collection is C.
-    open class SeqOps[A, CC, C] {
+    open class SeqOps[A, CC, C] extends IterableOnce[A] {
+      fun tail: C
       fun prepended(value: A): C
-      fun appendedAll(values: C): C
+      fun appendedAll(values: IterableOnce[A]): C
     }
 
     module immutable {
       open class List[A] extends SeqOps[A, List, List[A]] {
         fun isEmpty: Bool
         fun head: A
-        fun tail: List[A]
       }
       object Nil extends List[Nothing]
     }

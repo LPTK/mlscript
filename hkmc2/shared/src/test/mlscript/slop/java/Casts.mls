@@ -1,11 +1,39 @@
 :.
 
 :noInline
+:sjava
 :expect 42
 class Box(val value: Int)
 fun opaque(a: Any): Any = a
 fun read(b: Box): Int = b.value
 read(opaque(Box(42)))
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet1 {
+//│   private Worksheet1() {}
+//│   public static Object opaque(Object a$1) {
+//│     return a$1;
+//│   }
+//│   public static Integer read(Worksheet1.Box b$2) {
+//│     return b$2.value;
+//│   }
+//│   public static class Box {
+//│     static { Worksheet1.$init(); }
+//│     public Integer value;
+//│     public Box(Integer value$3) {
+//│       this.value = value$3;
+//│     }
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     Worksheet1.Box tmp$4 = null;
+//│     Object tmp$5 = null;
+//│     tmp$4 = new Worksheet1.Box(42);
+//│     tmp$5 = Worksheet1.opaque(tmp$4);
+//│     return Worksheet1.read(((Worksheet1.Box) (tmp$5)));
+//│   }
+//│ }
 //│ = 42
 
 :noInline
@@ -62,3 +90,74 @@ fun bump(): Nothing =
 fun ignore(n: Int): Int = count
 ignore(bump())
 //│ = 42
+
+// Generic writes accept erased values inside the implementation. Reads through
+// a parameterized receiver keep the argument type in the Java signature.
+:noInline
+:sjava
+:expect 42
+class Slot[T](mut val value: T) {
+  fun put(x: T): T =
+    set value = x
+    value
+}
+fun change(box: Slot[Int], x: Any): Int =
+  set box.value = x
+  box.put(x)
+change(Slot(0), 42)
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet8 {
+//│   private Worksheet8() {}
+//│   public static Integer change(Worksheet8.Slot<Integer> box$1, Object x$2) {
+//│     ((Worksheet8.Slot) (box$1)).value = x$2;
+//│     return ((Integer) (((Worksheet8.Slot) (box$1)).put(x$2)));
+//│   }
+//│   public static class Slot<T> {
+//│     static { Worksheet8.$init(); }
+//│     public T value;
+//│     public Slot(T value$3) {
+//│       this.value = value$3;
+//│     }
+//│     public T put(T x$4) {
+//│       this.value = x$4;
+//│       return this.value;
+//│     }
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     Worksheet8.Slot tmp$5 = null;
+//│     tmp$5 = new Worksheet8.Slot(0);
+//│     return Worksheet8.change(tmp$5, 42);
+//│   }
+//│ }
+//│ = 42
+
+:noInline
+:sjava
+:expect true
+fun inRange(x: Int, y: Int): Bool = x < y && y !== 0
+inRange(1, 2)
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet9 {
+//│   private Worksheet9() {}
+//│   public static Boolean inRange(Integer x$1, Integer y$2) {
+//│     Boolean tmp$3 = null;
+//│     tmp$3 = (x$1 < y$2);
+//│     Object match$4 = tmp$3;
+//│     if (MlsRuntime.same(match$4, true)) {
+//│       return (!MlsRuntime.same(y$2, 0));
+//│     }
+//│     else {
+//│       return false;
+//│     }
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     return Worksheet9.inRange(1, 2);
+//│   }
+//│ }
+//│ = true

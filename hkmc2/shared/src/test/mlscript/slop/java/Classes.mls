@@ -56,13 +56,13 @@ inherited(ChildBox(42))
 //│ public final class Worksheet6 {
 //│   private Worksheet6() {}
 //│   public static Integer inherited(Worksheet6.Parent<Integer> x$1) {
-//│     return ((Integer) (Object) (((Worksheet6.Parent) (Object) (x$1)).payload));
+//│     return x$1.payload;
 //│   }
 //│   public static class Parent<T> {
 //│     static { Worksheet6.$init(); }
 //│     public T payload;
 //│     public Parent(T payload$2) {
-//│       ((Worksheet6.Parent) this).payload = payload$2;
+//│       this.payload = payload$2;
 //│     }
 //│   }
 //│   public static class ChildBox<T> extends Worksheet6.Parent<T> {
@@ -76,7 +76,7 @@ inherited(ChildBox(42))
 //│   private static Object $entry() {
 //│     Worksheet6.ChildBox tmp$4 = null;
 //│     tmp$4 = new Worksheet6.ChildBox(42);
-//│     return Worksheet6.inherited(((Worksheet6.Parent) (Object) (tmp$4)));
+//│     return Worksheet6.inherited(tmp$4);
 //│   }
 //│ }
 //│ = 42
