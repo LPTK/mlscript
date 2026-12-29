@@ -1,0 +1,93 @@
+:.
+:parseOnly
+
+if a then b else c
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(a),Keywrd(keyword 'then'),Ident(b)), PrefixApp(Keywrd(keyword 'else'),Ident(c)))))
+
+if outerTest then
+  if innerTest then x
+else y
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(outerTest),Keywrd(keyword 'then'),Block(List(IfLike(Keywrd(keyword 'if'),InfixApp(Ident(innerTest),Keywrd(keyword 'then'),Ident(x)))))), PrefixApp(Keywrd(keyword 'else'),Ident(y)))))
+
+if a then if b then x else y else z
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(a),Keywrd(keyword 'then'),IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(b),Keywrd(keyword 'then'),Ident(x)), PrefixApp(Keywrd(keyword 'else'),Ident(y)))))), PrefixApp(Keywrd(keyword 'else'),Ident(z)))))
+
+if
+  a then x
+  b then y
+  else z
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(a),Keywrd(keyword 'then'),Ident(x)), InfixApp(Ident(b),Keywrd(keyword 'then'),Ident(y)), PrefixApp(Keywrd(keyword 'else'),Ident(z)))))
+
+if x is
+  Some(v) then v
+  None then 0
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),InfixApp(Ident(x),Keywrd(keyword 'is'),Block(List(InfixApp(App(Ident(Some),Tup(List(Ident(v)))),Keywrd(keyword 'then'),Ident(v)), InfixApp(Ident(None),Keywrd(keyword 'then'),IntLit(0))))))
+
+case
+  Some(x) then x
+  else 0
+//│ Parsed:
+//│ 	Case(Keywrd(keyword 'case'),Block(List(InfixApp(App(Ident(Some),Tup(List(Ident(x)))),Keywrd(keyword 'then'),Ident(x)), PrefixApp(Keywrd(keyword 'else'),IntLit(0)))))
+
+while more() do tick()
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'while'),InfixApp(App(Ident(more),Tup(List())),Keywrd(keyword 'do'),App(Ident(tick),Tup(List()))))
+
+let x = compute()
+in use(x)
+//│ Parsed:
+//│ 	LetLike(Keywrd(keyword 'let'),Ident(x),Some(App(Ident(compute),Tup(List()))),Some(App(Ident(use),Tup(List(Ident(x))))))
+
+try
+  work()
+finally
+  close()
+//│ Parsed:
+//│ 	TryFinally(Block(List(App(Ident(work),Tup(List())))),Block(List(App(Ident(close),Tup(List())))))
+
+assert ok else "failed"
+//│ Parsed:
+//│ 	Assert(Keywrd(keyword 'assert'),Ident(ok),None,Some([Keywrd(keyword 'else'), StrLit(failed)]))
+
+:pe
+try work()
+//│ ╔══[PARSE ERROR] Expected 'finally' in 'try' keyword expression
+//│ ║  l.+1: 	try work()
+//│ ╙──      	          ^
+//│ Parsed:
+//│ 	TryFinally(App(Ident(work),Tup(List())),Error())
+
+:pe
+if a then x, else y
+//│ ╔══[PARSE ERROR] Unexpected 'else' keyword at the start of an expression
+//│ ║  l.+1: 	if a then x, else y
+//│ ╙──      	             ^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	if a then x, else y
+//│ ╙──      	                  ^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),InfixApp(Ident(a),Keywrd(keyword 'then'),Ident(x)))
+//│ 	Error()
+
+if n ===
+  0 then "zero"
+  1 then "one"
+  else "many"
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),OpApp(Ident(n),Ident(===),List(Block(List(InfixApp(IntLit(0),Keywrd(keyword 'then'),StrLit(zero)), InfixApp(IntLit(1),Keywrd(keyword 'then'),StrLit(one)), PrefixApp(Keywrd(keyword 'else'),StrLit(many)))))))
+
+if opt is Some(n) and
+  n > 0 then n
+  else 0
+else -1
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(InfixApp(Ident(opt),Keywrd(keyword 'is'),App(Ident(Some),Tup(List(Ident(n))))),Keywrd(keyword 'and'),Block(List(InfixApp(OpApp(Ident(n),Ident(>),List(IntLit(0))),Keywrd(keyword 'then'),Ident(n)), PrefixApp(Keywrd(keyword 'else'),IntLit(0))))), PrefixApp(Keywrd(keyword 'else'),PrefixOpApp(Ident(-),IntLit(1))))))
+
+when ready then run()
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'when'),InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))))

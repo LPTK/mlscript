@@ -1,0 +1,82 @@
+:.
+:parseOnly
+
+1 + 2 * 3 - 4
+a + b === c && d < e
+//│ Parsed:
+//│ 	OpApp(OpApp(IntLit(1),Ident(+),List(OpApp(IntLit(2),Ident(*),List(IntLit(3))))),Ident(-),List(IntLit(4)))
+//│ 	OpApp(OpApp(OpApp(Ident(a),Ident(+),List(Ident(b))),Ident(===),List(Ident(c))),Ident(&&),List(OpApp(Ident(d),Ident(<),List(Ident(e)))))
+
+a.b[T](x, y).c
+f(a)(b)
+f of [1, 2]
+(x, y) => x + y
+//│ Parsed:
+//│ 	Sel(App(App(Sel(Ident(a),Ident(b)),TyTup(List(Ident(T)))),Tup(List(Ident(x), Ident(y)))),Ident(c))
+//│ 	App(App(Ident(f),Tup(List(Ident(a)))),Tup(List(Ident(b))))
+//│ 	App(Ident(f),Tup(List(Tup(List(IntLit(1), IntLit(2))))))
+//│ 	InfixApp(Tup(List(Ident(x), Ident(y))),Keywrd(keyword '=>'),OpApp(Ident(x),Ident(+),List(Ident(y))))
+
+type F[A] = A -> A -> A
+class Child[T](val x: T) extends Parent[T](x) {
+  override fun get(): T = this.x
+}
+//│ Parsed:
+//│ 	TypeDef(Als,App(Ident(F),TyTup(List(Ident(A)))),Some(InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Ident(A)))))
+//│ 	TypeDef(Cls,InfixApp(App(App(Ident(Child),TyTup(List(Ident(T)))),Tup(List(TermDef(ImmutVal,InfixApp(Ident(x),Keywrd(keyword ':'),Ident(T)),None)))),Keywrd(keyword 'extends'),Reft(App(App(Ident(Parent),TyTup(List(Ident(T)))),Tup(List(Ident(x)))),Block(List(Modified(Keywrd(keyword 'override'),TermDef(Fun,InfixApp(App(Ident(get),Tup(List())),Keywrd(keyword ':'),Ident(T)),Some(Sel(Keywrd(keyword 'this'),Ident(x))))))))),None)
+
+declare module host {
+  open class Box[T] {
+    constructor(value: T)
+    fun get(): T
+  }
+  fun
+    read(b: Box[Int]): Int
+    create(value?: Int): Box[Int]
+}
+//│ Parsed:
+//│ 	Modified(Keywrd(keyword 'declare'),TypeDef(Mod,Reft(Ident(host),Block(List(Open(TypeDef(Cls,Reft(App(Ident(Box),TyTup(List(Ident(T)))),Block(List(Constructor(Bra(Round,InfixApp(Ident(value),Keywrd(keyword ':'),Ident(T)))), TermDef(Fun,InfixApp(App(Ident(get),Tup(List())),Keywrd(keyword ':'),Ident(T)),None)))),None)), TermDef(Fun,InfixApp(App(Ident(read),Tup(List(InfixApp(Ident(b),Keywrd(keyword ':'),App(Ident(Box),TyTup(List(Ident(Int)))))))),Keywrd(keyword ':'),Ident(Int)),None), TermDef(Fun,InfixApp(App(Ident(create),Tup(List(InfixApp(Optional(Ident(value)),Keywrd(keyword ':'),Ident(Int))))),Keywrd(keyword ':'),App(Ident(Box),TyTup(List(Ident(Int))))),None)))),None))
+
+import dyn "./source.mls"
+open host.{ Box, read }
+@trace
+fun use(b: Box[Int]) = read(b)
+//│ Parsed:
+//│ 	PrefixApp(Keywrd(keyword 'import'),Jux(Keywrd(keyword 'dyn'),StrLit(./source.mls)))
+//│ 	Open(ImportIn(Ident(host),Block(List(Ident(Box), Ident(read)))))
+//│ 	Annotated(Ident(trace),TermDef(Fun,App(Ident(use),Tup(List(InfixApp(Ident(b),Keywrd(keyword ':'),App(Ident(Box),TyTup(List(Ident(Int)))))))),Some(App(Ident(read),Tup(List(Ident(b)))))))
+
+let xs = mut [1, 2]
+set xs.[0] = xs![1]
+xs.(key)
+//│ Parsed:
+//│ 	LetLike(Keywrd(keyword 'let'),Ident(xs),Some(Modified(Keywrd(keyword 'mut'),Tup(List(IntLit(1), IntLit(2))))),None)
+//│ 	LetLike(Keywrd(keyword 'set'),DynAccess(Ident(xs),Bra(Square,IntLit(0)),false),Some(DynAccess(Ident(xs),Bra(Square,IntLit(1)),true)),None)
+//│ 	DynAccess(Ident(xs),Bra(Round,Ident(key)),true)
+
+let =x
+let r = { :x, value: 42 }
+let y = new Box[Int](x)
+return y.get()
+//│ Parsed:
+//│ 	LetLike(Keywrd(keyword 'let'),Pun(true,Ident(x)),None,None)
+//│ 	LetLike(Keywrd(keyword 'let'),Ident(r),Some(Bra(Curly,Block(List(Pun(false,Ident(x)), InfixApp(Ident(value),Keywrd(keyword ':'),IntLit(42)))))),None)
+//│ 	LetLike(Keywrd(keyword 'let'),Ident(y),Some(App(LexicalNew(Some(App(Ident(Box),TyTup(List(Ident(Int))))),None),Tup(List(Ident(x))))),None)
+//│ 	PrefixApp(Keywrd(keyword 'return'),App(Sel(Ident(y),Ident(get)),Tup(List())))
+
+// Missing required parts recover at the next sibling.
+:pe
+fun f(a) =
+fun g() = 0
+//│ ╔══[PARSE ERROR] Expected term after '=' keyword
+//│ ║  l.+1: 	fun f(a) =
+//│ ╙──      	          ^
+//│ Parsed:
+//│ 	TermDef(Fun,App(Ident(f),Tup(List(Ident(a)))),Some(Error()))
+//│ 	TermDef(Fun,App(Ident(g),Tup(List())),Some(IntLit(0)))
+
+yield* stream
+new! C(x)
+//│ Parsed:
+//│ 	PrefixApp(Keywrd(keyword 'yield*'),Ident(stream))
+//│ 	App(PrefixApp(Keywrd(keyword 'new!'),Ident(C)),Tup(List(Ident(x))))

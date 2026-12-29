@@ -172,6 +172,7 @@ lazy val hkmc2WasmTests = hkmc2TestSubproject("hkmc2WasmTests", Some("WasmCompil
     Test / test := (Test / test).dependsOn(hkmc2JVM / Test / test).value,
   )
 lazy val hkmc2SlopTests = hkmc2TestSubproject("hkmc2SlopTests", None, "SlopDiffTestRunner")
+  .dependsOn(hkmc2Bootstrap % "test->compile")
   .settings(
     // These worksheets load main-suite fixtures such as Iter.mjs and the Wasm.mjs
     // runtime helper. Both must be generated before the slop tests start, even
@@ -214,11 +215,12 @@ lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
     scalaVersion := scala3Version,
     libraryDependencies += "org.scalatest" %%% "scalatest" % scalaTestVersion % "test",
     Compile / sourceGenerators += Def.task {
-      val input = (Compile / sourceDirectory).value / "mlscript" / "Descent.mls"
+      val sources = (Compile / sourceDirectory).value / "mlscript"
+      val inputs = Seq(sources / "Descent.mls", sources / "descent" / "Decent.mls")
       val output = (Compile / sourceManaged).value / "mlscript"
       val classpath = (hkmc2JVM / Test / fullClasspath).value.files
       (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
-        Seq(input.getAbsolutePath, output.getAbsolutePath), streams.value.log).get
+        inputs.map(_.getAbsolutePath) :+ output.getAbsolutePath, streams.value.log).get
       IO.readLines(output / "sources.txt").map(file)
     }.taskValue,
     updateBootstrapJava := {

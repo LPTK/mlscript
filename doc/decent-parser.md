@@ -1,0 +1,131 @@
+# An experimental recursive descent grammar for MLscript
+
+The JVM project `hkmc2Bootstrap` includes two MLscript parsers. The original
+[bootstrap parser](java-backend.md#bootstrap-the-compiler-parser) follows the
+Scala parser's rules. `DecentParser` runs its own grammar, including for nested
+groups, malformed input and imported compilation units. Both consume the
+compiler lexer's bracketed tokens and produce `hkmc2.syntax.Tree`.
+
+## Try the grammar
+
+With `hkmc2Bootstrap` on the class path, select the parser for a fresh compiler
+session. Omitting `parserFactory` keeps the default Scala parser.
+
+```scala
+import hkmc2.*
+import hkmc2.syntax.descent.DecentParser
+
+given CompilerCtx = CompilerCtx.fresh(fs, paths, defaults, parserFactory = DecentParser)
+new MLsCompiler(report.mkRaise).compileModule(file)
+```
+
+From the repository root, use the SBT shell to run the examples.
+
+```text
+ctest
+sdtest slop/descent
+hkmc2Bootstrap/testOnly hkmc2.syntax.DecentParserTest
+```
+
+The [worksheets](../hkmc2/shared/src/test/mlscript/slop/descent) use this
+frontend for each input block. `:parseOnly` shows the trees and `:java` runs the
+compiled program. The [bootstrap test](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/DecentParserTest.scala)
+goes through a fresh compiler session, including the prelude and runtime.
+It regenerates the grammar and interpreter, then compiles them with `javac`
+against the Scala classes. Run `hkmc2Bootstrap/updateBootstrapJava` to refresh
+the [review copies](../hkmc2Bootstrap/src/test/golden/mlscript/generated).
+
+## Reading a rule
+
+[Grammar.mls](../hkmc2Bootstrap/src/main/mlscript/descent/Grammar.mls)
+defines a restricted form of the [generalized Pratt grammar in the paper's artifact](https://drops.dagstuhl.de/entities/document/10.4230/DARTS.12.1.17).
+Each syntax kind has two tables. A start consumes a terminal and constructs a
+tree. A continuation consumes a terminal and extends the tree on its left.
+A derived kind can override either role independently. For example,
+`statement` adds declarations to `term` and `branch` adds `then` and `do` as
+continuations. An ordinary term used as the body of a branch stops before
+the next branch delimiter.
+
+```mlscript
+val split: Tail = branch.at(bottom).maybe("else", term, bottom)
+term.prefix("if", split, Build.conditional)
+term.prefix("try", value.need("finally", term, bottom), Build.tryFinally)
+```
+
+A tail lists the operands still to parse. `at` begins a reference, `ref`
+appends one, `opt` makes a reference optional and `need` or `maybe` puts a
+required or optional keyword before an operand. An optional clause commits
+when its marker matches. A missing operand after that marker is an error.
+The innermost unfinished rule gets the first opportunity to consume a marker.
+For example, `if a then if b then x else y` attaches the default to the inner
+conditional. Indenting the whole inner conditional in the next example closes
+it before the outer default.
+
+```mlscript
+if a then
+  if b then x
+else y
+```
+
+[Decent.mls](../hkmc2Bootstrap/src/main/mlscript/descent/Decent.mls) interprets
+these tables with one private cursor. Reading a group saves the outer suffix
+in the calling frame and restores it when the group finishes. A reference at
+power `p` repeatedly takes continuations whose left power exceeds `p`. The
+right operand's reference sets its own threshold. Symbolic operators use
+the compiler's character precedences. This keeps chains of calls and left
+associative operators iterative. Every successful choice consumes its leading
+terminal before it can recurse.
+
+The [JVM declarations](../hkmc2Bootstrap/src/main/mlscript/descent/hkmc2.mls)
+name the compiler-facing data and actions.
+[Rules.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/Rules.scala)
+represents productions, including their operand kinds and binding powers.
+[Build.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/Build.scala)
+constructs the compiler's trees, including the singleton keyword types and
+declarations that need the compilation unit's elaboration state. These actions
+receive completed operands and have no cursor access.
+
+## Layout and alternatives
+
+[Layout preprocessing](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/DecentParser.scala)
+uses the lexer's balanced indentation groups. It removes spaces and comments,
+collapses runs of newlines and treats a final `...` followed by another line
+as an implicit group containing the remaining siblings. Explicit brackets
+allow one enclosing indent for their contents.
+
+* **Aligned lines** normally begin siblings. A required operand, a matching
+  pending clause or an unambiguous continuation may cross the newline.
+  An aligned `- x` starts a new expression because `-` also has a prefix role.
+* **A deeper group** supplies a requested operand. After a complete operand,
+  an indent beginning with an available continuation extends the preceding
+  expression. Its operators keep their ordinary binding powers. For example,
+  `a + b` followed by an indented `* c` means `a + (b * c)`.
+* **Commas** separate siblings even when the next word could introduce a clause.
+  An indent immediately after a comma lays out the rest of the list. Use
+  `if a then b else c` or place `else c` on the next aligned line. In a list
+  of branches, `else` can itself begin the final sibling.
+
+The [branch](../hkmc2/shared/src/test/mlscript/slop/descent/Branches.mls)
+and [layout](../hkmc2/shared/src/test/mlscript/slop/descent/Layout.mls)
+examples show how these rules interact, including recovery at a separator.
+For several tests on the same operand, put the alternatives after the operator.
+
+```mlscript
+if n ===
+  0 then "zero"
+  1 then "one"
+  else "many"
+```
+
+This prototype deliberately leaves out unrestricted whitespace juxtaposition.
+Use `f(x)` for a call and `f(x, y)` for several arguments. For a multiline
+call, put the arguments inside the parentheses or put a group after `of`.
+These forms identify the argument boundary without guessing whether the next
+name is an operator, an argument or a new item. Indented continuations form
+one expression. Use explicit branches for alternatives that would reuse a
+left operand in several independent operator splits.
+
+The grammar is experimental. In particular, quasiquotation, specialized
+pattern syntax and some effect and type forms need further work. A successful
+parse alone does not guarantee the same tree or semantics as the default
+parser. Keep the default frontend for programs that depend on those forms.

@@ -37,7 +37,7 @@ class CompilerCtx(
       * unit is compiled or imported first. */
     val rootConfig: Config,
     // All artifacts in one cache must agree on the parser that produced their trees.
-    val parserFactory: syntax.Parser.Factory,
+    val parserFactory: syntax.Parser.Frontend,
 ):
   private val outputHandler: DebugOutputHandler = importing match
     case S((_, parent)) => parent.outputHandler
@@ -518,7 +518,7 @@ object CompilerCtx:
     paths
 
   def fresh(fs: io.FileSystem, paths: MLsCompiler.Paths, rootConfig: Config,
-      parserFactory: syntax.Parser.Factory = syntax.Parser.Default): CompilerCtx =
+      parserFactory: syntax.Parser.Frontend = syntax.Parser.Default): CompilerCtx =
     CompilerCtx(N, Set.empty, fs, paths.moduleResolver(using fs), new PlatformCompilerCache, N, N, paths, rootConfig, parserFactory)
 
   /** A source file after parsing and elaboration (see `CompilerCtx.elaborate`).

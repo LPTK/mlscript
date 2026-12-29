@@ -1,0 +1,127 @@
+#lang(0.3.x)
+
+import "../hkmc2.mls" as compiler
+import "../scala.mls"
+open compiler.syntax.{ BracketKind, Nodes, Stroken, Tokens, Tree }
+open scala.{ Tuple2, Option }
+
+// JVM declarations for the grammar data, compiler tree constructors and diagnostics.
+declare module hkmc2 {
+  module syntax {
+    module descent {
+      type Located = Tuple2[Stroken, compiler.Loc]
+
+      class Syntax {
+        constructor()
+        fun define(name: Str): Kind
+        fun derive(name: Str, parent: Kind): Kind
+      }
+      module Syntax {
+        fun end: Tail
+        fun leftPower(word: Str): Int
+        fun rightPower(word: Str): Int
+        fun name: Terminal
+        fun literal: Terminal
+        fun selection: Terminal
+        fun operator: Terminal
+        fun period: Terminal
+        fun spread: Terminal
+        fun quote: Terminal
+      }
+      class Terminal
+      class Kind {
+        fun name: Str
+        fun at(power: Int): Tail
+        fun prefix(word: Str, tail: Tail, action: Action)
+        fun infix(word: Str, power: Int, tail: Tail, action: Action)
+        fun binary(word: Str, rhs: Kind, action: Action)
+        fun group(bracket: BracketKind, power: Int, inside: Kind, action: Action)
+        fun token(lead: Terminal, power: Int, tail: Tail, action: Action)
+        fun start(t: Stroken): Option[Production]
+        fun next(t: Stroken): Option[Production]
+      }
+      class Tail {
+        fun ref(grammar: Kind, power: Int): Tail
+        fun opt(grammar: Kind, power: Int): Tail
+        fun need(word: Str, grammar: Kind, power: Int): Tail
+        fun maybe(word: Str, grammar: Kind, power: Int): Tail
+      }
+      class Production {
+        fun inside: Option[Kind]
+        fun size: Int
+        fun step(index: Int): Step
+        fun leftPower(t: Stroken): Int
+        fun rightPower(t: Stroken, step: Step): Int
+      }
+      class Step {
+        fun marker: Option[Str]
+        fun optional: Bool
+        fun kind: Kind
+        fun accepts(t: Stroken): Bool
+      }
+      class Parts {
+        constructor(input: Located, previous: Option[Tree], items: Nodes, size: Int)
+        fun put(index: Int, at: Located, tree: Tree)
+      }
+      class Context {
+        fun contents(group: Stroken): Tokens
+        fun indented(group: Stroken): Tokens
+        fun join(input: Tokens, grammar: Kind, suffix: Tokens): Tokens
+        fun finish(rule: Production, parts: Parts): Tree
+        fun expected(what: Str, input: Tokens, after: Located): Tree
+        fun missingClause(what: Str, input: Tokens, parts: Parts): Tree
+        fun unexpected(input: Located): Tree
+        fun separated(input: Tokens)
+        fun items(): Items
+      }
+      class Items {
+        fun add(tree: Tree)
+        fun result(): Nodes
+      }
+      class Action
+      module Build {
+        fun name: Action
+        fun literal: Action
+        fun constant: Action
+        fun group: Action
+        fun tuple: Action
+        fun block: Action
+        fun record: Action
+        fun call: Action
+        fun typeApply: Action
+        fun select: Action
+        fun access: Action
+        fun unary: Action
+        fun operator: Action
+        fun prefix: Action
+        fun infix: Action
+        fun arrow: Action
+        fun arguments: Action
+        fun optional: Action
+        fun optionalType: Action
+        fun spread: Action
+        fun annotation: Action
+        fun directive: Action
+        fun pun: Action
+        fun modifier: Action
+        fun binding: Action
+        fun definition: Action
+        fun declaration: Action
+        fun assignment: Action
+        fun conditional: Action
+        fun cases: Action
+        fun assertion: Action
+        fun regionScope: Action
+        fun handler: Action
+        fun tryFinally: Action
+        fun construct: Action
+        fun instantiate: Action
+        fun outerScope: Action
+        fun opened: Action
+        fun dynamic: Action
+        fun refinement: Action
+        fun quoted: Action
+      }
+    }
+  }
+}

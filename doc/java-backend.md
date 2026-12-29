@@ -148,6 +148,10 @@ loading generated classes.
 
 ## Bootstrap the compiler parser
 
+The [experimental grammar](decent-parser.md) provides a second frontend with
+its own MLscript cursor and syntax rules. The compatibility frontend below
+shares the Scala parser's existing grammar.
+
 Run `hkmc2Bootstrap/test` in SBT. The `hkmc2Bootstrap` project uses the existing
 Scala compiler to compile [Descent.mls](../hkmc2Bootstrap/src/main/mlscript/Descent.mls).
 SBT compiles the resulting Java sources alongside

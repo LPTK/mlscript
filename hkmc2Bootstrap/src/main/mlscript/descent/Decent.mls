@@ -1,0 +1,129 @@
+#lang(0.3.x)
+#config(target: Java)
+
+import "../hkmc2.mls" as compiler
+import "../scala.mls"
+import "./hkmc2.mls"
+import "./Grammar.mls"
+
+open compiler.syntax.{ Tokens, Tree, Nodes, NEWLINE, COMMA }
+open scala.{ Some, Option }
+open scala.collection.immutable.{ Nil }
+open hkmc2.syntax.descent.{ Context, Kind, Parts, Production, Step, Located }
+
+// Recursive calls share one cursor. A bracket pair temporarily switches
+// the cursor to its contents, with the outer suffix on the call stack.
+class Decent(context: Context) {
+  private mut val rest: Tokens = Nil
+
+  private fun take(): Located =
+    let head = rest.head
+    set rest = rest.tail
+    head
+
+  private fun boundary: Bool =
+    if rest.isEmpty then true
+    else if rest.head._1 is (NEWLINE | COMMA) then true
+    else false
+
+  // The outer loop owns separators and error recovery. Even a malformed item
+  // consumes its first token. Never let recovery swallow the next sibling.
+  private fun items(input: Tokens, grammar: Kind): Nodes =
+    let saved = rest
+    set rest = input
+    let trees = context.items()
+    while rest.isEmpty is false do
+      if boundary then
+        let sep = take()
+        // After a comma an indent aligns the following siblings, as in
+        // f(a, <newline>   b, c). Unwrap each such group only once.
+        if sep._1 is COMMA and rest.isEmpty is false do
+          let inner = context.indented(rest.head._1)
+          if inner.isEmpty is false do set rest = inner.appendedAll(rest.tail)
+      else
+        trees.add(parse(grammar, 0))
+        if boundary is false do
+          context.separated(rest)
+          while boundary is false do take()
+    set rest = saved
+    trees.result()
+
+  private fun parse(grammar: Kind, power: Int): Tree =
+    let choice = grammar.start(rest.head._1)
+    if choice.isEmpty then context.unexpected(take())
+    else climb(read(choice.get, Option.empty()), grammar, power)
+
+  // A direct left reference becomes a loop. Only the right operand and
+  // nested groups recurse, even for a long chain of applications.
+  private fun climb(first: Tree, grammar: Kind, power: Int): Tree =
+    let acc = first
+    let more = true
+    while more and rest.isEmpty is false do
+      let at = aligned
+      let t = at.head._1
+      let choice = grammar.next(t)
+      if choice.isDefined and choice.get.leftPower(t) > power and continues(grammar) then
+        set rest = at
+        set acc = read(choice.get, new Some(acc))
+      else
+        let inner = context.indented(t)
+        if inner.isEmpty is false and extendsAt(inner, grammar, power) then
+          set rest = context.join(inner, grammar, at.tail)
+        else set more = false
+    acc
+
+  // Layout has removed trailing newlines. An aligned sibling takes
+  // priority when a terminal can both start and extend an expression.
+  // A deeper group that opens with an extension commits to that role.
+  private fun aligned: Tokens =
+    if rest.isEmpty is false and rest.head._1 is NEWLINE then rest.tail else rest
+
+  private fun continues(grammar: Kind): Bool =
+    if rest.head._1 is NEWLINE then
+      let t = rest.tail.head._1
+      grammar.start(t).isEmpty && Grammar.statement.start(t).isEmpty
+    else true
+
+  private fun extendsAt(tokens: Tokens, grammar: Kind, power: Int): Bool =
+    let t = tokens.head._1
+    let choice = grammar.next(t)
+    if choice.isDefined then choice.get.leftPower(t) > power else false
+
+  private fun read(rule: Production, lhs: Option[Tree]): Tree =
+    let head = take()
+    let children = if rule.inside.isDefined then
+      items(context.contents(head._1), rule.inside.get)
+    else Nil
+    let parts = new Parts(head, lhs, children, rule.size)
+    let i = 0
+    while i < rule.size do
+      let step = rule.step(i)
+      let p = rule.rightPower(head._1, step)
+      if step.marker.isDefined then clause(step, head, p, parts, i)
+      else if (step.optional is false) || canStart(step.kind) do
+        parts.put(i, head, operand(step.kind, p, head))
+      set i += 1
+    context.finish(rule, parts)
+
+  private fun canStart(grammar: Kind): Bool =
+    if boundary then false else grammar.start(rest.head._1).isDefined
+
+  private fun operand(grammar: Kind, power: Int, after: Located): Tree =
+    if rest.isEmpty is false and rest.head._1 is NEWLINE and grammar.start(rest.tail.head._1).isDefined do take()
+    if boundary then context.expected(grammar.name, rest, after)
+    else parse(grammar, power)
+
+  // A newline before a pending clause belongs to that clause only if its
+  // keyword matches. A comma always belongs to the enclosing list.
+  private fun clause(step: Step, head: Located, power: Int, parts: Parts, i: Int) =
+    let at = aligned
+    if at.isEmpty is false and step.accepts(at.head._1) then
+      set rest = at
+      let marker = take()
+      parts.put(i, marker, operand(step.kind, power, marker))
+    else if step.optional is false do
+      parts.put(i, head, context.missingClause(step.marker.get, at, parts))
+    ()
+
+  fun program(input: Tokens): Nodes = items(input, Grammar.statement)
+}

@@ -17,10 +17,7 @@ class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
   val lexer = new syntax.Lexer(origin, dbg = false)
   val tokens = lexer.bracketedTokens
   
-  val rules = syntax.ParseRules()
-  val parser = CompilerCtx.get.parserFactory.create(origin, tokens, rules, raise)
-  
-  val result = parser.parseAll(parser.block(allowNewlines = true))
+  val result = CompilerCtx.get.parserFactory.parse(origin, tokens, raise)
   val effectiveConfig = Config.elaborationConfig(result, file.up)
   
   if effectiveConfig.debug.showParsedTree

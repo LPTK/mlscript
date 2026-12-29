@@ -1,0 +1,99 @@
+:.
+:parseOnly
+
+// A deeper line can supply a required operand or continue an existing one.
+a + b
+  * c
+  + d
+//│ Parsed:
+//│ 	OpApp(OpApp(Ident(a),Ident(+),List(OpApp(Ident(b),Ident(*),List(Ident(c))))),Ident(+),List(Ident(d)))
+
+f(x)
+  .next()
+  .result
+//│ Parsed:
+//│ 	Sel(App(Sel(App(Ident(f),Tup(List(Ident(x)))),Ident(next)),Tup(List())),Ident(result))
+
+f(a,
+  b, c)
+//│ Parsed:
+//│ 	App(Ident(f),Tup(List(Ident(a), Ident(b), Ident(c))))
+
+f(
+  a
+  b
+  c
+)
+//│ Parsed:
+//│ 	App(Ident(f),Tup(List(Ident(a), Ident(b), Ident(c))))
+
+// An ambiguous aligned token starts its own expression.
+a
+- b
+(x)
+//│ Parsed:
+//│ 	Ident(a)
+//│ 	PrefixOpApp(Ident(-),Ident(b))
+//│ 	Bra(Round,Ident(x))
+
+if ready
+then run()
+else wait()
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))), PrefixApp(Keywrd(keyword 'else'),App(Ident(wait),Tup(List()))))))
+
+if ready
+  then run()
+  else wait()
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))), PrefixApp(Keywrd(keyword 'else'),App(Ident(wait),Tup(List()))))))
+
+let result = if ready then run()
+// The pending clause crosses comments and blank lines.
+else wait()
+in result
+//│ Parsed:
+//│ 	LetLike(Keywrd(keyword 'let'),Ident(result),Some(IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))), PrefixApp(Keywrd(keyword 'else'),App(Ident(wait),Tup(List()))))))),Some(Ident(result)))
+
+region r
+in allocate(r)
+//│ Parsed:
+//│ 	Region(Ident(r),App(Ident(allocate),Tup(List(Ident(r)))))
+
+handle h = Handler()
+with { fun op(x) = x }
+in body(h)
+//│ Parsed:
+//│ 	Hndl(Ident(h),App(Ident(Handler),Tup(List())),Block(List(TermDef(Fun,App(Ident(op),Tup(List(Ident(x)))),Some(Ident(x))))),Some(App(Ident(body),Tup(List(Ident(h))))))
+
+module M with ... // implicit group to the end of this scope
+fun square(x) = x * x
+val one = square(1)
+//│ Parsed:
+//│ 	TypeDef(Mod,InfixApp(Ident(M),Keywrd(keyword 'with'),Block(List(TermDef(Fun,App(Ident(square),Tup(List(Ident(x)))),Some(OpApp(Ident(x),Ident(*),List(Ident(x))))), TermDef(ImmutVal,Ident(one),Some(App(Ident(square),Tup(List(IntLit(1))))))))),None)
+
+// Commas commit to siblings. Use parentheses for applications.
+:pe
+f x
+next()
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	f x
+//│ ╙──      	  ^
+//│ Parsed:
+//│ 	Ident(f)
+//│ 	App(Ident(next),Tup(List()))
+
+f(x), next()
+//│ Parsed:
+//│ 	App(Ident(f),Tup(List(Ident(x))))
+//│ 	App(Ident(next),Tup(List()))
+
+:pe
+x +
+, next()
+//│ ╔══[PARSE ERROR] Expected operand after operator
+//│ ║  l.+1: 	x +
+//│ ╙──      	   ^
+//│ Parsed:
+//│ 	OpApp(Ident(x),Ident(+),List(Error()))
+//│ 	App(Ident(next),Tup(List()))

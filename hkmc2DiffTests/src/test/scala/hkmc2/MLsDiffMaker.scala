@@ -432,6 +432,12 @@ abstract class MLsDiffMaker extends DiffMaker:
   
   given tl: TraceLogger = commandLogger(debug)
   
+  /** Parse one worksheet block. A suite can exercise a different frontend
+    * while keeping the same lexer, diagnostics and later compiler phases. */
+  protected def parseBlock(origin: Origin, tokens: syntax.Parser.LTL)(using Raise): Ls[syntax.Tree] =
+    val parser = new syntax.Parser(origin, tokens, syntax.ParseRules(), raise, dbg = dbgParsing.isSet):
+      def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
+    parser.parseAll(parser.block(allowNewlines = true))
   
   def processOrigin(origin: Origin)(using Raise): Unit =
     val oldCtx = curCtx
@@ -446,9 +452,7 @@ abstract class MLsDiffMaker extends DiffMaker:
     if showParse.isSet || dbgParsing.isSet then
       output(syntax.Lexer.printTokens(tokens))
     
-    val parser = new syntax.Parser(origin, tokens, syntax.ParseRules(), raise, dbg = dbgParsing.isSet):
-      def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
-    val res = parser.parseAll(parser.block(allowNewlines = true))
+    val res = parseBlock(origin, tokens)
     val phaseConfig = Config.elaborationConfig(res, file.up)
     debugContext.configure(phaseConfig.debug)
     
