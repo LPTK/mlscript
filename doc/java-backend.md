@@ -2,7 +2,7 @@
 
 The Java target of hkmc2 emits source files in the `mlscript.generated` package.
 The generated code needs a JDK 17 or newer and the small `MlsRuntime.java` file
-that accompanies each build. It has no Scala dependency.
+that accompanies each build. The runtime itself has no Scala dependency.
 
 ## Compile a module
 
@@ -63,6 +63,51 @@ arguments. Calls fill each parameter list's optional slots before flattening it.
 The Wasm and Java backends share declaration discovery, preserved bindings,
 parent constructor splitting, handling of bottom-typed operands and checks for
 the fixed parameter layouts of overrides.
+
+## Use existing JVM classes
+
+Describe the Java-visible members in a separate MLscript file. For example,
+the [JDK declarations](../hkmc2/shared/src/test-fixtures/java/java.mls) include
+the following subset of `java.lang`.
+
+```mlscript
+#lang(0.3.x)
+
+declare module java {
+  module lang {
+    module Integer {
+      fun parseInt(value: Str): Int
+      val SIZE: Int
+    }
+    class StringBuilder {
+      constructor(text: Str)
+      fun length: Int
+      fun toString(): Str
+    }
+  }
+}
+```
+
+Import the file by its MLscript path. A local alias does not change the
+qualified names in the Java output.
+
+```mlscript
+import "./java.mls" as jdk
+open jdk.lang.{ Integer, StringBuilder }
+fun parse(s: StringBuilder): Int = Integer.parseInt(s.toString())
+```
+
+Within a `declare module`, nested modules name packages or static members,
+classes name JVM types, and an `object` denotes a Scala singleton accessed
+through `MODULE$`. Declare a field with `val` and a zero-argument accessor
+with a parameterless `fun`. Call methods returning `void` as statements.
+A declarations-only file with no runtime dependencies needs no Java wrapper.
+
+The declarations describe the interface visible to MLscript. Put the actual
+classes on the class path for both `javac` and the JVM. The backend uses
+ordinary Java calls and relies on `javac` to check that the members exist
+and the calls type-check. See the [declaration worksheet](../hkmc2/shared/src/test/mlscript/slop/java/Declarations.mls)
+for the resulting Java, including a type alias for `ArrayList<Integer>`.
 
 ## Worksheets
 

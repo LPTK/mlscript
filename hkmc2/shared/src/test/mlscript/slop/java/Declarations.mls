@@ -1,0 +1,81 @@
+:.
+
+:sjava
+:expect 42
+import "../../../../test-fixtures/java/java.mls" as jdk
+open jdk.lang.{ Integer, StringBuilder }
+fun parse(s: StringBuilder): Int = Integer.parseInt(s.toString())
+let buf = new StringBuilder("4")
+parse(buf.append("2"))
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet1 {
+//│   private Worksheet1() {}
+//│   public static java.lang.StringBuilder buf;
+//│   public static Integer parse(java.lang.StringBuilder s$1) {
+//│     String tmp$2 = null;
+//│     tmp$2 = ((String) (Object) (((java.lang.StringBuilder) (Object) (s$1)).toString()));
+//│     return ((Integer) (Object) (java.lang.Integer.parseInt(tmp$2)));
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     java.lang.StringBuilder tmp$3 = null;
+//│     String tmp$4 = null;
+//│     Worksheet1.buf = ((java.lang.StringBuilder) (Object) (new java.lang.StringBuilder("4")));
+//│     tmp$3 = ((java.lang.StringBuilder) (Object) (((java.lang.StringBuilder) (Object) (Worksheet1.buf)).append("2")));
+//│     tmp$4 = ((String) (Object) (((java.lang.StringBuilder) (Object) (tmp$3)).toString()));
+//│     return java.lang.Integer.parseInt(tmp$4);
+//│   }
+//│ }
+//│ = 42
+
+:expect 34
+Integer.SIZE + buf.length
+//│ = 34
+
+:expect true
+fun isBuilder(value: Any): Bool = value is StringBuilder
+isBuilder(buf)
+//│ = true
+
+:expect 1
+buf.setLength(1)
+buf.length
+//│ = 1
+
+:sjava
+:expect 42
+type Numbers = jdk.util.ArrayList[Int]
+fun first(values: Numbers): Int = values.get(0)
+let ns = new jdk.util.ArrayList[Int]()
+ns.add(42)
+first(ns)
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet5 {
+//│   private Worksheet5() {}
+//│   public static java.util.ArrayList ns;
+//│   public static Integer first(java.util.ArrayList<Integer> values$1) {
+//│     return ((Integer) (Object) (((java.util.ArrayList) (Object) (values$1)).get(0)));
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     java.util.ArrayList values$2 = null;
+//│     Worksheet5.ns = ((java.util.ArrayList) (Object) (new java.util.ArrayList()));
+//│     ((java.util.ArrayList) (Object) (Worksheet5.ns)).add(42);
+//│     values$2 = Worksheet5.ns;
+//│     return ((Integer) (Object) (((java.util.ArrayList) (Object) (values$2)).get(0)));
+//│   }
+//│ }
+//│ = 42
+
+:ge
+declare module id"bad.path" {
+  fun test(): Int
+}
+id"bad.path".test()
+//│ ╔══[COMPILATION ERROR] 'bad.path' is not a Java identifier
+//│ ║  l.+1: 	declare module id"bad.path" {
+//│ ╙──      	               ^^^^^^^^^^^^

@@ -1,0 +1,25 @@
+#lang(0.3.x)
+
+declare module java {
+  module lang {
+    module Integer {
+      fun parseInt(value: Str): Int
+      val SIZE: Int
+    }
+    class StringBuilder {
+      constructor(text: Str)
+      fun append(text: Str): StringBuilder
+      fun setLength(n: Int)
+      fun length: Int
+      fun toString(): Str
+    }
+  }
+
+  module util {
+    class ArrayList[A] {
+      constructor()
+      fun add(value: A): Bool
+      fun get(index: Int): A
+    }
+  }
+}

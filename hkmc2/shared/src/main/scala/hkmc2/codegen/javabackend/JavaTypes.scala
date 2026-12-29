@@ -57,24 +57,29 @@ private final class JavaTypes(nameOf: Symbol => Opt[Str])(using ctx: Ctx, state:
     case _ => "Object"
 
   private def signature(term: Term, bound: Set[VarSymbol]): Opt[JavaType] =
-    def read(res: TypeResolution, args: Ls[TypeArgumentResolution], seen: Set[TypeResolution]): Opt[JavaType] =
+    def read(res: TypeResolution, args: Ls[TypeArgumentResolution], seen: Set[TypeResolution],
+        expandAlias: Bool): Opt[JavaType] =
       if seen(res) then N
       else res.shapes.toList match
-        // Only generated classes have the source's generic arity. A built-in such
+        // Generated and declared classes have the source's generic arity. A built-in such
         // as Array[T] can have a non-generic representation in the Java runtime.
         case TypeShape.Nominal(cls) :: Nil if args.nonEmpty && cls.tparams.length == args.length =>
           nameOf(cls.sym).map: name =>
             val params = args.iterator.map:
-              case TypeArgumentResolution.Type(arg) => read(arg, Nil, seen + res).fold("?")(_.signature)
+              case TypeArgumentResolution.Type(arg) => read(arg, Nil, seen + res, expandAlias).fold("?")(_.signature)
               case _ => "?"
             JavaType(name, name + params.mkString("<", ", ", ">"))
         case TypeShape.Nominal(cls) :: Nil => nominal(cls.sym).map(JavaType.plain)
         case TypeShape.Parameter(symbol = v) :: Nil if args.isEmpty && bound(v) =>
           S(JavaType("Object", JavaNames.identifier(v.nme)))
-        case TypeShape.Reference(base = base) :: Nil => read(base, args, seen + res)
-        case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res)
+        case TypeShape.Reference(base = base) :: Nil => read(base, args, seen + res, expandAlias)
+        // Expand one alias per path. Repeatedly substituting a shared alias
+        // such as Pair[Previous, Previous] can produce exponentially large headers.
+        case TypeShape.Alias(_, S(body)) :: Nil if args.isEmpty && expandAlias =>
+          read(body, Nil, seen + res, expandAlias = false)
+        case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res, expandAlias)
         case _ => N
-    term.typeInterpretation.flatMap(read(_, Nil, Set.empty))
+    term.typeInterpretation.flatMap(read(_, Nil, Set.empty, expandAlias = true))
 
   /** Only retain type parameters bound by this header or its enclosing class. Rewrites
     * may have specialized a slot or lifted it out of the source binder's scope. */

@@ -13,7 +13,7 @@ object JavaCompiler:
   val packageName = "mlscript.generated"
   final case class Source(name: Str, text: Str)
 
-  /** Emit a self-contained set of Java sources for this entry point. Keep generated
+  /** Emit Java sources for this entry point and its MLscript dependencies. Keep generated
     * files in the build tree so a hand-written Java file beside an input is safe. */
   def compile(file: io.Path, artifact: Artifact, report: io.Path => Raise)(using CompilerCtx): Bool =
     val session = new Session
@@ -28,45 +28,59 @@ object JavaCompiler:
     * and diamond imports share one Java class and one initialization. */
   final class Session:
     private val names = mutable.HashMap.empty[Symbol, Str]
-    private val compiled = mutable.HashMap.empty[Artifact, Str]
+    private val compiled = mutable.HashMap.empty[Artifact, Ls[Str]]
     private val outputs = mutable.ArrayBuffer(JavaRuntime.source)
     // The output directory may be on a case-insensitive filesystem.
     private val filenames = mutable.HashSet(JavaRuntime.source.name.toLowerCase)
     def sources: collection.IndexedSeq[Source] = outputs
 
-    def module(file: io.Path, art: Artifact, report: io.Path => Raise): Opt[Str] =
+    /** Return the class to initialize, or an empty list for a declaration file
+      * with no runtime dependencies. A failed compilation returns None. */
+    def module(file: io.Path, art: Artifact, report: io.Path => Raise): Opt[Ls[Str]] =
       if art.hasErrors || art.profile.backend != Backend.Java then N
       else compiled.get(art).orElse:
-        val dependencies = art.sourceImports.map(d => module(d.path, d.artifact, report))
-        if dependencies.exists(_.isEmpty) then N
-        else
-          val name = JavaNames.identifier(file.baseName) + "Module"
-          val preserved: Set[ScopedSymbol] = art.ir.main match
-            case Scoped(syms, _) => syms.toSet
-            case _ => Set.empty
-          emit(name, art.ir, preserved, dependencies.flatten.distinct, art.sourceImports.map(_.sym).toSet)(
-            using art.ctx, art.state, report(file)).map: _ =>
-            compiled(art) = name
-            name
+        given Ctx = art.ctx
+        given State = art.state
+        given Raise = report(file)
+        dependencies(art.ir, art.sourceImports, report).flatMap: deps =>
+          val (preserved, body) = art.ir.main match
+            case Scoped(syms, body) => (syms.toSet, body)
+            case body => (Set.empty[ScopedSymbol], body)
+          // Keep an initializer for side-effecting imports, even if the importing
+          // file contains only declarations. This keeps one edge per direct import.
+          val result = if body.isEmpty && deps.isEmpty then S(Nil)
+            else
+              val name = JavaNames.identifier(file.baseName) + "Module"
+              emit(name, art.ir, preserved, deps).map(_ => name :: Nil)
+          result.foreach(compiled(art) = _)
+          result
+
+    private def dependencies(program: Program, imports: Ls[CompilerCache.SourceImport], report: io.Path => Raise)
+        (using State, Raise): Opt[Ls[Str]] =
+      val symbols = imports.iterator.map(_.sym).toSet
+      program.imports.find(i => i.local != State.runtimeSymbol && !symbols(i.local)) match
+        case S(imp) =>
+          raise(ErrorReport(msg"The Java backend requires an MLscript source import" -> imp.local.toLoc :: Nil,
+            source = Diagnostic.Source.Compilation))
+          N
+        case N =>
+          val linked = imports.map(d => module(d.path, d.artifact, report))
+          Option.when(linked.forall(_.nonEmpty))(linked.iterator.flatMap(_.iterator.flatten).distinct.toList)
 
     /** Each worksheet block has a distinct class. Initializing it runs only that block. */
     def worksheet(program: Program, preserved: Set[ScopedSymbol], imports: Ls[CompilerCache.SourceImport])
         (using Ctx, State, Raise): Opt[Source] =
-      val dependencies = imports.map(d => module(d.path, d.artifact, _ => summon[Raise]))
-      if dependencies.exists(_.isEmpty) then N
-      else emit("Worksheet" + outputs.size, program, preserved, dependencies.flatten.distinct, imports.map(_.sym).toSet)
+      dependencies(program, imports, _ => summon[Raise]).flatMap: deps =>
+        emit("Worksheet" + outputs.size, program, preserved, deps)
 
-    private def emit(name: Str, program: Program, preserved: Set[ScopedSymbol], dependencies: Ls[Str],
-        imports: Set[ImportSymbol])(using Ctx, State, Raise): Opt[Source] = boundary:
+    private def emit(name: Str, program: Program, preserved: Set[ScopedSymbol], dependencies: Ls[Str])
+        (using Ctx, State, Raise): Opt[Source] = boundary:
       def reject(message: Message, loc: Opt[Loc]): Nothing =
         raise(ErrorReport(message -> loc :: Nil, source = Diagnostic.Source.Compilation))
         break(N)
       val filename = name.toLowerCase
       if filenames(filename) then
         reject(msg"Multiple inputs would define the same Java class '$name'", N)
-      program.imports.foreach: imp =>
-        if imp.local != State.runtimeSymbol && !imports(imp.local) then
-          reject(msg"The Java backend requires an MLscript source import", imp.local.toLoc)
       val builder = new JavaBuilder(name, names, reject)
       val out = Source(name, builder.program(program.main, preserved, dependencies))
       names ++= builder.exports

@@ -16,7 +16,27 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
   import JavaNames.*, TypedBackend.*
 
   val exports = mutable.HashMap.empty[Symbol, Str]
-  private def lookup(sym: Symbol): Opt[Str] = exports.get(sym).orElse(imported.get(sym))
+
+  // A declaration names an existing JVM symbol. Escaped MLscript identifiers
+  // must be a single Java name here, since no generated declaration can rename it.
+  private def hostIdentifier(sym: Symbol): Str =
+    val id = sym.nme
+    if id.isEmpty || id.head.isDigit || !id.forall(c => c.isLetterOrDigit || c == '_' || c == '$') then
+      reject(msg"'${sym.nme}' is not a Java identifier", sym.toLoc)
+    id
+
+  // Lowering erases declarations. Follow the declaration owners across imports
+  // so aliases and opened packages always resolve to the original JVM path.
+  private def hostName(cls: InnerSymbol): Str =
+    val prefix = cls.asDefnSym.defn.flatMap(_.owner).fold("")(outer => hostName(outer) + ".")
+    val suffix = if cls.asObj.isDefined then "$" else ""
+    prefix + hostIdentifier(cls) + suffix
+
+  private def lookup(sym: Symbol): Opt[Str] =
+    exports.get(sym).orElse(imported.get(sym)).orElse:
+      sym match
+        case cls: BaseTypeSymbol if cls.defn.exists(Inheritance.isExternal) => S(hostName(cls))
+        case _ => N
   private def name(sym: Symbol): Str = lookup(sym).getOrElse:
     reject(msg"The Java backend has no binding for '${sym.nme}'", sym.toLoc)
   private val types = new JavaTypes(lookup)
@@ -37,7 +57,11 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     result
 
   private def owner(sym: Opt[InnerSymbol]): Str = sym.fold(unit)(name)
-  private def member(sym: TermSymbol): Str = identifier(sym.nme)
+  private def member(sym: TermSymbol): Str =
+    if sym.defn.exists(Inheritance.isExternal) then hostIdentifier(sym) else identifier(sym.nme)
+  private def hostCall(call: Call): Bool = call.fun.targetSymbol.exists:
+    case f: TermSymbol if f.k == syntax.Fun => f.defn.exists(Inheritance.isExternal)
+    case _ => false
   private def visibility(sym: TermSymbol): Str =
     if sym.isPrivate || sym.isExplicitlyPrivate then "private " else "public "
 
@@ -223,7 +247,9 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       case Value.Lit(Tree.BoolLit(_)) => tpe == "Boolean"
       case Cast(_, target, _) => types.raw(S(target)) == tpe
       case Call(fun, _) => fun.targetSymbol.exists:
-        case f: TermSymbol if f.k == syntax.Fun => types.raw(f.declaredResultType) == tpe
+        // A JVM method may erase a more precise Scala result to a supertype.
+        case f: TermSymbol if f.k == syntax.Fun && !f.defn.exists(Inheritance.isExternal) =>
+          types.raw(f.declaredResultType) == tpe
         case _ => false
       case _ => false
 
@@ -235,7 +261,9 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     private def self(sym: InnerSymbol): Str =
       if receiver.contains(sym) then "this"
       else if sym == ctx.builtins.Unit then "MlsRuntime.Unit.INSTANCE"
-      else if sym.asObj.isDefined then name(sym) + ".$instance"
+      else if sym.asObj.isDefined then
+        // Scala emits a singleton class with a static MODULE$ field.
+        name(sym) + (if sym.asDefnSym.defn.exists(Inheritance.isExternal) then ".MODULE$" else ".$instance")
       else reject(msg"Java cannot access this enclosing receiver", sym.toLoc)
 
     private def variable(sym: ScopedSymbol): Str = lookup(sym).getOrElse:
@@ -280,8 +308,13 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       ps.lazyZip(padded).map((p, a) => slot(a.value, types.raw(p.sym.erasedType)))
 
     private def construct(cls: BaseTypeSymbol, args: Ls[Arg], loc: Opt[Loc]): Str =
-      val decl = cls.irClsLikeDefn.getOrElse(reject(msg"Java cannot construct '${cls.nme}'", loc))
-      s"new ${name(cls)}(${arguments(args, classParams(decl), loc).mkString(", ")})"
+      val params = cls.irClsLikeDefn match
+        case S(decl) => classParams(decl)
+        case N => cls.defn match
+          case S(cd: ClassDef) if Inheritance.isExternal(cd) =>
+            (cd.paramsOpt.toList ::: cd.auxParams).flatMap(ps => fixedParams(LoweredParamList.callingConvention(ps)))
+          case _ => reject(msg"Java cannot construct '${cls.nme}'", loc)
+      s"new ${name(cls)}(${arguments(args, params, loc).mkString(", ")})"
 
     private def operator(op: Str, args: Ls[Arg], loc: Opt[Loc]): Str =
       def number(s: Str): Str = cast(s, "Number")
@@ -438,6 +471,10 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
           prefix = "else "
         val otherwise = dflt.forall(d => if arms.isEmpty then block(d) else section("else")(block(d)))
         (completes || otherwise) && block(rest)
+      case Assign(NoSymbol, call: Call, rest) if hostCall(call) =>
+        // JVM procedures return void and cannot be passed to discard.
+        line(s"${result(call)};")
+        block(rest)
       case Assign(NoSymbol, rhs, rest) =>
         line(s"MlsRuntime.discard(${result(rhs)});")
         block(rest)
