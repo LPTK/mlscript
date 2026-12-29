@@ -19,13 +19,21 @@ given CompilerCtx = CompilerCtx.fresh(fs, paths, defaults, parserFactory = Decen
 new MLsCompiler(report.mkRaise).compileModule(file)
 ```
 
-From the repository root, use the SBT shell to run the examples.
+From the repository root, use the SBT shell to run the examples and draw the
+grammar. Rendering uses Node and the railway library vendored with the parsing
+example.
 
 ```text
 ctest
 sdtest slop/descent
 hkmc2Bootstrap/testOnly hkmc2.syntax.DecentParserTest
+hkmc2Bootstrap/runMain hkmc2.syntax.descent.GrammarDiagrams
 ```
+
+Open `hkmc2Bootstrap/target/railways/index.html`. Follow a green box to its rule
+or use the SVG link to open an individual diagram. The renderer reads the same
+production tables as the parser. An optional directory argument changes the
+output location.
 
 The [worksheets](../hkmc2/shared/src/test/mlscript/slop/descent) use this
 frontend for each input block. `:parseOnly` shows the trees and `:java` runs the
