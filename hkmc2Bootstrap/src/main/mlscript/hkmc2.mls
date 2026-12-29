@@ -1,0 +1,143 @@
+#lang(0.3.x)
+
+import "./scala.mls"
+open scala.{ Tuple2, Option, Function0, Function1 }
+open scala.collection.immutable.{ List }
+
+// These declarations describe the compiler's existing JVM classes. Parameterless
+// functions here are Scala accessors, including the fields of case classes.
+declare module hkmc2 {
+  class Loc
+
+  module syntax {
+    type Tokens = List[Tuple2[Stroken, Loc]]
+    type Nodes = List[Tree]
+    type Grammar = ParseRule[Tree]
+
+    open class Stroken
+    object SPACE extends Stroken
+    object COMMA extends Stroken
+    object NEWLINE extends Stroken
+    class IDENT extends Stroken {
+      fun name: Str
+      fun symbolic: Bool
+    }
+    class SELECT extends Stroken {
+      fun name: Str
+      fun dynamic: Bool
+    }
+    class LITVAL extends Stroken {
+      fun value: Literal
+    }
+    class Literal {
+      fun asTree: Tree
+    }
+    class BRACKETS extends Stroken {
+      fun k: BracketKind
+    }
+    open class BracketKind
+    module BracketKind {
+      object Indent extends BracketKind
+      object Curly extends BracketKind
+      object Square extends BracketKind
+      object Angle extends BracketKind
+      object Round extends BracketKind
+    }
+
+    open class Tree {
+      fun withLoc(loc: Option[Loc]): Tree
+    }
+    module Tree {
+      // Scala exposes its enum cases to Java through their companion factories.
+      class Ident extends Tree {
+        fun name: Str
+      }
+      module Ident {
+        fun apply(text: Str): Ident
+      }
+      module Def {
+        fun apply(lhs: Tree, rhs: Tree): Tree
+      }
+      class Sel extends Tree {
+        fun name: Ident
+      }
+      module Sel {
+        fun apply(lhs: Tree, field: Ident): Tree
+      }
+      module DynAccess {
+        fun apply(lhs: Tree, field: Tree, dynamic: Bool): Tree
+      }
+      module OpApp {
+        fun apply(lhs: Tree, op: Tree, rhs: Nodes): Tree
+      }
+      module PrefixOpApp {
+        fun apply(op: Ident, rhs: Tree): Tree
+      }
+      module App {
+        fun apply(lhs: Tree, rhs: Tree): Tree
+      }
+      module Tup {
+        fun apply(args: Nodes): Tree
+      }
+    }
+
+    class Keyword {
+      fun name: Str
+      fun leftPrecOrMin: Int
+      fun rightPrecOrMin: Int
+      fun rightPrec: Option[Int]
+    }
+    module Keyword {
+      fun all: scala.collection.Map[Str, Keyword]
+    }
+
+    class ParseRules {
+      fun prefixRules: Grammar
+      fun prefixRulesAllowIndentedBlock: Grammar
+      fun infixRules: ParseRule[Function1[Tree, Tree]]
+    }
+    class ParseRule[A] {
+      fun kwAlts: scala.collection.Map[Str, Any]
+      fun getKwAlt(kw: Keyword, loc: Option[Loc]): Option[ParseRule[A]]
+      fun emptyAlt: Option[Function0[A]]
+      fun exprAlt: Option[Any]
+      fun blkAlt: Option[Any]
+    }
+
+    module Parser {
+      fun SelPrec: Int
+      fun AppPrec: Int
+      fun opPrec(name: Str): Tuple2[Int, Int]
+      fun isKey(id: IDENT, rest: Tokens): Bool
+      fun bracketContents(group: BRACKETS): Tokens
+      fun annotate(annotations: Nodes, tree: Tree): Tree
+    }
+
+    class BootstrapParser {
+      fun rules: ParseRules
+      fun current: Tokens
+      fun skipSpaces(): Tokens
+      fun advance()
+      fun errExpr: Tree
+      fun expected[A](rule: ParseRule[A], input: Tokens)
+      fun afterExpr[A](rule: ParseRule[A], lhs: Tree, prec: Int, lines: Bool): Option[A]
+      fun blockRule[A](rule: ParseRule[A], input: Tokens, prec: Int): Option[A]
+      fun nestedRule[A](rule: ParseRule[A], input: Tokens, prec: Int): Option[A]
+      fun prefixBlock(rule: Grammar, input: Tokens): Tree
+      fun annotation(input: Tokens): Tree
+      fun loneAnnotation(grammar: Grammar, tree: Tree): Tree
+      fun nestedStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+      fun keywordStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+      fun prefixedStatements(input: Tokens, sub: Grammar, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
+      fun startsPrefixOperand(input: Tokens): Bool
+      fun operatorArgs(rhs: Tree): Nodes
+      fun operatorBlock(input: Tokens): Tree
+      fun typeApplication(lhs: Tree, input: Tokens): Tree
+      fun bracketedBlock(group: BRACKETS): Nodes
+      fun blockMaybeIndented: Nodes
+      fun specialAtom(prec: Int, lines: Bool): Tree
+      fun specialContinuation(lhs: Tree, prec: Int, lines: Bool, spaces: Bool): Tree
+      fun exprJuxImpl(lhs: Tree, prec: Int, lines: Bool): Tree
+    }
+  }
+}

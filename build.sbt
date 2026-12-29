@@ -204,6 +204,8 @@ lazy val hkmc2MostTests = project.in(file("hkmc2MostTests"))
     ).value
   )
 
+lazy val updateBootstrapJava = taskKey[Unit]("Refresh the checked-in Java sources of the bootstrap parser")
+
 // Compile the MLscript parser with the existing compiler before compiling its Scala
 // adapter. The compiler itself remains independent of the generated classes.
 lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
@@ -219,6 +221,13 @@ lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
         Seq(input.getAbsolutePath, output.getAbsolutePath), streams.value.log).get
       IO.readLines(output / "sources.txt").map(file)
     }.taskValue,
+    updateBootstrapJava := {
+      val output = (Test / sourceDirectory).value / "golden" / "mlscript" / "generated"
+      IO.createDirectory(output)
+      (Compile / managedSources).value.filter(_.getName.endsWith(".java")).foreach { source =>
+        IO.copyFile(source, output / source.getName)
+      }
+    },
   )
 
 lazy val hkmc2AllTests = project.in(file("hkmc2AllTests"))

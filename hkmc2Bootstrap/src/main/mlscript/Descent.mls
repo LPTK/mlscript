@@ -1,278 +1,291 @@
 #lang(0.3.x)
 #config(target: Java)
 
-// A grammar alternative retains its result type as it consumes a keyword or
-// expression. In particular, a rule for an infix continuation need not return a
-// tree. The host supplies the semantic actions and an error result of type Value.
-abstract class Rule[Tokens, Node, Value]() {
-  fun accepts(input: Tokens): Bool
-  fun keyword(input: Tokens): Rule[Tokens, Node, Value]
-  fun takesExpr(): Bool
-  fun afterExpr(tree: Node): Rule[Tokens, Node, Value]
-  fun takesBlock(): Bool
-  fun canContinue(): Bool
-  fun block(input: Tokens, prec: Int): Value
-  fun nested(input: Tokens, prec: Int): Value
-  fun finish(input: Tokens, skip: Bool): Value
-}
+import "./scala.mls"
+import "./hkmc2.mls"
+open scala.{ Option, Some }
+open scala.collection.immutable.{ Nil }
+open hkmc2.syntax.{ * }
+open BracketKind.{ Indent, Curly, Round, Square, Angle }
 
-// Tokens is a suffix of the bracketed lexer output. Keeping a suffix across
-// consume() preserves both the token and the location for its semantic action.
-// Grammar is the compiler rule type for tree-producing alternatives.
-abstract class Descent[Tokens, Node, Nodes, Grammar]() {
-  fun current(): Tokens
-  fun skipSpaces(): Tokens
-  fun consumeOne(): Tokens
-  fun tail(input: Tokens): Tokens
-  fun kind(input: Tokens): Str
-  fun contents(input: Tokens): Tokens
-  fun keywordName(input: Tokens): Str
-  fun rightPrec(input: Tokens, fallback: Int): Int
-  fun minPrec(): Int
-  fun prefix(): Grammar
-  fun expressionRule(): Grammar
-  fun action(grammar: Grammar): Rule[Tokens, Node, Node]
-  fun subrule(grammar: Grammar, input: Tokens): Grammar
+// A suffix of the bracketed lexer output retains the location of the token
+// across advance(). The fields of the pair are the original Stroken and Loc.
+fun token(input: Tokens): Stroken | null =
+  if input.isEmpty then null else input.head._1
 
-  fun continueExpr(tree: Node, prec: Int, lines: Bool): Node
-  fun prefixBlock(rule: Grammar, input: Tokens): Node
+fun isBlock(t: Stroken | null): Bool =
+  if t is BRACKETS as group and group.k is (Indent | Curly) then true else false
 
-  fun isBlock(input: Tokens): Bool =
-    if kind(input) is ("indent" | "curly") then true else false
+fun separator(t: Stroken | null, lines: Bool): Bool =
+  if t is
+    COMMA then true
+    NEWLINE then lines
+    else false
 
-  fun expr(prec: Int, lines: Bool): Node =
-    let start = parseRule(prec, action(expressionRule()), lines)
-    continueExpr(start, prec, lines)
+fun bindingPower(kw: Keyword): Int =
+  if kw.rightPrec.isDefined then kw.rightPrec.get else 1
 
-  fun tryExpr[V](prec: Int, rule: Rule[Tokens, Node, V], lines: Bool): V =
-    if rule.takesExpr() then
-      let tree = primary(prec, lines)
-      parseRule(prec, rule.afterExpr(tree), lines)
-    else rule.finish(current(), false)
+class Descent(parser: BootstrapParser) {
+  fun tree(result: Option[Tree]): Tree =
+    if result.isDefined then result.get else parser.errExpr
 
-  fun parseRule[V](prec: Int, rule: Rule[Tokens, Node, V], lines: Bool): V =
-    let input = skipSpaces()
-    if kind(input) is
-      "end" then rule.finish(input, false)
-      "newline" | "comma" then
+  fun expr(prec: Int, lines: Bool): Tree =
+    let start = parseRule(prec, parser.rules.prefixRulesAllowIndentedBlock, lines)
+    climb(tree(start), prec, lines, true)
+
+  fun finish[A](rule: ParseRule[A], input: Tokens, skip: Bool): Option[A] =
+    if rule.emptyAlt.isDefined then new Some(rule.emptyAlt.get.apply())
+    else
+      if skip do parser.advance()
+      parser.expected(rule, input)
+      Option.empty()
+
+  fun tryExpr[A](prec: Int, rule: ParseRule[A], lines: Bool): Option[A] =
+    if rule.exprAlt.isDefined then parser.afterExpr(rule, primary(prec, lines), prec, lines)
+    else finish(rule, parser.current, false)
+
+  // The result type stays attached to the compiler's grammar as we consume
+  // alternatives. An infix continuation, for example, returns a function.
+  fun parseRule[A](prec: Int, rule: ParseRule[A], lines: Bool): Option[A] =
+    let input = parser.skipSpaces()
+    let t = token(input)
+    if t is
+      null then finish(rule, input, false)
+      NEWLINE | COMMA then
         // An expected clause such as else can follow a newline even inside
         // parentheses, where newlines cannot separate list elements.
-        if rule.accepts(tail(input)) then
-          consumeOne()
+        if token(input.tail) is IDENT as id and rule.kwAlts.contains(id.name) then
+          parser.advance()
           parseRule(prec, rule, lines)
-        else rule.finish(input, false)
-      "keyword" then
+        else finish(rule, input, false)
+      IDENT as id then
+        let found = Keyword.all.get(id.name)
         if
-          keywordName(input) is ":" then tryExpr(prec, rule, lines)
-          keywordName(input) is "=" and rule.takesExpr() and rule.accepts(input) is false then
+          Parser.isKey(id, input.tail) || found.isEmpty || id.name === ":" then tryExpr(prec, rule, lines)
+          id.name is "=" and rule.exprAlt.isDefined and rule.kwAlts.contains("=") is false then
             tryExpr(prec, rule, lines)
-          rule.accepts(input) then
-            consumeOne()
-            let rest = rule.keyword(input)
-            let p = rightPrec(input, 1)
-            let next = skipSpaces()
-            if isBlock(next) and rest.takesBlock() is false then
-              consumeOne()
-              rest.nested(next, p)
-            else parseRule(p, rest, lines)
-          rule.takesExpr() then
-            consumeOne()
-            if action(prefix()).accepts(input) then
-              let grammar = subrule(prefix(), input)
-              let start = action(grammar)
-              let next = skipSpaces()
-              // End-only rules such as true must leave an indented then/else
-              // for the enclosing conditional.
-              let tree = if isBlock(next) and start.takesBlock() is false and start.canContinue() then
-                consumeOne()
-                prefixBlock(grammar, next)
-              else parseRule(rightPrec(input, minPrec()), start, lines)
-              let lhs = continueExpr(tree, prec, lines)
-              parseRule(prec, rule.afterExpr(lhs), lines)
-            else rule.finish(input, true)
-          else rule.finish(input, true)
-      "indent" | "curly" then
-        if rule.takesBlock() then
-          consumeOne()
-          rule.block(input, prec)
+          else parseKeyword(prec, rule, lines, input, found.get)
+      BRACKETS as group and isBlock(group) then
+        if rule.blkAlt.isDefined then
+          parser.advance()
+          parser.blockRule(rule, input, prec)
         else
-          let first = contents(input)
-          if
-            kind(first) is "literal" then
-              consumeOne()
-              rule.nested(input, prec)
-            kind(first) is ("keyword" | "ident" | "key" | "operator" | "annotation") and (rule.accepts(first) || rule.takesExpr()) then
-              consumeOne()
-              rule.nested(input, prec)
-            else rule.finish(input, true)
-      "ident" | "key" | "operator" | "annotation" then tryExpr(prec, rule, lines)
+          let first = token(Parser.bracketContents(group))
+          if first is
+            LITVAL then
+              parser.advance()
+              parser.nestedRule(rule, input, prec)
+            IDENT as head and (rule.kwAlts.contains(head.name) || rule.exprAlt.isDefined) then
+              parser.advance()
+              parser.nestedRule(rule, input, prec)
+            else finish(rule, input, true)
       else tryExpr(prec, rule, false)
 
-  fun emptyList(): Nodes
-  fun prepend(tree: Node, rest: Nodes): Nodes
-  fun append(left: Nodes, right: Nodes): Nodes
-  fun annotateAll(annotations: Nodes, tree: Node): Node
-  fun definition(lhs: Node, rhs: Node): Node
-  fun annotation(input: Tokens): Node
-  fun loneAnnotation(grammar: Grammar, tree: Node): Node
-  fun nestedStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
-  fun keywordStatements(input: Tokens, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
-  fun prefixedStatements(input: Tokens, sub: Grammar, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes
-  fun unexpected(grammar: Grammar, input: Tokens): Node
-
-  fun separator(input: Tokens, lines: Bool): Bool =
-    if kind(input) is
-      "comma" then true
-      "newline" then lines
-      else false
+  fun parseKeyword[A](prec: Int, rule: ParseRule[A], lines: Bool, input: Tokens, kw: Keyword): Option[A] =
+    let loc = new Some(input.head._2)
+    let alternative = rule.getKwAlt(kw, loc)
+    if
+      alternative.isDefined then
+        parser.advance()
+        let rest = alternative.get
+        let p = bindingPower(kw)
+        let next = parser.skipSpaces()
+        if isBlock(token(next)) and rest.blkAlt.isEmpty then
+          parser.advance()
+          parser.nestedRule(rest, next, p)
+        else parseRule(p, rest, lines)
+      rule.exprAlt.isDefined then
+        parser.advance()
+        let prefix = parser.rules.prefixRules.getKwAlt(kw, loc)
+        if prefix.isDefined then
+          let start = prefix.get
+          let next = parser.skipSpaces()
+          // End-only rules such as true must leave an indented then/else
+          // for the enclosing conditional.
+          let lhs = if isBlock(token(next)) and start.blkAlt.isEmpty and (start.kwAlts.nonEmpty || start.exprAlt.isDefined) then
+            parser.advance()
+            parser.prefixBlock(start, next)
+          else tree(parseRule(kw.rightPrecOrMin, start, lines))
+          parser.afterExpr(rule, climb(lhs, prec, lines, true), prec, lines)
+        else finish(rule, input, true)
+      else finish(rule, input, true)
 
   fun more(grammar: Grammar, lines: Bool): Nodes =
-    if separator(skipSpaces(), lines) then
-      consumeOne()
-      statements(grammar, emptyList(), lines)
-    else emptyList()
+    if separator(token(parser.skipSpaces()), lines) then
+      parser.advance()
+      statements(grammar, Nil, lines)
+    else Nil
 
   // Definitions can have a keyword, selection, or parenthesized expression
   // on the left, including inside a set block.
-  fun entry(lhs: Node, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
-    let tree = if keywordName(current()) is "=" then
-      consumeOne()
-      definition(lhs, expr(1, lines))
+  fun entry(lhs: Tree, grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
+    let result = if token(parser.current) is IDENT as id and id.name is "=" then
+      parser.advance()
+      Tree.Def.apply(lhs, expr(1, lines))
     else lhs
-    prepend(annotateAll(annotations, tree), more(grammar, lines))
+    let annotated = Parser.annotate(annotations, result)
+    more(grammar, lines).prepended(annotated)
 
   fun statements(grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
-    let input = current()
+    let input = parser.current
+    let t = token(input)
     if
-      kind(input) is "end" then emptyList()
-      separator(input, lines) || kind(input) === "space" then
-        consumeOne()
+      input.isEmpty then Nil
+      separator(t, lines) || t === SPACE then
+        parser.advance()
         statements(grammar, annotations, lines)
-      kind(input) is "indent" then
-        consumeOne()
-        let group = nestedStatements(input, grammar, annotations, true)
-        append(group, more(grammar, lines))
-      kind(input) is "annotation" then
-        let a = annotation(input)
-        if kind(skipSpaces()) is "end" then prepend(loneAnnotation(grammar, a), emptyList())
-        else statements(grammar, prepend(a, annotations), lines)
-      kind(input) is "keyword" and keywordName(input) !== ":" and keywordName(input) !== "=" then
-        consumeOne()
-        let rule = action(grammar)
-        if rule.accepts(input) then
-          let sub = subrule(grammar, input)
-          let next = skipSpaces()
-          if isBlock(next) and action(sub).takesBlock() is false then
-            consumeOne()
-            let group = keywordStatements(next, sub, annotations, lines)
-            append(group, more(grammar, lines))
-          else
-            let head = parseRule(rightPrec(input, 1), action(sub), lines)
-            entry(continueExpr(head, 1, lines), grammar, annotations, lines)
-        else if rule.takesExpr() then
-          // Skip the same padding and delimited operand on failed alternatives
-          // as on success. Error nodes point at the first unconsumed token.
-          let next = skipSpaces()
-          if isBlock(next) do consumeOne()
-          if action(prefix()).accepts(input) then
-            let sub = subrule(prefix(), input)
-            if isBlock(next) then
-              if action(sub).takesBlock() then
-                prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
-              else
-                let group = prefixedStatements(next, sub, grammar, annotations, lines)
-                append(group, more(grammar, lines))
+      t is BRACKETS as br and br.k is Indent then
+        parser.advance()
+        let group = parser.nestedStatements(input, grammar, annotations, true)
+        group.appendedAll(more(grammar, lines))
+      t is IDENT as id and id.name is "@" and token(input.tail) is IDENT as next and next.symbolic is false then
+        let a = parser.annotation(input)
+        if parser.skipSpaces().isEmpty then Nil.prepended(parser.loneAnnotation(grammar, a))
+        else statements(grammar, annotations.prepended(a), lines)
+      t is IDENT as id and id.name !== ":" and id.name !== "=" and Parser.isKey(id, input.tail) is false then
+        let found = Keyword.all.get(id.name)
+        if found.isDefined then keywordEntry(grammar, annotations, lines, input, found.get)
+        else entry(tree(tryExpr(1, grammar, lines)), grammar, annotations, lines)
+      else entry(tree(tryExpr(1, grammar, lines)), grammar, annotations, lines)
+
+  fun keywordEntry(grammar: Grammar, annotations: Nodes, lines: Bool, input: Tokens, kw: Keyword): Nodes =
+    parser.advance()
+    let loc = new Some(input.head._2)
+    let alternative = grammar.getKwAlt(kw, loc)
+    if
+      alternative.isDefined then
+        let sub = alternative.get
+        let next = parser.skipSpaces()
+        if isBlock(token(next)) and sub.blkAlt.isEmpty then
+          parser.advance()
+          let group = parser.keywordStatements(next, sub, annotations, lines)
+          group.appendedAll(more(grammar, lines))
+        else
+          let head = tree(parseRule(bindingPower(kw), sub, lines))
+          entry(climb(head, 1, lines, true), grammar, annotations, lines)
+      grammar.exprAlt.isDefined then
+        // Skip the same padding and delimited operand on failed alternatives
+        // as on success. Error nodes point at the first unconsumed token.
+        let next = parser.skipSpaces()
+        let block = isBlock(token(next))
+        if block do parser.advance()
+        let prefix = parser.rules.prefixRules.getKwAlt(kw, loc)
+        if prefix.isDefined then
+          let sub = prefix.get
+          if block then
+            if sub.blkAlt.isDefined then unexpected(grammar, input, annotations, lines)
             else
-              let head = continueExpr(parseRule(1, action(sub), lines), 1, lines)
-              let tree = parseRule(1, rule.afterExpr(head), lines)
-              entry(tree, grammar, annotations, lines)
-          else prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
-        else prepend(annotateAll(annotations, unexpected(grammar, input)), more(grammar, lines))
-      else entry(tryExpr(1, action(grammar), lines), grammar, annotations, lines)
+              let group = parser.prefixedStatements(next, sub, grammar, annotations, lines)
+              group.appendedAll(more(grammar, lines))
+          else
+            let head = climb(tree(parseRule(1, sub, lines)), 1, lines, true)
+            let result = tree(parser.afterExpr(grammar, head, 1, lines))
+            entry(result, grammar, annotations, lines)
+        else unexpected(grammar, input, annotations, lines)
+      else unexpected(grammar, input, annotations, lines)
 
-  fun atom(input: Tokens): Node
-  fun name(input: Tokens): Str
-  fun selectionPrec(): Int
-  fun applicationPrec(): Int
-  fun leftPrec(input: Tokens): Int
-  fun opLeft(input: Tokens): Int
-  fun opRight(input: Tokens): Int
-  fun startsOperand(input: Tokens): Bool
-  fun unary(operator: Node, rhs: Node): Node
-  fun binary(lhs: Node, operator: Node, rhs: Node): Node
-  fun operatorBlock(input: Tokens): Node
-  fun select(lhs: Node, input: Tokens): Node
-  fun application(lhs: Node, input: Tokens): Node
-  fun infix(input: Tokens, lhs: Node): Rule[Tokens, Node, Node]
-  fun hasInfix(input: Tokens): Bool
-  fun specialAtom(prec: Int, lines: Bool): Node
-  fun specialContinuation(lhs: Node, prec: Int, lines: Bool, spaces: Bool): Node
-  fun regRef(lhs: Node): Bool
-  fun juxtapose(lhs: Node, prec: Int): Node
+  fun unexpected(grammar: Grammar, input: Tokens, annotations: Nodes, lines: Bool): Nodes =
+    parser.expected(grammar, input)
+    let error = Parser.annotate(annotations, parser.errExpr)
+    more(grammar, lines).prepended(error)
 
-  fun primary(prec: Int, lines: Bool): Node =
-    let input = skipSpaces()
-    if kind(input) is
-      "literal" | "key" | "ident" then
-        consumeOne()
-        climb(atom(input), prec, lines, true)
-      "operator" and name(input) !== ":" and name(input) !== "=" then
-        consumeOne()
-        let op = atom(input)
-        // A symbolic name followed by an argument list is an ordinary callee.
-        let tree = if startsOperand(skipSpaces()) then unary(op, expr(opRight(input), lines)) else op
-        climb(tree, prec, lines, true)
-      else specialAtom(prec, lines)
+  fun ident(name: Str, input: Tokens): Tree.Ident =
+    Tree.Ident.apply(name).withLoc(new Some(input.head._2))
+
+  fun primary(prec: Int, lines: Bool): Tree =
+    let input = parser.skipSpaces()
+    if token(input) is
+      LITVAL as literal then
+        parser.advance()
+        let atom = literal.value.asTree.withLoc(new Some(input.head._2))
+        climb(atom, prec, lines, true)
+      IDENT as id then
+        if
+          Parser.isKey(id, input.tail) then
+            parser.advance()
+            climb(ident(id.name, input), prec, lines, true)
+          Keyword.all.contains(id.name) then parser.specialAtom(prec, lines)
+          id.name is "@" and token(input.tail) is IDENT as next and next.symbolic is false then
+            parser.specialAtom(prec, lines)
+          else
+            parser.advance()
+            let op = ident(id.name, input)
+            // A symbolic name followed by an argument list is an ordinary callee.
+            let atom = if id.symbolic and parser.startsPrefixOperand(parser.skipSpaces()) then
+              Tree.PrefixOpApp.apply(op, expr(Parser.opPrec(id.name)._2, lines))
+            else op
+            climb(atom, prec, lines, true)
+      else parser.specialAtom(prec, lines)
 
   // Climb only across operators whose left precedence exceeds the current
   // threshold. The right precedence is independent for asymmetric operators.
   // Spaces after a qualified annotation separate it from its target.
-  fun climb(lhs: Node, prec: Int, lines: Bool, spaces: Bool): Node =
-    let input = current()
-    if kind(input) is
-      "end" then lhs
-      "space" and spaces and regRef(lhs) is false then
-        consumeOne()
-        climb(lhs, prec, lines, spaces)
-      "selection" and prec <= selectionPrec() then
-        consumeOne()
-        climb(select(lhs, input), prec, lines, spaces)
-      "typeArgs" then
-        consumeOne()
-        climb(application(lhs, input), prec, lines, spaces)
-      "round" and prec <= applicationPrec() then
-        consumeOne()
-        climb(application(lhs, input), prec, lines, spaces)
-      "keyword" and keywordName(input) is "of" and prec <= applicationPrec() then
-        consumeOne()
-        climb(application(lhs, input), prec, lines, spaces)
-      "keyword" and leftPrec(input) > prec and hasInfix(input) then
-        let rule = infix(input, lhs)
-        if rule.takesExpr() then
-          consumeOne()
-          let p = rightPrec(input, minPrec())
-          let rhs = expr(p, lines)
-          let combined = parseRule(p, rule.afterExpr(rhs), lines)
-          climb(combined, prec, lines, spaces)
-        else specialContinuation(lhs, prec, lines, spaces)
-      "operator" then
+  fun climb(lhs: Tree, prec: Int, lines: Bool, spaces: Bool): Tree =
+    let input = parser.current
+    if token(input) is
+      null then lhs
+      SPACE and spaces then
+        if lhs is Tree.Sel as sel and sel.name.name is "ref" then parser.specialContinuation(lhs, prec, lines, spaces)
+        else
+          parser.advance()
+          climb(lhs, prec, lines, spaces)
+      SELECT as sel and prec <= Parser.SelPrec then
+        parser.advance()
+        let field = ident(sel.name, input)
+        let next = if sel.dynamic then Tree.DynAccess.apply(lhs, field, true) else Tree.Sel.apply(lhs, field)
+        climb(next, prec, lines, spaces)
+      BRACKETS as group and group.k is (Square | Angle) then
+        parser.advance()
+        climb(parser.typeApplication(lhs, input), prec, lines, spaces)
+      BRACKETS as group and group.k is Round and prec <= Parser.AppPrec then
+        parser.advance()
+        let args = Tree.Tup.apply(parser.bracketedBlock(group)).withLoc(new Some(input.head._2))
+        climb(Tree.App.apply(lhs, args), prec, lines, spaces)
+      IDENT as id then
+        let found = Keyword.all.get(id.name)
         if
-          // These spellings also introduce projections, dynamic access or
-          // optional parameters. Their token splitting depends on source spans.
-          name(input) is ("::" | "!" | "?" | "?:") then specialContinuation(lhs, prec, lines, spaces)
-          opLeft(input) > prec then
-            consumeOne()
-            if separator(skipSpaces(), true) do consumeOne()
-            let next = skipSpaces()
-            let rhs = if isBlock(next) then
-              consumeOne()
-              operatorBlock(next)
-            else expr(opRight(input), lines)
-            climb(binary(lhs, atom(input), rhs), prec, lines, spaces)
-          else lhs
-      "ident" then juxtapose(lhs, prec)
+          found.isDefined then infix(lhs, prec, lines, spaces, input, found.get)
+          id.symbolic then operator(lhs, prec, lines, spaces, input, id.name)
+          else parser.exprJuxImpl(lhs, prec, false)
       // Quotes, arrows, layout-sensitive operator splits, and dynamic accesses
       // use the compiler's shared syntax handlers. Their recursive calls re-enter
       // this parser with the appropriate binding power.
-      else specialContinuation(lhs, prec, lines, spaces)
+      else parser.specialContinuation(lhs, prec, lines, spaces)
+
+  fun infix(lhs: Tree, prec: Int, lines: Bool, spaces: Bool, input: Tokens, kw: Keyword): Tree =
+    if
+      kw.name is "of" and prec <= Parser.AppPrec then
+        parser.advance()
+        let args = Tree.Tup.apply(parser.blockMaybeIndented)
+        climb(Tree.App.apply(lhs, args), prec, lines, spaces)
+      kw.name is ("=>" | "->") then parser.specialContinuation(lhs, prec, lines, spaces)
+      kw.leftPrecOrMin > prec then
+        let alternative = parser.rules.infixRules.getKwAlt(kw, new Some(input.head._2))
+        if alternative.isDefined and alternative.get.exprAlt.isDefined then
+          parser.advance()
+          let p = kw.rightPrecOrMin
+          let rhs = expr(p, lines)
+          let result = parser.afterExpr(alternative.get, rhs, p, lines)
+          if result.isDefined then climb(result.get.apply(lhs), prec, lines, spaces)
+          else parser.errExpr
+        else parser.specialContinuation(lhs, prec, lines, spaces)
+      else lhs
+
+  fun operator(lhs: Tree, prec: Int, lines: Bool, spaces: Bool, input: Tokens, name: Str): Tree =
+    // These spellings also introduce projections, dynamic access or
+    // optional parameters. Their token splitting depends on source spans.
+    if name is ("::" | "!" | "?" | "?:") then parser.specialContinuation(lhs, prec, lines, spaces)
+    else
+      let powers = Parser.opPrec(name)
+      if powers._1 > prec then
+        parser.advance()
+        if separator(token(parser.skipSpaces()), true) do parser.advance()
+        let next = parser.skipSpaces()
+        let rhs = if isBlock(token(next)) then
+          parser.advance()
+          parser.operatorBlock(next)
+        else expr(powers._2, lines)
+        let binary = Tree.OpApp.apply(lhs, ident(name, input), parser.operatorArgs(rhs))
+        climb(binary, prec, lines, spaces)
+      else lhs
 }

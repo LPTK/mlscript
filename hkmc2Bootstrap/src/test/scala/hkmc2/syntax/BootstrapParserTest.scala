@@ -11,7 +11,10 @@ import org.scalatest.funsuite.AnyFunSuite
   * grammar against the compiler's own tokens and compare the full parser contract. */
 class BootstrapParserTest extends AnyFunSuite:
   private val sources = os.pwd / "hkmc2" / "shared" / "src" / "test" / "mlscript-compile"
-  private val parser = os.pwd / "hkmc2Bootstrap" / "src" / "main" / "mlscript" / "Descent.mls"
+  private val bootstrap = os.pwd / "hkmc2Bootstrap" / "src"
+  private val parser = bootstrap / "main" / "mlscript" / "Descent.mls"
+  private val inputs = os.list(parser / os.up).filter(_.ext == "mls")
+  private lazy val generated = GenerateJava.sources(parser, Parser.Default).map(s => s.name + ".java" -> s.text).toMap
 
   private def check(file: os.Path, input: Str): Unit =
     val origin = Origin(file, 0, new FastParseHelpers(input))
@@ -39,8 +42,10 @@ class BootstrapParserTest extends AnyFunSuite:
       assert(t == u)
       compare(t, u)
 
-  test("parse the generated parser's own source"):
-    check(parser, os.read(parser))
+  test("parse the generated parser's own source and declarations"):
+    inputs.foreach: file =>
+      withClue(file.toString + "\n"):
+        check(file, os.read(file))
 
   test("parse all compilation fixtures"):
     os.walk(sources).filter(f => f.ext == "mls" && f.baseName.nonEmpty).sortBy(_.toString).foreach: file =>
@@ -65,12 +70,19 @@ class BootstrapParserTest extends AnyFunSuite:
       withClue(input + "\n"):
         check(parser, input)
 
+  test("match the checked-in Java sources of the bootstrap parser"):
+    val golden = bootstrap / "test" / "golden" / "mlscript" / "generated"
+    val names = if os.isDir(golden) then os.list(golden).filter(_.ext == "java").map(_.last).toSet else Set.empty[Str]
+    withClue("Run hkmc2Bootstrap/updateBootstrapJava and review the diff.\n"):
+      assert(names == generated.keySet)
+      generated.foreach: (name, text) =>
+        if os.read(golden / name) != text then fail(s"$name differs from the generated source")
+
   test("using the bootstrap parser for every compilation unit reproduces its own Java source"):
-    val initial = GenerateJava.sources(parser, Parser.Default)
     val dir = os.temp.dir()
     try
       val file = dir / parser.last
-      os.copy(parser, file)
+      inputs.foreach(src => os.copy(src, dir / src.last))
       val paths = TestFolders.compilerPaths(os.pwd)
       val defaults = Config.default(TestFolders.mainTestDir(os.pwd))
       given CompilerCtx = CompilerCtx.fresh(io.FileSystem.default, paths, defaults, BootstrapParser)
@@ -79,8 +91,8 @@ class BootstrapParserTest extends AnyFunSuite:
       def rebuild(): Unit =
         assert(compiler.compileModule(file))
         assert(!report.hasDiagnostics)
-        val outputs = os.walk(dir).filter(_.ext == "java").map(f => f.baseName -> os.read(f)).toMap
-        assert(outputs == initial.map(s => s.name -> s.text).toMap)
+        val outputs = os.walk(dir).filter(_.ext == "java").map(f => f.last -> os.read(f)).toMap
+        assert(outputs == generated)
       rebuild()
       // A cache hit must restore a missing output without changing the generated API.
       os.walk(dir).find(_.last == "DescentModule.java").foreach(os.remove(_))

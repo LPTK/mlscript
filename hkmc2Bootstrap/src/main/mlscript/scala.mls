@@ -1,0 +1,52 @@
+#lang(0.3.x)
+
+// Only the operations used by the grammar and the compiler's token stream.
+declare module scala {
+  class Tuple2[A, B] {
+    fun _1: A
+    fun _2: B
+  }
+
+  class Function0[A] {
+    fun apply(): A
+  }
+  class Function1[A, B] {
+    fun apply(arg: A): B
+  }
+
+  open class Option[A] {
+    fun isDefined: Bool
+    fun isEmpty: Bool
+    fun get: A
+  }
+  module Option {
+    fun empty[A](): Option[A]
+  }
+  class Some[A] extends Option[A] {
+    constructor(value: A)
+  }
+
+  module collection {
+    class Map[K, V] {
+      fun contains(key: K): Bool
+      fun get(key: K): Option[V]
+      fun nonEmpty: Bool
+    }
+
+    // SeqOps supplies the generic methods behind List's bridge methods.
+    // Use the same-element specialization, so the result collection is C.
+    open class SeqOps[A, CC, C] {
+      fun prepended(value: A): C
+      fun appendedAll(values: C): C
+    }
+
+    module immutable {
+      open class List[A] extends SeqOps[A, List, List[A]] {
+        fun isEmpty: Bool
+        fun head: A
+        fun tail: List[A]
+      }
+      object Nil extends List[Nothing]
+    }
+  }
+}

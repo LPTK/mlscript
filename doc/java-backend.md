@@ -148,11 +148,25 @@ SBT compiles the resulting Java sources alongside
 [BootstrapParser.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/BootstrapParser.scala).
 This ordering keeps the compiler build independent of its own generated parser.
 
-The source generator writes `DescentModule.java` and `MlsRuntime.java` under
-`hkmc2Bootstrap/target/scala-*/src_managed/main/mlscript/`. The Scala adapter
-imports `mlscript.generated.DescentModule.{Descent, Rule}` directly. For another
-entry point, run the same generator from the SBT shell. Pass the input path and
-an output directory dedicated to generated sources.
+The MLscript parser imports [hkmc2.mls](../hkmc2Bootstrap/src/main/mlscript/hkmc2.mls)
+and [scala.mls](../hkmc2Bootstrap/src/main/mlscript/scala.mls). These files
+declare the compiler and Scala library types that the grammar uses. For example,
+`parseRule[A]` consumes the compiler's `ParseRule[A]` and returns `scala.Option[A]`.
+The grammar matches tokens such as `IDENT` and `BRACKETS` directly, inspects
+`BracketKind` and builds trees through Scala's `Tree` factories. The Scala
+adapter imports `mlscript.generated.DescentModule.Descent` and constructs
+`new Descent(this)`.
+
+SBT compiles fresh Java sources from
+`hkmc2Bootstrap/target/scala-*/src_managed/main/mlscript/`. To review changes to
+code generation, the test compares the output with the checked-in
+[DescentModule.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/DescentModule.java)
+and [MlsRuntime.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/MlsRuntime.java).
+After an intentional change, run `hkmc2Bootstrap/updateBootstrapJava` in SBT,
+review the diff and commit the snapshots with the change.
+
+For another entry point, run the same generator from the SBT shell. Pass the
+input path and an output directory dedicated to generated sources.
 
 ```text
 hkmc2JVM/Test/runMain hkmc2.GenerateJava Example.mls target/example-java
@@ -180,10 +194,11 @@ so switching parsers cannot reuse another parser's trees.
 
 The MLscript code controls recursive descent through grammar alternatives,
 statements, definitions, annotations, primary expressions and precedence climbing.
-The host provides the existing lexer, bracketed tokens, grammar table, tree
-constructors and diagnostics. Specialized syntax such as quotation, arrows,
-dynamic access and layout-sensitive operator splits uses the Scala parser's
-handlers. Recursive calls from these handlers re-enter the generated code.
+The host provides the existing lexer, token cursor, grammar table, diagnostics
+and callbacks for alternatives with existential result types. The Scala parser
+handles specialized syntax such as quotation, arrows, dynamic access and
+layout-sensitive operator splits. Recursive calls from these handlers re-enter
+the generated code.
 The parser therefore accepts the compiler's own tokens and produces its existing
 trees without a conversion pass. It depends on the Scala host.
 
