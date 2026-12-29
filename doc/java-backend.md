@@ -159,11 +159,10 @@ adapter imports `mlscript.generated.DescentModule.Descent` and constructs
 
 SBT compiles fresh Java sources from
 `hkmc2Bootstrap/target/scala-*/src_managed/main/mlscript/`. To review changes to
-code generation, the test compares the output with the checked-in
+code generation, run `hkmc2Bootstrap/updateBootstrapJava` in SBT and inspect
+the Git diff of
 [DescentModule.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/DescentModule.java)
 and [MlsRuntime.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/MlsRuntime.java).
-After an intentional change, run `hkmc2Bootstrap/updateBootstrapJava` in SBT,
-review the diff and commit the snapshots with the change.
 
 For another entry point, run the same generator from the SBT shell. Pass the
 input path and an output directory dedicated to generated sources.

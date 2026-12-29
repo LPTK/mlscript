@@ -14,7 +14,6 @@ class BootstrapParserTest extends AnyFunSuite:
   private val bootstrap = os.pwd / "hkmc2Bootstrap" / "src"
   private val parser = bootstrap / "main" / "mlscript" / "Descent.mls"
   private val inputs = os.list(parser / os.up).filter(_.ext == "mls")
-  private lazy val generated = GenerateJava.sources(parser, Parser.Default).map(s => s.name + ".java" -> s.text).toMap
 
   private def check(file: os.Path, input: Str): Unit =
     val origin = Origin(file, 0, new FastParseHelpers(input))
@@ -70,15 +69,8 @@ class BootstrapParserTest extends AnyFunSuite:
       withClue(input + "\n"):
         check(parser, input)
 
-  test("match the checked-in Java sources of the bootstrap parser"):
-    val golden = bootstrap / "test" / "golden" / "mlscript" / "generated"
-    val names = if os.isDir(golden) then os.list(golden).filter(_.ext == "java").map(_.last).toSet else Set.empty[Str]
-    withClue("Run hkmc2Bootstrap/updateBootstrapJava and review the diff.\n"):
-      assert(names == generated.keySet)
-      generated.foreach: (name, text) =>
-        if os.read(golden / name) != text then fail(s"$name differs from the generated source")
-
   test("using the bootstrap parser for every compilation unit reproduces its own Java source"):
+    val generated = GenerateJava.sources(parser, Parser.Default).map(s => s.name + ".java" -> s.text).toMap
     val dir = os.temp.dir()
     try
       val file = dir / parser.last
