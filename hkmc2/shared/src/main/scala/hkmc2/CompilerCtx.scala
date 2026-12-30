@@ -36,7 +36,7 @@ class CompilerCtx(
       * so the identities of the symbols shared within a profile are independent of which
       * unit is compiled or imported first. */
     val rootConfig: Config,
-    // All artifacts in one cache must agree on the parser that produced their trees.
+    // All artifacts in one cache share the same fallback for pre-0.4 sources.
     val parserFactory: syntax.Parser.Frontend,
 ):
   private val outputHandler: DebugOutputHandler = importing match

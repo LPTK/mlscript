@@ -91,3 +91,41 @@ else -1
 when ready then run()
 //│ Parsed:
 //│ 	IfLike(Keywrd(keyword 'when'),InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))))
+
+// An aligned infix keyword continues the test, even inside a branch list.
+:expect 42
+if
+  42
+  is
+    n then n
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Block(List(InfixApp(IntLit(42),Keywrd(keyword 'is'),Block(List(InfixApp(Ident(n),Keywrd(keyword 'then'),Ident(n))))))))
+
+// A deeper group containing only a fallback has no test to continue.
+:pe
+:parseOnly
+if x then y
+  else z
+next()
+//│ ╔══[PARSE ERROR] Expected a comma or newline before indented block
+//│ ║  l.+2: 	  else z
+//│ ║        	^^^^^^^^
+//│ ║  l.+3: 	next()
+//│ ╙──      	^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),InfixApp(Ident(x),Keywrd(keyword 'then'),Ident(y)))
+//│ 	App(Ident(next),Tup(List()))
+
+:pe
+:parseOnly
+if x
+  else z
+next()
+//│ ╔══[PARSE ERROR] Expected a comma or newline before indented block
+//│ ║  l.+2: 	  else z
+//│ ║        	^^^^^^^^
+//│ ║  l.+3: 	next()
+//│ ╙──      	^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),Ident(x))
+//│ 	App(Ident(next),Tup(List()))

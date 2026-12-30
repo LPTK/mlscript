@@ -10,12 +10,4 @@ object SlopDiffTestState extends DiffTestRunner.State:
 
 class SlopDiffTestRunner
   extends DiffTestRunnerBase(SlopDiffTestState)
-  with ParallelTestExecution:
-
-  override protected def createDiffMaker(
-    path: os.Path, prelude: os.Path, predef: os.Path, name: String
-  ): DiffMaker =
-    if !path.startsWith(state.testDir / "descent") then super.createDiffMaker(path, prelude, predef, name)
-    else new MainDiffMaker(state.workingDir.toString, path, prelude, predef, name):
-      def cctx = SlopDiffTestState.cctx
-      override protected lazy val blockFrontend = syntax.descent.DecentParser
+  with ParallelTestExecution

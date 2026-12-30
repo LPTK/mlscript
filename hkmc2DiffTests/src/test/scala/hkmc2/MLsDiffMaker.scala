@@ -380,7 +380,8 @@ abstract class MLsDiffMaker extends DiffMaker:
     val fph = new FastParseHelpers(block)
     val origin = Origin(file, 0, fph)
     
-    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet, bangSelectors = syntax.Parser.Default.bangSelectors)
+    val (frontend, input) = syntax.Parser.prepare(origin, blockFrontend, dbgParsing.isSet, msg => output(msg))(
+      using summon[State], configModify(mkConfig), raise)
     
     // Stupid hack to ignore diff-test directives like `:ignore`
     def dropCrap(ts: Ls[syntax.Stroken -> Loc]): Ls[syntax.Stroken -> Loc] = ts match
@@ -402,15 +403,12 @@ abstract class MLsDiffMaker extends DiffMaker:
         dropCrap(rest.dropWhile(_._1 isnt syntax.NEWLINE).drop(1))
       case _ => ts
     
-    val tokens = dropCrap(lexer.bracketedTokens)
+    val tokens = dropCrap(input)
     
     if showParse.isSet || dbgParsing.isSet then
       output(syntax.Lexer.printTokens(tokens))
     
-    val rules = syntax.ParseRules()
-    val p = new syntax.Parser(origin, tokens, rules, raise, dbg = dbgParsing.isSet):
-      def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
-    val res = p.parseAll(p.block(allowNewlines = true))
+    val res = frontend.parse(origin, tokens, raise)
     val imprtSymbol =
       semantics.TopLevelSymbol("import#"+file.baseName)
     given Elaborator.Ctx = curCtx.nestLocal("import:"+file.baseName, isTopLevel = true)
@@ -432,9 +430,7 @@ abstract class MLsDiffMaker extends DiffMaker:
   
   given tl: TraceLogger = commandLogger(debug)
   
-  /** The frontend for worksheet blocks controls tokenization and parsing.
-    * Suites share diagnostics and later compiler phases. */
-  protected lazy val blockFrontend: syntax.Parser.Frontend = new syntax.Parser.Factory:
+  private lazy val blockFrontend: syntax.Parser.Frontend = new syntax.Parser.Factory:
     def create(origin: Origin, tokens: syntax.Parser.LTL, rules: syntax.ParseRules, report: Raise)(using State) =
       new syntax.Parser(origin, tokens, rules, report, dbg = dbgParsing.isSet):
         def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
@@ -445,14 +441,12 @@ abstract class MLsDiffMaker extends DiffMaker:
     val baseConfig = configModify(mkConfig)
     given Config = baseConfig
     
-    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet, bangSelectors = blockFrontend.bangSelectors):
-      override protected def doPrintDbg(msg: Str): Unit = output(msg)
-    val tokens = lexer.bracketedTokens
+    val (frontend, tokens) = syntax.Parser.prepare(origin, blockFrontend, dbgParsing.isSet, msg => output(msg))
     
     if showParse.isSet || dbgParsing.isSet then
       output(syntax.Lexer.printTokens(tokens))
     
-    val res = blockFrontend.parse(origin, tokens, raise)
+    val res = frontend.parse(origin, tokens, raise)
     val phaseConfig = Config.elaborationConfig(res, file.up)
     debugContext.configure(phaseConfig.debug)
     

@@ -1,0 +1,7 @@
+#config(language: "0.4.x")
+
+import "./LegacyArguments.mls"
+
+fun VersionedArguments(x, y) =
+  fun same(a) = a
+  [[same of x, y], LegacyArguments(x, y)]

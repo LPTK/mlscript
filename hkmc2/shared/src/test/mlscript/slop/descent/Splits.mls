@@ -132,3 +132,36 @@ if {false}
   else n + 41
 //│ = 42
 //│ n = 1
+
+// The opening multiplication would capture 2. The branch clauses and
+// equality would fall outside that operand. Make the shared sum explicit.
+:pe
+:parseOnly
+if 1 + 2
+  * 3 === 9 then 1
+  * 4 === 12 then 2
+  else 3
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
+//│ ║  l.+2: 	  * 3 === 9 then 1
+//│ ╙──      	      ^^^
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
+//│ ║  l.+3: 	  * 4 === 12 then 2
+//│ ╙──      	      ^^^
+//│ ╔══[PARSE ERROR] Expected an operator or branch clause here
+//│ ║  l.+4: 	  else 3
+//│ ╙──      	  ^^^^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),OpApp(IntLit(1),Ident(+),List(OpApp(OpApp(IntLit(2),Ident(*),List(IntLit(3))),Ident(*),List(IntLit(4))))))
+
+:expect 1
+if (1 + 2)
+  * 3 === 9 then 1
+  * 4 === 12 then 2
+  else 3
+//│ = 1
+
+:expect 42
+if
+  1 + 2 * 3 === 7 then 42
+  else 0
+//│ = 42

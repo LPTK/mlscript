@@ -8,8 +8,25 @@ compiler lexer's bracketed tokens and produce `hkmc2.syntax.Tree`.
 
 ## Try the grammar
 
-With `hkmc2Bootstrap` on the class path, select the parser for a fresh compiler
-session. Omitting `parserFactory` keeps the default Scala parser.
+Select the grammar in the source file. The JVM compiler uses the generated
+parser by default for `0.4.x`. Earlier versions use the Scala parser.
+Each imported file chooses its own version. The
+[version examples](../hkmc2/shared/src/test/mlscript/slop/descent/Versions.mls)
+show calls across both versions in one compiler session.
+
+```mlscript
+#lang(0.4.x)
+fun pair(a, b) = [a, b]
+pair of { 1, 2 }
+```
+
+The SBT JVM runtime includes `hkmc2Bootstrap` and its dependencies. Embedders
+should include them too. The compiler that generates the parser and the
+Scala.js build have no JVM grammar provider, so their supported presets end at
+`0.3.x`. They diagnose an unavailable version at the directive.
+
+To try the grammar on earlier versions as well, set the fallback for the
+whole session explicitly.
 
 ```scala
 import hkmc2.*
@@ -139,8 +156,8 @@ This prototype deliberately leaves out unrestricted whitespace juxtaposition.
 Use `f(x)` for a call and `f(x, y)` for several arguments. After `of`,
 braces or indentation delimit a list of arguments. Write `f of { a, b }`
 for `f(a, b)`. The comma in `f of a, b` separates `f(a)` from its sibling `b`.
-For code shared with the default parser, use parentheses or put the arguments
-on separate indented lines. The default parser treats the braces as one
+For code shared with the Scala parser, use parentheses or put the arguments
+on separate indented lines. The Scala parser treats the braces as one
 argument. The [argument examples](../hkmc2/shared/src/test/mlscript/slop/descent/Arguments.mls)
 show where each call ends.
 
@@ -191,7 +208,7 @@ extend the projected member, as in `x.Cls#m[Int](42).value`.
 Use `r.field` for a named member, `r.(key)` for a computed key and `xs.[i]`
 for array indexing. An explicit `(xs as dyn).[i]` lets the runtime index an
 unknown receiver after its own bounds check. This frontend asks the lexer
-to keep `!` separate from a following name. Only the default grammar family
+to keep `!` separate from a following name. Only the Scala grammar family
 accepts the `r!field`, `r!(key)` and `xs![i]` spellings.
 
 ## Patterns
@@ -221,13 +238,13 @@ consecutive operator characters form one token.
 
 The usual clause rule gives the nearest unfinished arrow the first chance
 to consume `!`. Use `S -> T ! E` in this frontend and `S ->{E} T` in
-the default frontend. Both produce the same effect annotation for elaboration.
+the Scala frontend. Both produce the same effect annotation for elaboration.
 The [type examples](../hkmc2/shared/src/test/mlscript/slop/descent/Effects.mls)
 include quantified and higher-order functions. The [handler examples](../hkmc2/shared/src/test/mlscript/slop/descent/Handlers.mls)
 exercise resumption, early exit and a nested call to an outer handler.
 
 The grammar is experimental and omits quasiquotation. A successful parse
-alone does not guarantee the same tree or semantics as the default parser.
+alone does not guarantee the same tree or semantics as the Scala parser.
 The [initial readiness report](decent-parser-readiness.md) compares both
 frontends before the shared library migrations. The
 [UCS and library results](decent-parser-ucs.md) describe the follow-up run.

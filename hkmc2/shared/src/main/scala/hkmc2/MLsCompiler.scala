@@ -14,10 +14,9 @@ class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
   val fph = new FastParseHelpers(block)
   val origin = Origin(file, 0, fph)
   
-  val lexer = new syntax.Lexer(origin, dbg = false, bangSelectors = CompilerCtx.get.parserFactory.bangSelectors)
-  val tokens = lexer.bracketedTokens
+  val (frontend, tokens) = syntax.Parser.prepare(origin, CompilerCtx.get.parserFactory, debug = false, _ => ())
   
-  val result = CompilerCtx.get.parserFactory.parse(origin, tokens, raise)
+  val result = frontend.parse(origin, tokens, raise)
   val effectiveConfig = Config.elaborationConfig(result, file.up)
   
   if effectiveConfig.debug.showParsedTree

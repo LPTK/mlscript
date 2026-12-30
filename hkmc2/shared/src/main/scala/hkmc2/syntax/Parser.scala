@@ -73,6 +73,68 @@ object Parser:
         // * as debug flags to enable traces are only available after parsing.
         def doPrintDbg(msg: => Str): Unit = ()
 
+  /** Select the grammar for one file or worksheet block. Language directives
+    * have file scope, including the text preceding them. Only inspect complete
+    * top-level directives, so strings, comments and nested blocks are inert.
+    * Config interprets presets and overrides in the same order as elaboration.
+    * The full parse and elaboration own all diagnostics. */
+  private def language(origin: Origin, tokens: LTL)(using State, Config): Config.Language =
+    def skip(input: LTL): LTL = input.dropWhile:
+      case (SPACE | COMMENT(_), _) => true
+      case _ => false
+
+    @tailrec def scan(input: LTL, atStart: Bool, base: Config): Config.Language = input match
+      case Nil => base.language
+      case (NEWLINE | COMMA, _) :: tail => scan(tail, true, base)
+      case (SPACE | COMMENT(_), _) :: tail => scan(tail, atStart, base)
+      case (SUSPENSION(true), _) :: _ => base.language
+      case (IDENT("#", true), begin) :: tail if atStart =>
+        skip(tail) match
+          case (IDENT("lang" | "config", false), _) :: rest =>
+            skip(rest) match
+              case (BRACKETS(Round, _), end) :: more =>
+                // Literal tokens own their tree. The probe needs fresh ones because
+                // parsing attaches a source location to each tree exactly once.
+                val source = origin.fph.blockStr.substring(begin.spanStart, end.spanEnd)
+                val fragment = origin.copy(fph = new FastParseHelpers(source))
+                val lexer = new Lexer(fragment, dbg = false, bangSelectors = true)(using _ => ())
+                val directive = Default.parse(fragment, lexer.bracketedTokens, _ => ())
+                scan(more, false, Config.elaborationConfig(directive, origin.fileName.up)(using base))
+              case _ => scan(rest, false, base)
+          case _ => scan(tail, false, base)
+      case _ :: tail => scan(tail, false, base)
+    scan(tokens, true, config)
+
+  /** Tokenize and select a parser together. The only lexical difference is
+    * how the two grammars read a bang adjacent to a name or number. */
+  def prepare(origin: Origin, fallback: Frontend,
+      debug: Bool, log: Str => Unit)(using State, Config, Raise): (Frontend, LTL) =
+    def select(lang: Config.Language): Frontend =
+      if lang.useDescentParser then PlatformParsers.descent.getOrElse(lastWords("Missing parser for language preset"))
+      else fallback
+    def lex(frontend: Frontend, trace: Bool)(using Raise): LTL =
+      val lexer = new Lexer(origin, dbg = trace, bangSelectors = frontend.bangSelectors):
+        override protected def doPrintDbg(msg: Str): Unit = log(msg)
+      lexer.bracketedTokens
+
+    val initial = select(config.language)
+    val source = origin.fph.blockStr
+    if PlatformParsers.descent.isEmpty || !source.contains('#') || !source.contains("lang") then
+      initial -> lex(initial, debug)
+    else if !source.contains('!') then
+      val tokens = lex(initial, debug)
+      select(language(origin, tokens)) -> tokens
+    else
+      // Delay diagnostics until the grammar is known. Reuse this token
+      // stream unless the selected version changes how a bang is lexed.
+      val diagnostics = List.newBuilder[Diagnostic]
+      val tokens = lex(initial, false)(using d => diagnostics += d)
+      val chosen = select(language(origin, tokens))
+      if debug || chosen.bangSelectors != initial.bangSelectors then chosen -> lex(chosen, debug)
+      else
+        diagnostics.result().foreach(raise)
+        chosen -> tokens
+
   private val MinPrec = 0
   private val NoElsePrec = MinPrec + 1
   

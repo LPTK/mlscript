@@ -220,6 +220,8 @@ object Config:
   ):
     def newUnderscoreAndApplicationSyntax: Bool =
       version.exists(_ > Language.v0_3_1.version.get)
+    def useDescentParser: Bool =
+      version.exists(_ >= Language.v0_4_x.version.get)
     def warnLegacyImportSyntax: Bool =
       version.exists(_ >= Language.v0_3_2.version.get)
   end Language
@@ -258,12 +260,16 @@ object Config:
       version = S(Version(0, 3, N)),
     )
     
+    val v0_4_x = v0_3_x.copy()(
+      version = S(Version(0, 4, N)),
+    )
+
     val presets: Map[Version, Language] = Ls(
       v0_2_x,
       v0_3_1,
       v0_3_2,
       v0_3_x,
-    ).map: lang =>
+    ).appendedAll(syntax.PlatformParsers.descent.map(_ => v0_4_x)).map: lang =>
       lang.version.getOrElse(lastWords("language presets must specify a version")) -> lang
     .toMap
     
@@ -271,7 +277,7 @@ object Config:
     // * It behaves like the oldest preset, but has no version, so that a missing `#lang` can be reported.
     val default = v0_2_x.copy()(version = N)
     
-    val latestVersion = Version(0, 3, N)
+    val latestVersion = presets.keys.max
     val latest = presets(latestVersion)
     
   end Language

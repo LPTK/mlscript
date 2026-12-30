@@ -1,0 +1,82 @@
+// Start outside the directory preset. The directive controls its own block.
+:js
+
+:expect [10, 32]
+#lang(0.4.x)
+fun same(x) = x
+[same of 10, 32]
+//│ = [10, 32]
+
+// A directive lookalike in a comment or string cannot change the parser.
+:expect [10, 32]
+let text = "#config(language: 0.3.x)" // #lang(0.3.x)
+[same of 10, 32]
+//│ = [10, 32]
+//│ text = "#config(language: 0.3.x)"
+
+// Presets can switch either way between blocks. The same tokens now
+// supply two arguments to the nested call.
+:expect [[10, 32]]
+#lang("0.3.x")
+fun pair(a, b) = [a, b]
+[pair of 10, 32]
+//│ = [[10, 32]]
+
+:expect [10, 32]
+#config(language: "0.4.x")
+[same of 10, 32]
+//│ = [10, 32]
+
+:expect [10, 32]
+#lang(strictResolution: false)
+[same of 10, 32]
+//│ = [10, 32]
+
+// Use the last preset in source order, even on the first line of a block.
+:expect [10, 32]
+#lang(0.3.x)
+#lang(0.4.x, strictResolution: false)
+[same of 10, 32]
+//│ = [10, 32]
+
+:expect 42
+class Read
+fun call(f: Int -> Int !Read) = f(41)
+call(n => n + 1)
+//│ = 42
+
+// Import in the opposite direction as well. Each file selects its own
+// grammar regardless of which module was compiled first.
+:expect [[10, 32], [[10, 32]]]
+#lang(0.3.x)
+import "../../../mlscript-compile/slop/VersionedArguments.mls"
+VersionedArguments(10, 32)
+//│ = [[10, 32], [[10, 32]]]
+
+:expect [10, 32]
+fun choose() = [same of 10, 32]
+#lang(0.4.x)
+choose()
+//│ = [10, 32]
+
+:parseOnly
+module Inner with
+  #lang(0.3.x)
+same of 10, 32
+//│ Parsed:
+//│ 	TypeDef(Mod,InfixApp(Ident(Inner),Keywrd(keyword 'with'),Block(List(App(Directive(Ident(lang),Tup(List())),Tup(List(Sel(DecLit(0.3),Ident(x)))))))),None)
+//│ 	App(Ident(same),Tup(List(IntLit(10))))
+//│ 	IntLit(32)
+
+:expect 42
+#lang(0.3.x)
+let box = {value: 42}
+box!value
+//│ = 42
+//│ box = {value: 42}
+
+:expect 42
+#lang(0.4.x)
+fun applyRead(f: Int -> Int !Read) = f(41)
+applyRead(x => x + 1)
+//│ = 42
