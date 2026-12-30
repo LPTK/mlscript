@@ -25,6 +25,15 @@ class ScalaInteropTest extends AnyFunSuite:
     assert(transfer(holder, text) eq text)
     val replaced: Cell[String] = replaceLocal("before", "after")
     assert(replaced.value == "after")
+    assert(cross(42, "text").booleanValue())
+    val sink = new Sink(new Cell(new Cell[Integer](0)))
+    val nestedText = new Cell(text)
+    assert(deep(sink, nestedText) eq nestedText)
+    assert(sink.box eq nestedText)
+    val erased: Any = new Cell(new Cell("other"))
+    val result: Cell[Cell[String]] = deepErased(sink, erased)
+    assert(result.value.value == "other")
+    assert(sink.box eq result)
 
   test("run a generated tail-call loop with reassigned arguments"):
     assert(count(100000, 2) == 100002)

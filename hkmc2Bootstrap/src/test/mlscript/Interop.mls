@@ -46,10 +46,34 @@ fun count(n: Int, acc: Int): Int =
   if n === 0 then acc
   else count(n - 1, acc + 1)
 
-// The two locals have independent wildcard arguments in Scala. Both
-// the field and the method require a cell of the holder's element type.
+// Both the field and the method require a cell of the holder's element
+// type even though the two locals have lost their type arguments.
 fun replaceLocal[T](first: T, second: T): Cell[T] =
   let holder = Holder(Cell(first))
   let next = Cell(second)
   set holder.cell = holder.keep(next)
   holder.replaceCell(holder.cell)
+
+// The values cross two different instantiations of Cell. Keep the calls
+// direct and check that the result of each call is the object passed in.
+fun cross(left: Int, right: Str): Bool =
+  let a = Cell(left)
+  let b = Cell(right)
+  let first = a.put(b)
+  let second = b.put(a)
+  first === b && second === a
+
+// Erasing only the inner argument of Cell[Cell[T]] would create an
+// unrelated existential under an invariant constructor.
+class Sink[T](mut val box: Cell[Cell[T]]) {
+  fun take(x: Cell[Cell[T]]): Cell[Cell[T]] = x
+}
+
+fun deep(sink: Sink[Int], other: Cell[Cell[Str]]): Cell[Cell[Str]] =
+  set sink.box = other
+  sink.take(other)
+
+// An Any input also needs a runtime check of the outer Cell.
+fun deepErased(sink: Sink[Int], other: Any): Cell[Cell[Str]] =
+  set sink.box = other
+  sink.take(other)

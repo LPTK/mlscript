@@ -53,7 +53,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
     reject(msg"The ${language.displayName} backend has no binding for '${sym.nme}'", sym.toLoc)
   private val types = new JavaTypes(language, lookup, typeName)
 
-  // Use the same erasure for locals, type tests and unknown API arguments.
+  // Use wildcards for tests and any missing type arguments in public signatures.
   // A wildcard accepts any instantiation, even for bounded and higher-kinded parameters.
   private def typeName(raw: Str): Str =
     if !scalaOutput then raw
@@ -64,6 +64,15 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         case S(cls) if cls.asObj.isDefined && cls.defn.exists(Inheritance.isExternal) => raw + ".type"
         case S(cls) => raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "?")))
         case _ => raw
+
+  // Generated type parameters are first-order. A host declaration may hide
+  // higher-kinded parameters (such as the collection constructor in SeqOps).
+  private def localParams(raw: Str): Ls[TyParam] = classes.get(raw).flatMap(_.defn) match
+    case S(d) if !Inheritance.isExternal(d) => d.tparams
+    case _ => Nil
+
+  private def localType(raw: Str): Str =
+    raw + language.typeArgs(localParams(raw).iterator.map(_ => "??"))
 
   private def declaration(id: Str, tpe: Str): Str =
     if scalaOutput then s"$id: ${typeName(tpe)}" else s"$tpe $id"
@@ -153,6 +162,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
 
     if scalaOutput then line(ScalaRuntime.header)
     line(s"package ${language.namespace};")
+    if scalaOutput then line("import mlsErasure.??")
     if !scalaOutput then line("""@SuppressWarnings({"unchecked", "rawtypes"})""")
     section(if scalaOutput then s"object $unit" else s"public final class $unit"):
       if !scalaOutput then line(s"private $unit() {}")
@@ -214,7 +224,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         reject(msg"${language.displayName} requires a direct parent constructor call", cls.sym.toLoc)
       if !prefix.isEmpty then reject(msg"${language.displayName} requires simple parent constructor arguments", cls.sym.toLoc)
       val base = p.irClsLikeDefn.getOrElse(reject(msg"${language.displayName} requires a compiled parent class", cls.sym.toLoc))
-      body.arguments(args, classParams(base), cls.sym.toLoc, Set.empty).mkString("(", ", ", ")")
+      body.arguments(args, classParams(base), cls.sym.toLoc).mkString("(", ", ", ")")
     val declaration = s"${modifier}class $id${binders(vars)}"
     val classHeader = if scalaOutput then
       val ctorAccess = if hidden then s" private[$unit] " else ""
@@ -342,7 +352,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
           val id = fresh(identifier(p.sym.nme))
           locals(p.sym) = id
           parameters.remove(p.sym)
-          line(s"var ${declaration(id, types.raw(p.sym.erasedType))} = $arg")
+          line(s"var ${declaration(id, localType(types.raw(p.sym.erasedType)))} = $arg")
 
     // Use the declarations visible to javac. MIR can infer a narrower result
     // for a call or field read through an erased type parameter.
@@ -439,11 +449,13 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         case _ => "Object"
       case _ => "Object"
 
-    // A write through C[?] needs a concrete argument for the captured
-    // parameter. Keep unrelated positions (possibly higher-kinded) existential.
-    private def erasedOwner(cls: BaseTypeSymbol, writes: Set[VarSymbol]): Str =
-      val params = cls.defn.iterator.flatMap(_.tparams.iterator)
-      name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
+    // Locals already have the erased type. At a typed boundary, only the
+    // type arguments change. An ascription preserves the MIR's nominal checks.
+    private def eraseArguments(value: Str, path: Opt[Result], raw: Str, erased: => Str): Str =
+      path match
+        case S(Value.SimpleRef(v: LocalVarSymbol)) if locals.contains(v) && !parameters.contains(v) &&
+            types.raw(v.erasedType) == raw && localParams(raw).nonEmpty => value
+        case _ => s"($value: $erased)"
 
     private def slot(r: Result, tpe: Str): Str = r match
       // A cast to List[A] already checks List at runtime. Avoid emitting
@@ -455,6 +467,8 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
           (value, _) =>
             val from = resultType(r)
             if scalaOutput && (from.signature == tpe || typeName(from.raw) == tpe) then value
+            else if scalaOutput && tpe.startsWith(from.raw + "[") && localParams(from.raw).nonEmpty then
+              eraseArguments(value, S(r), from.raw, localType(from.raw))
             else convert(value, from.valueType, tpe),
           effect => effect.fold("null")(x => convert(s"MlsRuntime.discard($x)", "Object", tpe)))
 
@@ -484,8 +498,10 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
             qual.exists(q => javaType(q) != ownerType && subtype(javaType(q), ownerType))
           val base =
             if scalaOutput && erase.nonEmpty then
-              val writable = erasedOwner(cls, erase)
-              qual.fold(s"${self(cls)}.asInstanceOf[$writable]")(slot(_, writable))
+              val recv = qual.fold(self(cls))(slot(_, ownerType))
+              // Unrelated positions can be higher-kinded, so leave them existential.
+              eraseArguments(recv, qual, ownerType, ownerType + language.typeArgs(
+                cls.defn.iterator.flatMap(_.tparams.iterator.map(p => if erase(p.sym) then "??" else "?"))))
             else if !scalaOutput && (erase.nonEmpty || bridge) then s"(($ownerType) (${qual.fold(self(cls))(result)}))"
             else qual.fold(self(cls))(slot(_, ownerType))
           base + "." + member(sym)
@@ -517,13 +533,22 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
       if arg.spread.nonEmpty then reject(msg"Spread arguments are not supported by the ${language.displayName} backend", arg.value.toLoc)
       result(arg.value)
 
-    def arguments(args: Ls[Arg], ps: Ls[Param], loc: Opt[Loc], writes: Set[VarSymbol]): Ls[Str] =
+    // Check the outer class of an erased input. Reconstructing its arguments
+    // can introduce an independent wildcard inside an invariant type such as
+    // Cell[Cell[T]], which Scala cannot pass to a Sink[??].
+    private def input(tpe: Opt[ErasedValueType], sign: Opt[Term]): Str =
+      val raw = types.raw(tpe)
+      if !scalaOutput then raw
+      else if localParams(raw).nonEmpty then localType(raw)
+      else types.slot(tpe, sign, Set.empty).signature
+
+    def arguments(args: Ls[Arg], ps: Ls[Param], loc: Opt[Loc]): Ls[Str] =
       if args.exists(_.spread.nonEmpty) then reject(msg"${language.displayName} calls require fixed argument lists", loc)
       if args.length > ps.length then reject(msg"Too many arguments for ${language.displayName} call", loc)
       val padded = OptionalParams.pad(ps, args).getOrElse:
         reject(msg"Missing required argument for ${language.displayName} call", loc)
       ps.lazyZip(padded).map: (p, a) =>
-        slot(a.value, types.input(p.sym.erasedType, p.sign, writes))
+        slot(a.value, input(p.sym.erasedType, p.sign))
 
     private def construct(cls: BaseTypeSymbol, args: Ls[Arg], loc: Opt[Loc]): Str =
       val params = cls.irClsLikeDefn match
@@ -532,7 +557,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
           case S(cd: ClassDef) if Inheritance.isExternal(cd) =>
             (cd.paramsOpt.toList ::: cd.auxParams).flatMap(ps => fixedParams(LoweredParamList.callingConvention(ps)))
           case _ => reject(msg"${language.displayName} cannot construct '${cls.nme}'", loc)
-      s"new ${name(cls)}(${arguments(args, params, loc, Set.empty).mkString(", ")})"
+      s"new ${name(cls)}(${arguments(args, params, loc).mkString(", ")})"
 
     private def operator(op: Str, args: Ls[Arg], loc: Opt[Loc]): Str =
       if args.exists(_.spread.nonEmpty) then reject(msg"Operators require fixed arguments", loc)
@@ -584,7 +609,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
           // must never fill an omitted optional slot in the first list.
           val lists = physical(sym)
           if lists.length != argss.length then reject(msg"${language.displayName} requires a fully applied method", loc)
-          val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc, erase))
+          val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc))
           // Scala host methods, including extensions, expose the original
           // argument lists. JVM calls use their flattened bytecode signature.
           if scalaOutput && sym.defn.exists(Inheritance.isExternal) then
@@ -683,7 +708,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
             val tpe = sym match
               case v: LocalVarSymbol => types.raw(v.erasedType)
               case _ => "Object"
-            if scalaOutput then line(s"var ${declaration(local(sym), tpe)} = null")
+            if scalaOutput then line(s"var ${declaration(local(sym), localType(tpe))} = null")
             else line(s"$tpe ${local(sym)} = null;")
         block(body)
       case Label(label, loop, body, rest) =>
@@ -744,7 +769,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
             val decl = types.slot(f.erasedType, sign, ownerParams(f))
             val erase = if eraseWrite(decl, base, rhs) then decl.parameters.toSet else Set.empty[VarSymbol]
             val tpe = if scalaOutput && erase.isEmpty then types.member(f, base).signature
-              else types.input(f.erasedType, sign, erase)
+              else input(f.erasedType, sign)
             line(s"${access(f, S(lhs), erase)} = ${slot(rhs, tpe)};")
           case _ => reject(msg"${language.displayName} requires a resolved field for '${id.name}'", id.toLoc)
         block(rest)

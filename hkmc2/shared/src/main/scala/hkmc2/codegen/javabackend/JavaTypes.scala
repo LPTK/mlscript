@@ -123,15 +123,6 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
   def slot(tpe: Opt[ErasedValueType], sign: Opt[Term], bound: Set[VarSymbol]): JavaType =
     checkedSlot(tpe, sign, bound, JavaType.any)
 
-  /** The parameter of a field setter or method on an erased Scala receiver.
-    * A parameter of type Box[T] on Owner[Any] must accept Box[Any]. */
-  def input(tpe: Opt[ErasedValueType], sign: Opt[Term], writes: Set[VarSymbol]): Str =
-    if language == CompilationTarget.Java then raw(tpe)
-    else if writes.isEmpty then slot(tpe, sign, Set.empty).signature
-    else
-      val erased = JavaType.any.copy(arguments = writes.iterator.map(_ -> JavaType.any).toMap)
-      checkedSlot(tpe, sign, writes, erased).through(erased).signature
-
   private def checkedSlot(tpe: Opt[ErasedValueType], sign: Opt[Term], bound: Set[VarSymbol], receiver: JavaType): JavaType =
     val erased = raw(tpe)
     sign.flatMap(signature(_, bound, receiver)).filter(_.raw == erased).getOrElse(JavaType.plain(erased))

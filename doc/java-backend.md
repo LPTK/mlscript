@@ -70,24 +70,31 @@ val box = new ExampleModule.Box("hello")
 val value: String = ExampleModule.unbox(box)
 ```
 
-Public signatures keep representable type arguments. Erased locals use
-wildcards for both generated and external classes. A local of type `Box[?]`
-can hold any `Box[T]`, including when `Box` is invariant.
-
-Field writes and method arguments follow the same rule. Given a `Sink[?]`,
-Scala requires the sink's particular element type for `take(x: T)` and
-that same type inside `Box` for `takeBox(x: Box[T])`. An independent
-`Box[?]` gives no such guarantee. When erasure loses that relationship,
-the emitter uses explicit casts at the write.
+Public signatures keep representable type arguments. For erased locals
+of generated classes, Scala output uses a private type member `??` with
+bounds `>: Any <: Nothing`. These contradictory bounds let Scala accept
+any element type in either direction, even under an invariant constructor.
+For example, the generated code can pass two cells to each other's setters.
 
 ```scala
-sink.asInstanceOf[Sink[Any]].take(value)
-sink.asInstanceOf[Sink[Any]].takeBox(box.asInstanceOf[Box[Any]])
+import mlsErasure.??
+val a: Cell[??] = new Cell(42)
+val b: Cell[??] = new Cell("text")
+a.put(b)
+b.put(a)
 ```
 
-These unchecked casts preserve object identity and do not validate type
-arguments. A method with its own `def takeBox[U](x: Box[U])` can accept
-the same `Box[?]` directly because Scala can infer `U` from the argument.
+The emitter uses `??` only as a type argument inside generated code.
+The stable path `mlsErasure` has a null value and must never be evaluated.
+This technique relies on scalac accepting those bounds. It provides the
+same unchecked access as a Java raw type. A field write or method call on
+a typed receiver can use a type ascription such as `(c: Cell[??]).put(x)`.
+A value arriving as `Any` needs a runtime cast to the outer class.
+
+Missing public type arguments, type tests and erased locals of external
+classes use `?`. A host declaration can hide a higher-kinded parameter,
+such as the collection constructor in `scala.collection.SeqOps`, where
+a value type like `??` would have the wrong kind.
 
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)
