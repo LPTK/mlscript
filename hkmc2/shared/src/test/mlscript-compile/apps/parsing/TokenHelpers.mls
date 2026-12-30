@@ -1,11 +1,11 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "./Token.mls"
 import "../../Stack.mls"
 import "../../Predef.mls"
 
 open Stack.{ * }
-open Predef.{ mkStr }
+open Predef.{ id"|.", mkStr }
 
 type StackT[A] = Stack.Cons[A] | Stack.Nil
 
@@ -17,7 +17,7 @@ fun display(tokens: StackT[Token.Token], limit: Int): Str =
     i = 0
     values = mut []
   while i < limit and tokens is head :: tail do
-    values.push of head Token.summary()
+    values.push of head |. Token.summary()
     set
       tokens = tail
       i += 1

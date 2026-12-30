@@ -1,4 +1,4 @@
-#lang(0.3.x, strictResolution: true)
+#lang(0.4.x, strictResolution: true)
 
 class Hidden {
   fun answer() = 51

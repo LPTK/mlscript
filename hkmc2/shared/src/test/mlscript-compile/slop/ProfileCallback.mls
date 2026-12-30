@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 #config(liftDefns: None, inlining: None)
 
 // This frame must resume at the addition, even though it never declares a handler.

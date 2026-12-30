@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Iter.mls"
 import "../../Predef.mls"
@@ -8,7 +8,7 @@ import "../../StrOps.mls"
 import "./Keywords.mls"
 import "./Token.mls"
 
-open Predef.{ fold, mkStr }
+open Predef.{ id"|.", fold, mkStr }
 open Stack.{ * }
 open Option.{ Some, None }
 open Token.{ LiteralKind, BracketKind }
@@ -59,7 +59,7 @@ module Tree with
       Ternary(keyword: Keywords.Keyword, lhs: Tree, rhs: Tree, body) extends Tree
   
   fun empty = Empty()
-  fun error(message: Str) = empty Error(message)
+  fun error(message: Str) = empty |. Error(message)
   fun summary(tree) =
     fun par(text: Str, cond: Bool) = if cond then "(" + text + ")" else text
     fun prec(tree: Tree, side: Bool) = if tree is
@@ -99,8 +99,8 @@ module Tree with
       Ident(name, _) then name
       Underscore() then "_"
       Modified(modifier, subject) then go(modifier) + " " + go(subject)
-      Tuple(trees) then "(" + trees Iter.fromStack() Iter.mapping(go) Iter.joined(", ") + ")"
-      Sequence(trees) then trees Iter.fromStack() Iter.mapping(go) Iter.joined("; ")
+      Tuple(trees) then "(" + (trees |. Iter.fromStack() |. Iter.mapping(go) |. Iter.joined(", ")) + ")"
+      Sequence(trees) then trees |. Iter.fromStack() |. Iter.mapping(go) |. Iter.joined("; ")
       Literal(LiteralKind.String, value) and
         value.length > 5 then (JSON.stringify(value.slice(0, 5)) as Str).slice(0, -1) + "…\""
         else JSON.stringify(value)
@@ -108,25 +108,25 @@ module Tree with
       Match(scrutinee, branches) then mkStr of
         if scrutinee is Empty then "function " else
           "match " + go(scrutinee) + " with "
-        branches Iter.fromStack() Iter.mapping(go) Iter.joined(" | ")
+        branches |. Iter.fromStack() |. Iter.mapping(go) |. Iter.joined(" | ")
       // Function application for binary operators.
       App(Ident(op, true), Tuple(lhs :: rhs :: Nil)) then
         if opPrec(op) is [leftPrec, rightPrec] then fold(+) of
-          par of go(lhs), prec(lhs, false) < leftPrec
+          par(go(lhs), prec(lhs, false) < leftPrec)
           " ", op, " "
-          par of go(rhs), prec(rhs, true) < rightPrec
+          par(go(rhs), prec(rhs, true) < rightPrec)
       // Unary expressions
       App(Ident(op, true), arg) then mkStr of
         op
-        par of go(arg), prec(arg, false) <= Keywords.prefixPrec
+        par(go(arg), prec(arg, false) <= Keywords.prefixPrec)
       // Function application
       App(callee, argument) then mkStr of
         go(callee)
         " "
-        par of go(argument), prec(argument, false) <= Keywords.appPrec
+        par(go(argument), prec(argument, false) <= Keywords.appPrec)
       Infix(Keywords.Keyword(".", _, _), target, Ident(field, _)) then
         if opPrec(".") is [leftPrec, _] then mkStr of
-          par of go(target), prec(target, false) < leftPrec
+          par(go(target), prec(target, false) < leftPrec)
           "."
           field
       Infix(op, lhs, rhs) then fold(+) of
@@ -140,21 +140,21 @@ module Tree with
           Type then "type "
           Exception then "exception "
         items
-          Iter.fromStack()
-          Iter.mapping of case
+          |. Iter.fromStack()
+          |. Iter.mapping of case
             Tree as tree then go(tree)
             [lhs, rhs] then go(lhs) + " = " + go(rhs)
-          Iter.joined(" and ")
+          |. Iter.joined(" and ")
       LetIn(bindings, body) then mkStr of
         "let "
         bindings
-          Iter.fromStack()
-          Iter.mapping of go
-          Iter.joined(" and ")
+          |. Iter.fromStack()
+          |. Iter.mapping of go
+          |. Iter.joined(" and ")
         ...if body is
           Some(body) then [" in ", go(body)]
           None then []
-      While(cond, body) then mkStr of "while ", go(cond), " do ", go(body), " done"
+      While(cond, body) then mkStr("while ", go(cond), " do ", go(body), " done")
       For(head, start, end, body) then mkStr of
         "for ", go(head), " = ", go(start), " to ", go(end), " do ", go(body), " done"
       Ternary(keyword, lhs, rhs, body) then fold(+) of
@@ -170,13 +170,13 @@ module Tree with
           "let" then " in "
         if body is Some(body) then go(body) else go(body)
       Lambda(params, body) then fold(+) of
-        "fun ", params Iter.fromStack() Iter.mapping(go) Iter.joined(" "), " -> ", go(body)
+        "fun ", params |. Iter.fromStack() |. Iter.mapping(go) |. Iter.joined(" "), " -> ", go(body)
       Keywords.Keyword(name, _, _) then name
       Some(tree) then "Some(" + wrap(tree) + ")"
       None then "None"
-      _ :: _ then tree Iter.fromStack() Iter.mapping(wrap) Iter.joined(" :: ") + " :: Nil"
+      _ :: _ then tree |. Iter.fromStack() |. Iter.mapping(wrap) |. Iter.joined(" :: ") + " :: Nil"
       Nil then "Nil"
-      [..trees] then "[" + trees Iter.mapping(wrap) Iter.joined(", ") + "]"
+      [..trees] then "[" + (trees |. Iter.mapping(wrap) |. Iter.joined(", ")) + "]"
       else "<unexpected:" + tree + ">"
     wrap(tree)
   

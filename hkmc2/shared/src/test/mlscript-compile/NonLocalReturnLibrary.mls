@@ -1,4 +1,4 @@
-#lang(0.3.x, strictResolution: true)
+#lang(0.4.x, strictResolution: true)
 #config(effectHandlers: Some(EffectHandlers()), liftDefns: Some(LiftDefns))
 
 module NonLocalReturnLibrary with

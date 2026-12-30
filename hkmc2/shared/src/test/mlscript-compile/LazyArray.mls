@@ -1,9 +1,9 @@
-#lang(0.3.x)
+#lang(0.4.x)
 import "./Iter.mls"
 import "./Predef.mls"
 
 open Iter.{ * }
-open Predef.{ id"??" }
+open Predef.{ id"|.", id"??" }
 open LazyArray.{ * }
 
 // Helper Methods
@@ -28,7 +28,7 @@ fun concatHelper[A](a: Array, l: Int, ...args: Array[Indexable[A]]): Splice[A] =
       a.[init_len + idx * 2 + 1] = enforceArray(x)
       l += x.length
       idx += 1
-  Splice of a, l
+  Splice(a, l)
 
 // Follows the semantics of Array.prototype.slice indices:
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/slice
@@ -43,24 +43,24 @@ fun sliceHelper[A](start: Int | null, end: Int | null, arr: Indexable[A]): LazyI
   let beg = normIdxSlice(start ?? 0, len)
   let fin = normIdxSlice(end ?? len, len)
   if beg >= len do
-    return View of [], 0, 0
+    return View([], 0, 0)
   if fin >= len do
     set fin = len
   if fin <= beg do
-    return View of [], 0, 0
+    return View([], 0, 0)
   
   if arr is
-    View(itr, start, end) then View of itr, start + beg, end + (len - fin)
-    Splice(bits, l) as s then View of s.materialize().slice(beg, fin), 0, 0
+    View(itr, start, end) then View(itr, start + beg, end + (len - fin))
+    Splice(bits, l) as s then View(s.materialize().slice(beg, fin), 0, 0)
     // A tuple pattern can also receive another indexable collection,
     // such as a finger tree. Keep its indexing and slicing operations.
-    IterableBase then View of arr, beg, (len - fin)
-    else View of enforceArray(arr), beg, (arr.length - fin)
+    IterableBase then View(arr, beg, (len - fin))
+    else View(enforceArray(arr), beg, (arr.length - fin))
 
 // Marker base class for View and Splice
 class LazyArr[A] extends IterableBase[A] with
 
-  open override fun toString(): Str = "[" + this joined(", ") + "]"
+  open override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
   open override fun concat(...xs: Array[Indexable[A]]): LazyIterable[A] = concatHelper(mut [SpliceMarker, this], this.length, ...xs)
 
 // Requires that the underlying iterable is constant-time indexable
@@ -87,7 +87,7 @@ class View[A](val underlying: Indexable[A], val start: Int, val end: Int) extend
 
   val len = underlying.length - start - end
   override fun length: Int = len
-  override fun toString(): Str = "[" + this joined(", ") + "]"
+  override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
 
 object SpliceMarker
 class Splice[A](val bits: Array, val len: Int) extends LazyArr[A] with
@@ -154,13 +154,13 @@ class Splice[A](val bits: Array, val len: Int) extends LazyArr[A] with
     else concatHelper(mut [SpliceMarker, materialized], len, ...xs)
   
   override fun length: Int = len
-  override fun toString(): Str = "[" + materialize() joined(", ") + "]"
+  override fun toString(): Str = "[" + (materialize() |. joined(", ")) + "]"
 
 
 module LazyArray with...
 
 
-fun mk[A](...args: Array[A]): LazyIterable[A] = View of args, 0, 0
+fun mk[A](...args: Array[A]): LazyIterable[A] = View(args, 0, 0)
 fun concat[A](...args: Array[Indexable[A]]): LazyIterable[A] = concatHelper(mut [], 0, ...args)
 fun dropLeftRight[A](beg: Int, fin: Int)(xs: Indexable[A]): LazyIterable[A] = 
   if beg < 0 || fin < 0 do
@@ -189,7 +189,7 @@ fun __concat(...args): LazyIterable[Any] =
     else
       set len += 1
       set idx += 1
-  Splice of args, len
+  Splice(args, len)
 
 // This is not meant for users; it's referred to by Runtime.mls
 // TODO: use `LazyArray.internals.split` when this is implemented

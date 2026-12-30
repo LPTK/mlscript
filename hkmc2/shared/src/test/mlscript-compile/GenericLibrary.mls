@@ -1,4 +1,4 @@
-#lang(0.3.x, strictResolution: true)
+#lang(0.4.x, strictResolution: true)
 
 module GenericLibrary with
   class Known(val known: Int)

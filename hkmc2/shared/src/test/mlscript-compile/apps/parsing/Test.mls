@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "./Lexer.mls"
 import "./Keywords.mls"
@@ -15,7 +15,7 @@ import "../../Stack.mls"
 open Token.{ LiteralKind }
 open Parser.{ parse, tracer }
 open Option.{ Some, None }
-open Predef.{ print }
+open Predef.{ id"|.", print }
 open Stack.{ * }
 open TreeHelpers.{ showAsTree }
 
@@ -48,10 +48,10 @@ fun example(...lines) =
   set tracer.enabled = false
   if flags.has("tree") do
     print of trees
-      Iter.fromStack()
-      Iter.mapping of showAsTree
-      Iter.joined of "\n"
+      |. Iter.fromStack()
+      |. Iter.mapping of showAsTree
+      |. Iter.joined of "\n"
   print of trees
-    Iter.fromStack()
-    Iter.mapping of Tree.summary
-    Iter.joined of "\n"
+    |. Iter.fromStack()
+    |. Iter.mapping of Tree.summary
+    |. Iter.joined of "\n"

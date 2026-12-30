@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "./Predef.mls"
 import "./Option.mls"
@@ -182,9 +182,9 @@ fun showBlock(b) =
       showResult(res)
     Match(scrut, arms, dflt, rest) then
       "if " + showPath(scrut) + " is"
-      + indent("\n" + arms.map(pass1(showArm)).join("\n"))
-      + if dflt is Some(db) then indent("\nelse" + indent((if db is Return then " " else "\n") + showBlock(db))) else ""
-      + showRestBlock(rest)
+        + indent("\n" + arms.map(pass1(showArm)).join("\n"))
+        + (if dflt is Some(db) then indent("\nelse" + indent((if db is Return then " " else "\n") + showBlock(db))) else "")
+        + showRestBlock(rest)
     Scoped(symbols, rest) then
       // initialize symbols
       "let {" + symbols.map(pass1(showSymbol)).join(", ") + "}" + showRestBlock(rest)

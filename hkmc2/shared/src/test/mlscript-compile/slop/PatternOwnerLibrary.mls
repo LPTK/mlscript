@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // A variable and a function of this file. Other files can call the function
 // from a copy of a pattern, and have no name for the variable.

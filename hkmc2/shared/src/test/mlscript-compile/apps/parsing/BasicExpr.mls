@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../StrOps.mls"
 import "../../Option.mls"
@@ -6,7 +6,7 @@ import "../../Predef.mls"
 
 open StrOps.{ parenthesizedIf }
 open Option.{ Some, None }
-open Predef.{ mkStr }
+open Predef.{ id"|.", mkStr }
 
 type OptionT[A] = Some[A] | None
 
@@ -27,10 +27,10 @@ module BasicExpr with
   fun prettyPrint(tree: Expr): Str = if tree is
     Lit(value) then value.toString()
     Var(name) then name
-    Add(left, right) then left prettyPrint() + " + " + right prettyPrint()
+    Add(left, right) then left |. prettyPrint() + " + " + (right |. prettyPrint())
     Mul(left, right) then StrOps.concat of
-      left prettyPrint() parenthesizedIf(left is Add)
+      left |. prettyPrint() |. parenthesizedIf(left is Add)
       " * "
-      right prettyPrint() parenthesizedIf(right is Add)
-    Err(Some(expr), msg) then "{ " + expr prettyPrint() + " | " + JSON.stringify(msg) + " }"
+      right |. prettyPrint() |. parenthesizedIf(right is Add)
+    Err(Some(expr), msg) then "{ " + (expr |. prettyPrint()) + " | " + JSON.stringify(msg) + " }"
     Err(None, msg) then "{ " + JSON.stringify(msg) + " }"

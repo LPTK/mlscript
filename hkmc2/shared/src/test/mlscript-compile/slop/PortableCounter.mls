@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // Both JS and Wasm import this file without a target directive.
 module PortableCounter with

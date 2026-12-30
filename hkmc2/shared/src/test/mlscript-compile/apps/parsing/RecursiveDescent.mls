@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Predef.mls"
 import "../../Stack.mls"
@@ -7,7 +7,7 @@ import "../../Iter.mls"
 import "./Token.mls"
 import "./BasicExpr.mls"
 
-open Predef.{ mkStr }
+open Predef.{ id"|.", mkStr }
 open Stack.{ * }
 open Option.{ Some, None }
 open Token.{ Round, LiteralKind }
@@ -34,17 +34,17 @@ fun parse(tokens) =
   
   fun require(result: Expr, expected) = if peek is
     Some(actual) and
-      expected Token.same(actual) then
+      expected |. Token.same(actual) then
         consume
         result
-      else result BasicExpr.withErr of mkStr of
+      else result |. BasicExpr.withErr of mkStr of
         "Expected token "
-        expected Token.summary()
+        expected |. Token.summary()
         ", but found "
-        actual Token.summary()
-    None then result BasicExpr.withErr of mkStr of
+        actual |. Token.summary()
+    None then result |. BasicExpr.withErr of mkStr of
       "Expected token "
-      expected Token.summary()
+      expected |. Token.summary()
       ", but found end of input"
   
   fun atom: Expr = if peek is
@@ -54,18 +54,18 @@ fun parse(tokens) =
         BasicExpr.Lit(parseInt(literal, 10))
       Token.Identifier("(", true) then
         consume
-        expr require of Token.Identifier(")", true)
+        expr |. require of Token.Identifier(")", true)
       Token.Identifier(name, false) then
         consume
         BasicExpr.Var(name)
-      token then BasicExpr.justErr of "Unexpected token " + token Token.summary()
+      token then BasicExpr.justErr of "Unexpected token " + (token |. Token.summary())
     None then BasicExpr.justErr of "Unexpected end of input"
   
   fun expr: Expr =
     let leftmost = product
     addSeq
-      Iter.fromStack()
-      Iter.folded of leftmost, BasicExpr.Add
+      |. Iter.fromStack()
+      |. Iter.folded(leftmost, BasicExpr.Add)
   
   fun addSeq: StackT[Expr] = if peek is
     Some(Token.Identifier("+", _)) then
@@ -76,8 +76,8 @@ fun parse(tokens) =
   fun product: Expr =
     let leftmost = atom
     mulSeq
-      Iter.fromStack()
-      Iter.folded of leftmost, BasicExpr.Mul
+      |. Iter.fromStack()
+      |. Iter.folded(leftmost, BasicExpr.Mul)
   
   fun mulSeq: StackT[Expr] = if peek is
     Some(Token.Identifier("*", _)) then
@@ -87,6 +87,6 @@ fun parse(tokens) =
   
   let result = expr
   if peek is
-    Some(token) then result BasicExpr.withErr of
-      "Expect end of input, but found " + token Token.summary()
+    Some(token) then result |. BasicExpr.withErr of
+      "Expect end of input, but found " + (token |. Token.summary())
     None then result

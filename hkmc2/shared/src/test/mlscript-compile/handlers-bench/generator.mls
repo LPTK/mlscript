@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 #config(effectHandlers: Some(EffectHandlers()))
 
 import "./BaseEffects.mls"
@@ -41,4 +41,4 @@ fun sum(a: Int, g: Generator) =
     Thunk(v, f) then
       sum(v + a, f())
 
-fun run(n) = sum(0, generate of h => iterate of h, make of n)
+fun run(n) = sum(0, generate of h => iterate(h, make of n))

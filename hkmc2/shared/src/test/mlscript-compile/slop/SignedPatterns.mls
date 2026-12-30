@@ -1,4 +1,4 @@
-#lang(0.3.x, strictResolution: true)
+#lang(0.4.x, strictResolution: true)
 
 // Pattern definitions with signatures, for the units that import them
 // (see slop/ImportedPatternSignatures.mls in the diff tests).

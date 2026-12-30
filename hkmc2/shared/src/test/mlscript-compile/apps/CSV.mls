@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // Adapted from https://www.bennadel.com/blog/1504-ask-ben-parsing-csv-strings-with-javascript-exec-regular-expression-command.htm
 // (JS code commented at bottom)
@@ -17,10 +17,10 @@ val strDelimiter = strDelim ?? ","
 val objPattern = new mut RegExp of
   // Delimiters.
   "(\\" + strDelimiter + "|\\r?\\n|\\r|^)"
-  // Quoted fields.
-  + "(?:\"([^\"]*(?:\"\"[^\"]*)*)\"|"
-  // Standard fields.
-  + "([^\"\\" + strDelimiter + "\\r\\n]*))"
+    // Quoted fields.
+    + "(?:\"([^\"]*(?:\"\"[^\"]*)*)\"|"
+    // Standard fields.
+    + "([^\"\\" + strDelimiter + "\\r\\n]*))"
   "gi"
 
 // This will parse a delimited string into an array of arrays.
@@ -77,10 +77,10 @@ fun toArrays(strData: Str) =
         // Delimiters.
         "(\\" + strDelimiter + "|\\r?\\n|\\r|^)" +
 
-        // Quoted fields.
+          // Quoted fields.
         "(?:\"([^\"]*(?:\"\"[^\"]*)*)\"|" +
 
-        // Standard fields.
+          // Standard fields.
         "([^\"\\" + strDelimiter + "\\r\\n]*))"
       ),
       "gi"

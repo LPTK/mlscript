@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Option.mls"
 import "../../Iter.mls"
@@ -33,7 +33,7 @@ fun makePrecMap(startPrec: Int, ...ops: Array[Str]) =
   while i < ops.length do
     ops.at(i).split(" ").forEach of (op, _, _) =>
       if op.length > 0 do
-        m |> MutMap.insert of op, i + startPrec
+        m |> MutMap.insert(op, i + startPrec)
     set i += 1
   m
 
@@ -58,22 +58,22 @@ let eqPrec = nextPrec
 let ascPrec = nextPrec
 val _equal = keyword("=", eqPrec, eqPrec)
 val _and = keyword("and", None, currPrec)
-val _bar = keyword of "|", None, None
-val _thinArrow = keyword of "->", nextPrec, eqPrec
+val _bar = keyword("|", None, None)
+val _thinArrow = keyword("->", nextPrec, eqPrec)
 val _colon = keyword(":", ascPrec, eqPrec)
 val _match = keyword("match", nextPrec, currPrec)
-val _while = keyword of "while", nextPrec, currPrec
-val _for = keyword of "for", nextPrec, currPrec
-val _to = keyword of "to", None, None
-val _downto = keyword of "downto", None, None
-val _do = keyword of "do", None, None
-val _done = keyword of "done", None, None
-val _of = keyword of "of", None, None
+val _while = keyword("while", nextPrec, currPrec)
+val _for = keyword("for", nextPrec, currPrec)
+val _to = keyword("to", None, None)
+val _downto = keyword("downto", None, None)
+val _do = keyword("do", None, None)
+val _done = keyword("done", None, None)
+val _of = keyword("of", None, None)
 val _with = keyword("with", None, currPrec)
 val _case = keyword("case", None, currPrec)
 let thenPrec = nextPrec
 val _if = keyword("if", nextPrec, thenPrec)
-val _leftArrow = keyword of "<-", thenPrec, thenPrec
+val _leftArrow = keyword("<-", thenPrec, thenPrec)
 val _then = keyword("then", thenPrec, thenPrec)
 val _else = keyword("else", thenPrec, thenPrec)
 val _let = keyword("let", eqPrec, semiPrec)
@@ -112,7 +112,7 @@ let precMap = makePrecMap of
 // The largest precedence value of all operators.
 val periodPrec = precMap |> MutMap.get(".") |> Option.unsafe.get
 
-val _period = keyword of ".", Some(periodPrec), Some(periodPrec)
+val _period = keyword(".", Some(periodPrec), Some(periodPrec))
 
 val maxOperatorPrec: Int = periodPrec
 val appPrec = maxOperatorPrec - 1
@@ -123,29 +123,29 @@ fun charPrec(op) = precMap |> MutMap.get(op) |> Option.unsafe.get
 
 fun charPrecOpt(op) = precMap |> MutMap.get(op)
 
-val _asterisk = keyword of "*", charPrecOpt("*"), charPrecOpt("*")
-val _equalequal = keyword of "==", charPrecOpt("="), charPrecOpt("=")
+val _asterisk = keyword("*", charPrecOpt("*"), charPrecOpt("*"))
+val _equalequal = keyword("==", charPrecOpt("="), charPrecOpt("="))
 
 let bracketPrec = Some(maxOperatorPrec + 1)
 
-val _leftRound = keyword of "(", bracketPrec, basePrec
-val _rightRound = keyword of ")", basePrec, None
-val _leftSquare = keyword of "[", bracketPrec, basePrec
-val _rightSquare = keyword of "]", basePrec, None
-val _leftCurly = keyword of "{", bracketPrec, basePrec
-val _rightCurly = keyword of "}", basePrec, None
-val _begin = keyword of "begin", bracketPrec, basePrec
-val _end = keyword of "end", basePrec, None
+val _leftRound = keyword("(", bracketPrec, basePrec)
+val _rightRound = keyword(")", basePrec, None)
+val _leftSquare = keyword("[", bracketPrec, basePrec)
+val _rightSquare = keyword("]", basePrec, None)
+val _leftCurly = keyword("{", bracketPrec, basePrec)
+val _rightCurly = keyword("}", basePrec, None)
+val _begin = keyword("begin", bracketPrec, basePrec)
+val _end = keyword("end", basePrec, None)
 
 private val builtinKeywords = new Set(all |> MutMap.keysIterator)
 fun extended = all
-  Iter.filtering of case [k, _] then builtinKeywords.has(k) is false
-  Iter.toArray()
-  MutMap.toMap()
+  |. Iter.filtering of case [k, _] then builtinKeywords.has(k) is false
+  |. Iter.toArray()
+  |. MutMap.toMap()
 
 pattern Letter = "a" ..= "z" | "A" ..= "Z"
 
-fun hasLetter(s) = s Iter.some(=> _ is Letter)
+fun hasLetter(s) = s |. Iter.some(=> _ is Letter)
 
 pattern FloatOperator = "+." | "-." | "*." | "/."
 
@@ -155,7 +155,7 @@ fun opPrec(opStr: Str) = if
   opStr is FloatOperator then tuple of
     Keywords.charPrec of opStr.at(0)
     Keywords.charPrec of opStr.at(0)
-  opStr hasLetter() then tuple of
+  opStr |. hasLetter() then tuple of
     Keywords.maxKeywordPrec
     Keywords.maxKeywordPrec
   let lastChar = opStr.at(-1)
@@ -170,7 +170,7 @@ fun opPrecOpt(opStr: Str) = if
   opStr is FloatOperator then Some of tuple of
     Keywords.charPrec of opStr.at(0)
     Keywords.charPrec of opStr.at(0)
-  opStr hasLetter() then Some of tuple of
+  opStr |. hasLetter() then Some of tuple of
     Keywords.maxKeywordPrec
     Keywords.maxKeywordPrec
   let lastChar = opStr.at(-1)

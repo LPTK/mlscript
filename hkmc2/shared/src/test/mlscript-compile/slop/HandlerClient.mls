@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 #config(effectHandlers: EffectHandlers())
 
 import "./ProfileCallback.mls"
@@ -8,7 +8,7 @@ abstract class Ask {
 }
 
 fun HandlerClient() = {
-  handle h = Ask() {
+  handle h = Ask() with {
     fun ask()(k) = k(41)
   }
   ProfileCallback.apply(() => h.ask())

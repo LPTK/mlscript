@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 #config(inlining: 50, noFreeze: true)
 
 import "./Unoptimized.mls"

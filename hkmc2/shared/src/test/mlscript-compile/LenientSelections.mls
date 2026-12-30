@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // The declared union supplies a target while admitting another known shape
 // without that member. Importers preserve the target and its runtime access.

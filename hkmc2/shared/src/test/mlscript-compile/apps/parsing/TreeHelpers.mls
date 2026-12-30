@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Option.mls"
 import "../../Predef.mls"
@@ -22,8 +22,8 @@ fun indented(text: Str) = text.split("\n").join("\n  ")
 
 fun showAsTree(thing) =
   fun itemize(something) = if something is
-    Some(content) then tuple of ["Some of " + go(content)], []
-    None then tuple of "None", []
+    Some(content) then tuple(["Some of " + go(content)], [])
+    None then tuple("None", [])
     head :: tail then
       let
         items = mut [go(head)]
@@ -32,47 +32,47 @@ fun showAsTree(thing) =
         head' :: tail' do
           items.push(go of head')
           set remaining = tail'
-      tuple of ("Stack of \n" + "  " + indented of items.join("\n")), []
+      tuple(("Stack of \n" + "  " + indented of items.join("\n")), [])
     Nil then ["Nil", []]
     Str then [JSON.stringify(something), []] // TODO: This doesn't work.
     Int as number then [number.toString(), []]
     Tree.Empty then ["Empty", []]
-    Tree.Error(Tree.Empty, m) then tuple of "Error", [["message", go(m)]]
-    Tree.Error(t, m) then tuple of "Error", [["tree", go(t)], ["message", go(m)]]
-    Tree.Ident(n, _) then tuple of "Ident", [["name", go(n)]]
+    Tree.Error(Tree.Empty, m) then tuple("Error", [["message", go(m)]])
+    Tree.Error(t, m) then tuple("Error", [["tree", go(t)], ["message", go(m)]])
+    Tree.Ident(n, _) then tuple("Ident", [["name", go(n)]])
     Tree.Bracketed(k, items) then tuple of
       "Bracketed#" + k.toString(), [["items", go(items)]]
-    Tree.Underscore() then tuple of "Underscore", []
+    Tree.Underscore() then tuple("Underscore", [])
     Tree.Modified(m, s) then
-      tuple of "Modified", [["modifier", go(m)], ["subject", go(s)]]
-    Tree.Tuple(t) then tuple of "Tuple", [["items", go(t)]]
-    Tree.Sequence(t) then tuple of "Sequence", [["items", go(t)]]
-    Tree.Literal(k, v) then tuple of ("Literal#" + go(k) + " of " + go(v)), []
+      tuple("Modified", [["modifier", go(m)], ["subject", go(s)]])
+    Tree.Tuple(t) then tuple("Tuple", [["items", go(t)]])
+    Tree.Sequence(t) then tuple("Sequence", [["items", go(t)]])
+    Tree.Literal(k, v) then tuple(("Literal#" + go(k) + " of " + go(v)), [])
     Tree.Match(scrutinee, branches) then tuple of
       "Match", [["scrutinee", scrutinee], ["branches", go(branches)]]
-    Tree.App(c, a) then tuple of "App", [["callee", go(c)], ["argument", go(a)]]
+    Tree.App(c, a) then tuple("App", [["callee", go(c)], ["argument", go(a)]])
     Tree.Infix(op, lhs, rhs) then tuple of
       "Infix", [["op", go(op)], ["lhs", go(lhs)], ["rhs", go(rhs)]]
-    Tree.Define(k, i) then tuple of "Define", [["kind", k.toString()], ["items", go(i)]]
-    Tree.LetIn(bds, b) then tuple of "LetIn", [["bindings", go(bds)], ["body", go(b)]]
-    Tree.While(c, b) then tuple of "While", [["condition", go(c)], ["body", go(b)]]
+    Tree.Define(k, i) then tuple("Define", [["kind", k.toString()], ["items", go(i)]])
+    Tree.LetIn(bds, b) then tuple("LetIn", [["bindings", go(bds)], ["body", go(b)]])
+    Tree.While(c, b) then tuple("While", [["condition", go(c)], ["body", go(b)]])
     Tree.For(h, s, e, b) then tuple of
       "For", [["head", go(h)], ["start", go(s)], ["end", go(e)], ["body", go(b)]]
     Tree.Ternary(n, l, r, b) then tuple of
       "Ternary", [["name", go(n)], ["lhs", go(l)], ["rhs", go(r)], ["body", go(b)]]
-    Tree.Lambda(p, b) then tuple of "Lambda", [["params", go(p)], ["body", go(b)]]
+    Tree.Lambda(p, b) then tuple("Lambda", [["params", go(p)], ["body", go(b)]])
     Keywords.Keyword as keyword then [keyword.toString(), []]
-    LiteralKind.Integer then tuple of "Integer", []
-    LiteralKind.Decimal then tuple of "Decimal", []
-    LiteralKind.String then tuple of "String", []
-    LiteralKind.Boolean then tuple of "Boolean", []
-    [x, y] then tuple of "Pair", [["first", go(x)], ["second", go(y)]]
-    else tuple of "Unknown", [["JSON.stringify(_)", JSON.stringify(something)]]
+    LiteralKind.Integer then tuple("Integer", [])
+    LiteralKind.Decimal then tuple("Decimal", [])
+    LiteralKind.String then tuple("String", [])
+    LiteralKind.Boolean then tuple("Boolean", [])
+    [x, y] then tuple("Pair", [["first", go(x)], ["second", go(y)]])
+    else tuple("Unknown", [["JSON.stringify(_)", JSON.stringify(something)]])
   fun go(something) = if itemize(something) is
     [intro, []] then intro
     [intro, [field]] and intro != "Unknown" then intro + " of " + second of field
     [intro, fields] then
       let dialogue = fields.map of (field, _, _) =>
-        field first() + " = " + field second()
+        field |. first() + " = " + (field |. second())
       intro + ":\n  " + indented of dialogue.join("\n")
   go(thing)

@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../RuntimeWasm.mls"
 
@@ -12,12 +12,12 @@ fun instantiateWasmBinary(modBuf, importObject): dyn =
   RuntimeWasm.instantiateBinary(modBuf, importObject)
 
 fun dumpWasmModImpExp(wasmMod) =
-  console.log of "Imports: %s", WebAssembly.Module.imports(wasmMod)
-  console.log of "Exports: %s", WebAssembly.Module.exports(wasmMod)
+  console.log("Imports: %s", WebAssembly.Module.imports(wasmMod))
+  console.log("Exports: %s", WebAssembly.Module.exports(wasmMod))
 
 fun dumpWasmInstImpExp(wasmInst: dyn) =
-  console.log of "Imports: %s", wasmInst.imports
-  console.log of "Exports: %s", wasmInst.exports
+  console.log("Imports: %s", wasmInst.imports)
+  console.log("Exports: %s", wasmInst.exports)
 
 // Binaryen helpers share validation and disposal with the file loader.
 fun binaryenFmtWat(wat, foldExprs): Str =
@@ -38,7 +38,7 @@ fun unwrapWasmException(err: dyn, tag) =
   else err
 
 fun binaryenRunFunc(wat, importObject: dyn, func: Function): Any =
-  let wasmInst = binaryenCompileToModule of wat, importObject
+  let wasmInst = binaryenCompileToModule(wat, importObject)
   let exnTag =
     if wasmInst.exports.mlx_exn === unsafe.undefined
     then importObject.system.mlx_exn
@@ -48,7 +48,7 @@ fun binaryenRunFunc(wat, importObject: dyn, func: Function): Any =
     err => throw unwrapWasmException(err, exnTag)
 
 fun binaryenPrintFuncRes(wat, importObject, func) = 
-  let result = binaryenRunFunc of wat, importObject, func
+  let result = binaryenRunFunc(wat, importObject, func)
   Predef.print of Runtime.render of result
 
 

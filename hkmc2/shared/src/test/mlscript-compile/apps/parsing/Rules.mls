@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Predef.mls"
 import "../../Option.mls"
@@ -30,7 +30,7 @@ fun getRuleByKind(kind: Str): ParseRule.ParseRule[out Anything] = syntaxKinds |>
 
 fun define(name: Str)(...choices) = syntaxKinds |> MutMap.updateWith(name) of case
   None       then Some(rule(name, ...choices))
-  Some(rule) then Some((rule as ParseRule.ParseRule).extendChoices(choices Iter.toStack()))
+  Some(rule) then Some((rule as ParseRule.ParseRule).extendChoices(choices |. Iter.toStack()))
 
 fun idFirst(value, _) = value
 fun idSecond(_, value) = value
@@ -40,8 +40,8 @@ fun listLike(fields: {head: Str, tail: Str, name: Str, sep: Keywords.Keyword | u
   let mkTail = if fields.("sep") is unsafe.undefined then id else keyword(fields.("sep"))
   reference(fields.head) of
     process: Cons, name: "the first " + fields.name
-    choices: tuple of end(Nil), mkTail of reference(fields.tail) of
-      process: idFirst, name: "more " + fields.name + "s"
+    choices: tuple(end(Nil), mkTail of reference(fields.tail) of
+      process: idFirst, name: "more " + fields.name + "s")
 
 define("let-bindings") of term of
   process: (lhs, rhsBindings) => if rhsBindings is [rhs, bindings] then
@@ -111,7 +111,7 @@ fun makeBracketRule(fields: {
   // Pass the error message of closing bracket to the content.
   keyword(fields.opening) of reference(fields.kind) of
     process: (tree: Tree, next: Tree) => if next is
-      Tree.Error(Tree.Empty, msg) then fields.wrapContent(tree) Tree.Error(msg)
+      Tree.Error(Tree.Empty, msg) then fields.wrapContent(tree) |. Tree.Error(msg)
       Tree.Empty                  then fields.wrapContent(tree)
     name: fields.kind + " in bracket"
     choices: tuple of keyword(fields.closing) of end of Tree.empty
@@ -167,7 +167,7 @@ val termRule: ParseRule.ParseRule[Tree] = rule of
       process: (start, endBody) => [start, ...endBody]
       name: "`for` `to` or `downto` keyword"
       choices: tuple of Choice.siding of
-        init: tuple of keyword(Keywords._to)(), keyword(Keywords._downto)()
+        init: tuple(keyword(Keywords._to)(), keyword(Keywords._downto)())
         rest: term of
           name: "`for` `do` keyword"
           choices: tuple of keyword(Keywords._do) of term of
@@ -180,9 +180,9 @@ val termRule: ParseRule.ParseRule[Tree] = rule of
     wrapContent: (tree) => if tree is Tree.Empty then Tree.Tuple(Nil) else tree
   makeBracketRule of
     opening: Keywords._leftSquare, closing: Keywords._rightSquare, kind: "term"
-    wrapContent: (tree) => Tree.Bracketed of Square, if tree is
+    wrapContent: (tree) => Tree.Bracketed(Square, if tree is
       Tree.Empty then Tree.Sequence(Nil)
-      else tree
+      else tree)
   makeBracketRule of
     opening: Keywords._leftCurly, closing: Keywords._rightCurly
     kind: "term", wrapContent: id
@@ -194,22 +194,22 @@ val termRule: ParseRule.ParseRule[Tree] = rule of
     process: pipeInto
     choices: tuple of
       // Tuple (separated by commas)
-      makeInfixChoice of Keywords._comma, "term", (lhs, rhs) => if rhs is
+      makeInfixChoice(Keywords._comma, "term", (lhs, rhs) => if rhs is
         Tree.Tuple(tail) then Tree.Tuple(lhs :: tail)
-        else Tree.Tuple(lhs :: rhs :: Nil)
+        else Tree.Tuple(lhs :: rhs :: Nil))
       // Sequence (separated by semicolons)
-      makeInfixChoice of Keywords._semicolon, "term", (lhs, rhs) => if rhs is
+      makeInfixChoice(Keywords._semicolon, "term", (lhs, rhs) => if rhs is
         Tree.Sequence(tail) then Tree.Sequence(lhs :: tail)
-        else Tree.Sequence(lhs :: rhs :: Nil)
+        else Tree.Sequence(lhs :: rhs :: Nil))
       // Assignment: <expr> <- <expr>
-      makeInfixChoice of Keywords._leftArrow, "term", (lhs, rhs) =>
-        Tree.Infix(Keywords._leftArrow, lhs, rhs)
+      makeInfixChoice(Keywords._leftArrow, "term", (lhs, rhs) =>
+        Tree.Infix(Keywords._leftArrow, lhs, rhs))
       // Comparison: <expr> == <expr>
-      makeInfixChoice of Keywords._equalequal, "term", (lhs, rhs) =>
-        Tree.Infix(Keywords._equalequal, lhs, rhs)
+      makeInfixChoice(Keywords._equalequal, "term", (lhs, rhs) =>
+        Tree.Infix(Keywords._equalequal, lhs, rhs))
       // Comparison: <expr> * <expr>
-      makeInfixChoice of Keywords._asterisk, "term", (lhs, rhs) =>
-        Tree.App(Tree.Ident("*", true), Tree.Tuple(lhs :: rhs :: Nil))
+      makeInfixChoice(Keywords._asterisk, "term", (lhs, rhs) =>
+        Tree.App(Tree.Ident("*", true), Tree.Tuple(lhs :: rhs :: Nil)))
       // Selection: <expr> "." <identifier>
       // Access: <expr> "." "(" <expr> ")"
       keyword(Keywords._period) of
@@ -245,20 +245,20 @@ val typeRule: ParseRule.ParseRule[Tree] = rule of
       reference("type-arguments-tail") of
         name: "the remaining type arguments"
         choices: tuple of keyword(Keywords._rightRound) of
-          ident of process: someFirst, name: "the type constructor's name"
+          ident(process: someFirst, name: "the type constructor's name")
       keyword(Keywords._rightRound) of // either an identifier or nothing
         end of None
-        ident of process: someFirst, name: "the type constructor's name"
+        ident(process: someFirst, name: "the type constructor's name")
   // "infix" rule starting with <type>
   typeExpr of
     process: pipeInto
     choices: tuple of
       // <type> "->" <type>
-      makeInfixChoice of Keywords._thinArrow, "type", (lhs, rhs) =>
-        Tree.Infix(Keywords._thinArrow, lhs, rhs)
+      makeInfixChoice(Keywords._thinArrow, "type", (lhs, rhs) =>
+        Tree.Infix(Keywords._thinArrow, lhs, rhs))
       // <type> "*" <type>
-      makeInfixChoice of Keywords._asterisk, "type", (lhs, rhs) =>
-        Tree.Infix(Keywords._asterisk, lhs, rhs)
+      makeInfixChoice(Keywords._asterisk, "type", (lhs, rhs) =>
+        Tree.Infix(Keywords._asterisk, lhs, rhs))
       // Application: <type> <type>
       typeExpr of
         process: (callee, _) => argument => Tree.App(callee, argument)
@@ -334,10 +334,10 @@ define("typedef-lhs") of reference("type-params") of
     Nil then ident
     else Tree.App(ident, Tree.Tuple(params))
   name: "the type parameters"
-  choices: tuple of ident of process: idFirst, name: "the type identifier"
+  choices: tuple of ident(process: idFirst, name: "the type identifier")
 
 define("type-params") of end(Nil)
-define("type-params") of typeVar of process: (h, _) => h :: Nil, name: "the only type parameter"
+define("type-params") of typeVar(process: (h, _) => h :: Nil, name: "the only type parameter")
 define("type-params") of keyword(Keywords._leftRound) of typeVar of
   process: Cons
   name: "the first type parameter"
@@ -365,8 +365,8 @@ val declRule: ParseRule.ParseRule[Tree] = rule of
   keyword(Keywords._hash) of ident of
     process: (ident, body) => Tree.Define(Tree.DefineKind.Directive, [ident, body] :: Nil)
     name: "directive name"
-    choices: tuple of term of process: idFirst, name: "directive body"
+    choices: tuple of term(process: idFirst, name: "directive body")
 
-syntaxKinds |> MutMap.insert of "term", termRule
-syntaxKinds |> MutMap.insert of "type", typeRule
-syntaxKinds |> MutMap.insert of "decl", declRule
+syntaxKinds |> MutMap.insert("term", termRule)
+syntaxKinds |> MutMap.insert("type", typeRule)
+syntaxKinds |> MutMap.insert("decl", declRule)

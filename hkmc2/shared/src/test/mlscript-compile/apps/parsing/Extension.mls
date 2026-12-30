@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 import "./Keywords.mls"
 import "./Rules.mls"
 import "./Token.mls"
@@ -72,7 +72,7 @@ fun extendCategory(choiceBodyTree: Tree) =
         else rule.extendChoices(choice :: Nil)
       None then print of "Unknown syntax kind: " + kindName
     None then
-      print of "Invalid syntax description: " + choiceBodyTree Tree.summary()
+      print of "Invalid syntax description: " + (choiceBodyTree |. Tree.summary())
 
 fun parseChoiceTree(tree: Tree) = 
   fun go(trees: Stack[Tree]): Choice[Stack[Tree]] =
@@ -90,23 +90,23 @@ fun parseChoiceTree(tree: Tree) =
       categoryIdent is Tree.Literal(LiteralKind.String, categoryName) and
         funcIdent is Tree.Ident and
           let op = (trees: Stack[Tree]) => trees
-            Iter.fromStack()
-            Iter.folded of funcIdent, (f, x) => Tree.App(f, x)
+            |. Iter.fromStack()
+            |. Iter.folded(funcIdent, (f, x) => Tree.App(f, x))
           choiceTree is
             Tree.Bracketed(Token.Square, Tree.Tuple(elements)) then
               Some of tuple of
                 categoryName
-                go(elements) Choice.map(op)
+                go(elements) |. Choice.map(op)
             Tree.Bracketed(Token.Square, other) then
               Some of tuple of
                 categoryName
-                go(other :: Nil) Choice.map(op)
+                go(other :: Nil) |. Choice.map(op)
         else
-          print of "Expect the choiceTree to be a bracketed term but found", choiceTree Tree.summary()
+          print("Expect the choiceTree to be a bracketed term but found", choiceTree |. Tree.summary())
           None
       else
-        print of "Expect a the category to be an identifier but found " + categoryIdent Tree.summary()
+        print of "Expect a the category to be an identifier but found " + (categoryIdent |. Tree.summary())
         None
     else
-      print of "Expect the definition to be a tuple but found " + tree Tree.summary()
+      print of "Expect the definition to be a tuple but found " + (tree |. Tree.summary())
       None

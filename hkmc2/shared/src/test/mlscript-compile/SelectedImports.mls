@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../js/Test.mjs".{ greet as fromModule }
 import "../js/Test.mjs/*" as TestNamespace

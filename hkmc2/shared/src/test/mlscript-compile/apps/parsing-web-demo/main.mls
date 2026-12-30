@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // Note: This file does not have a corresponding test file. It is recommended to
 // test it through the following steps.
@@ -44,7 +44,7 @@ let selector = query("select#example")
 let parseButton = query("button#parse")
 let outputPanel = query("#output")
 
-examples Iter.each of (entry: [Str, Example]) =>
+examples |. Iter.each of (entry: [Str, Example]) =>
   let key = entry.0
   let example = entry.1
   let option = document.createElement of "option"
@@ -56,7 +56,7 @@ examples Iter.each of (entry: [Str, Example]) =>
     set editor.value = example.source
 
 // Make pressing <kbd>Tab</kbd> add two spaces at the caret's position.
-editor.addEventListener of "keydown", (event: dyn) =>
+editor.addEventListener("keydown", (event: dyn) =>
   if event.key is "Tab" do
     // Prevent the default tab behavior (focusing the next element).
     event.preventDefault()
@@ -64,20 +64,20 @@ editor.addEventListener of "keydown", (event: dyn) =>
     let end = editor.selectionEnd
     set editor.value = editor.value.substring(0, start) + "  " + editor.value.substring(end)
     set editor.selectionEnd = start + 2
-    set editor.selectionStart = editor.selectionEnd
+    set editor.selectionStart = editor.selectionEnd)
 
-selector.addEventListener of "change", (event: dyn) =>
+selector.addEventListener("change", (event: dyn) =>
   if (examples |> MutMap.get(selector.value)) is
     Some(example) do set editor.value = example.source
-    None do throw new Error of "Example \"" + selector.value + "\" not found"
+    None do throw new Error of "Example \"" + selector.value + "\" not found")
 
-parseButton.addEventListener of "click", (event: dyn) =>
+parseButton.addEventListener("click", (event: dyn) =>
   let tokens = Lexer.lex(editor.value, noWhitespace: true)
   set outputPanel.innerHTML = ""
   Runtime.try_catch of
     () =>
       let trees = Parser.parse(tokens)
-      trees Iter.fromStack() Iter.each of tree => if
+      trees |. Iter.fromStack() |. Iter.each of tree => if
         Extension.isDiagramDirective(tree) then displayRules()
         else
           let collapsibleTree = document.createElement("collapsible-tree")
@@ -86,7 +86,7 @@ parseButton.addEventListener of "click", (event: dyn) =>
     error =>
       let errorDisplay = document.createElement("error-display")
       errorDisplay.setError of error
-      outputPanel.appendChild of errorDisplay
+      outputPanel.appendChild of errorDisplay)
 
 let indentRegex = new RegExp("""^(\s*)""")
 
@@ -96,15 +96,15 @@ fun parseIndentedText(text: Str) =
   let root = {text: "", children: mut []}
   let stack = mut [{node: root, indent: -1}]
   text.split("\n")
-    Iter.filtering((line: Str) => line.trim().length > 0)
-    Iter.each of (line: Str) =>
+    |. Iter.filtering((line: Str) => line.trim().length > 0)
+    |. Iter.each of (line: Str) =>
       let indent = indentRegex.exec(line).1.length
       let text = line.substring(indent)
       while indent <= stack.[stack.length - 1].indent do
         stack.pop()
       let newNode = {text: text, children: mut []}
       stack.[stack.length - 1].node.children.push of newNode
-      stack.push of node: newNode, indent: indent
+      stack.push(node: newNode, indent: indent)
   root.children
 
 // * CSS styles for the error display.
@@ -143,7 +143,7 @@ class CollapsibleTree extends HTMLElement with
   
   fun createDetailsTree(nodes: Array[IndentedNode]) =
     let fragment = document.createDocumentFragment()
-    nodes Iter.each of (node: IndentedNode) =>
+    nodes |. Iter.each of (node: IndentedNode) =>
       let details = document.createElement("details")
       details.setAttribute("open", "")
       let summary = document.createElement("summary")
@@ -159,7 +159,7 @@ class CollapsibleTree extends HTMLElement with
       fragment.appendChild of rule
     fragment
 
-customElements.define of "collapsible-tree", CollapsibleTree
+customElements.define("collapsible-tree", CollapsibleTree)
 
 class ErrorDisplay extends HTMLElement with
   this.attachShadow(mode: "open")
@@ -181,16 +181,16 @@ class ErrorDisplay extends HTMLElement with
         error.name + ": " + error.message
       elem("ul", "class": "stack-trace") of
         stackLines
-          Iter.mapping of (line: Str) => elem("li") of line.trim()
-          Iter.joined("")
+          |. Iter.mapping of (line: Str) => elem("li") of line.trim()
+          |. Iter.joined("")
       elem("style") of errorDisplayStyle
 
-customElements.define of "error-display", ErrorDisplay
+customElements.define("error-display", ErrorDisplay)
 
 fun makeFigures(entries) = entries
-  Iter.mapping of case [name, svg] then
-    elem("figure") of elem("figcaption")(name), svg
-  Iter.joined("")
+  |. Iter.mapping of case [name, svg] then
+    elem("figure")(elem("figcaption")(name), svg)
+  |. Iter.joined("")
 
 fun displayRules() =
   open ParseRuleVisualizer.{render, reset}
@@ -205,8 +205,8 @@ fun displayRules() =
     makeFigures of render(railroad, "term", declRule)
     elem("h3") of "Extension"
     extendedKinds
-      Iter.mapping of kindName =>
+      |. Iter.mapping of kindName =>
         makeFigures of render(railroad, kindName, getRuleByKind(kindName))
-      Iter.joined("")
+      |. Iter.joined("")
 
 displayRules()

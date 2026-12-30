@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Predef.mls"
 import "../../Option.mls"
@@ -76,8 +76,8 @@ fun parse(tokens: Stack[Token.Token]) =
         let shouldParse = true
         while shouldParse do
           let tree' = parseRule(prec, rest)
-          if tree' Tree.nonEmpty() then
-            tracer.print of ">>> " + kind + "Cont " + prec + " " + tree Tree.summary() + " <<<", source.line
+          if tree' |. Tree.nonEmpty() then
+            tracer.print(">>> " + kind + "Cont " + prec + " " + (tree |. Tree.summary()) + " <<<", source.line)
             set tree = process(tree, tree')
           else
             set shouldParse = false
@@ -86,62 +86,62 @@ fun parse(tokens: Stack[Token.Token]) =
   
   fun parseRule(prec: Int, rule: ParseRule.ParseRule[Tree]): Tree = tracer.trace of
     "parsing rule \"" + rule.name + "\" with precedence " + prec
-    result => "parsed rule \"" + rule.name + "\": " + result Tree.summary()
+    result => "parsed rule \"" + rule.name + "\": " + (result |. Tree.summary())
     () => if tokens is...
     Token.Identifier(name, _) :: _ and
-      do tracer.print of "found an identifier \"" + name + "\"", source.line
+      do tracer.print("found an identifier \"" + name + "\"", source.line)
       Keywords.all |> MutMap.get(name) is Some(keyword) and
-        do tracer.print of keyword.toString(), source.line
-        do tracer.print of "keyword choices: ", rule.keywordChoices
-          Iter.mapping of case [k, v] then "`" + k + "`"
-          Iter.joined(", ")
+        do tracer.print(keyword.toString(), source.line)
+        do tracer.print("keyword choices: ", rule.keywordChoices
+          |. Iter.mapping of case [k, v] then "`" + k + "`"
+          |. Iter.joined(", "))
         rule.keywordChoices |> MutMap.get(name) is
           Some(rest) then
-            tracer.print of "found a rule starting with `" + name + "`", source.line
-            tracer.print of "the rest of the rule: " + rest.display, source.line
+            tracer.print("found a rule starting with `" + name + "`", source.line)
+            tracer.print("the rest of the rule: " + rest.display, source.line)
             consume
             parseRule(0, rest)
-          do tracer.print of "\"" + name + "\" is not a keyword", source.line
+          do tracer.print("\"" + name + "\" is not a keyword", source.line)
     other :: _ and
       do tracer.print of "the current rule is " + rule.display
       rule.refChoice is Some(Ref(kind, process, outerPrec, innerPrec, rest)) and
-        do tracer.print of "try to parse kind \"" + kind + "\" at " + TokenHelpers.preview(tokens), source.line
-        let outerPrec' = outerPrec Option.getOrElse(Keywords.maxKeywordPrec)
-        let innerPrec' = innerPrec Option.getOrElse(prec)
+        do tracer.print("try to parse kind \"" + kind + "\" at " + TokenHelpers.preview(tokens), source.line)
+        let outerPrec' = outerPrec |. Option.getOrElse(Keywords.maxKeywordPrec)
+        let innerPrec' = innerPrec |. Option.getOrElse(prec)
         outerPrec' > prec and
           let acc = parseKind(kind, prec)
-          acc Tree.nonEmptyError() and parseRule(prec, rest) is
+          acc |. Tree.nonEmptyError() and parseRule(prec, rest) is
             Tree.Error(_, message) as tree then
-              do tracer.print of "cannot parse due to error: " + message, source.line
+              do tracer.print("cannot parse due to error: " + message, source.line)
               tree
             tree then
-              tracer.print of "acc: " + acc Tree.summary(), source.line
-              tracer.print of "parsed from rest rule: " + tree Tree.summary(), source.line
+              tracer.print("acc: " + (acc |. Tree.summary()), source.line)
+              tracer.print("parsed from rest rule: " + (tree |. Tree.summary()), source.line)
               process(acc, tree)
-          do tracer.print of "cannot parse more", source.line
+          do tracer.print("cannot parse more", source.line)
           rule.endChoice is Some(value) then
-            tracer.print of "found end choice", source.line
+            tracer.print("found end choice", source.line)
             value
-          do tracer.print of "no end choice", source.line
+          do tracer.print("no end choice", source.line)
           else acc
-        do tracer.print of "did not parse kind \"" + kind + "\" because of the precedence", source.line
-      do tracer.print of "no reference choice", source.line
+        do tracer.print("did not parse kind \"" + kind + "\" because of the precedence", source.line)
+      do tracer.print("no reference choice", source.line)
       rule.endChoice is Some(value) then
-        tracer.print of "found end choice", source.line
+        tracer.print("found end choice", source.line)
         value
-      do tracer.print of "no end choice", source.line
+      do tracer.print("no end choice", source.line)
       else
         consume
         Tree.error("unexpected token " + render(other)) // TODO: Pretty-print the token.
     Nil and rule.endChoice is
       Some(value) then value
       None then
-        tracer.print of "no end choice but found the end of input", source.line
+        tracer.print("no end choice but found the end of input", source.line)
         Tree.error("unexpected end of input")
   
   fun expr(prec: Int, options: ExprOptions): Tree = tracer.trace of
     options.kind + " <<< " + prec + " " + TokenHelpers.preview(tokens)
-    result => options.kind + " >>> " + result Tree.summary()
+    result => options.kind + " >>> " + (result |. Tree.summary())
     () => if tokens is ...
     Token.Identifier(name, symbolic) :: _ and Keywords.all |> MutMap.get(name) is
       // * the keyword case
@@ -149,9 +149,9 @@ fun parse(tokens: Stack[Token.Token]) =
         Some(rule) and
           keyword.leftPrecOrMin > prec then
             consume
-            parseRule(keyword.rightPrecOrMax, rule) exprCont(prec, options)
+            parseRule(keyword.rightPrecOrMax, rule) |. exprCont(prec, options)
           else
-            tracer.print of "the left precedence of \"" + name + "\" is less", source.line
+            tracer.print("the left precedence of \"" + name + "\" is less", source.line)
             Tree.empty
         None then
           tracer.print("no rule starting with " + name, source.line)
@@ -162,78 +162,78 @@ fun parse(tokens: Stack[Token.Token]) =
           Tree.error("symbolic identifiers are disallowed in kind \"" + options.kind + "\"")
         else
           consume
-          Tree.Ident(name, symbolic) exprCont(prec, options)
+          Tree.Ident(name, symbolic) |. exprCont(prec, options)
     // * the literal case
     Token.Literal(kind, literal) :: _ and options.allowLiterals then
       consume
-      Tree.Literal(kind, literal) exprCont(prec, options)
+      Tree.Literal(kind, literal) |. exprCont(prec, options)
     // * other cases
     token :: _ then Tree.error("unrecognized token: " + token)
     Nil then Tree.error("unexpected end of input")
   
   fun infixRule(options: ExprOptions): Option[{process: (Tree, Tree) -> Tree, rule: ParseRule.ParseRule[Tree]}] =
     // A category may have no continuation rule (for example, an atomic kind).
-    options.rule.refChoice Option.flatMap of case
+    options.rule.refChoice |. Option.flatMap of case
       Ref(kind, process, None, None, rest) and kind == options.kind then
         Some of { process: process, rule: rest }
       else throw Error("Kind " + options.kind + " does not have infix rules")
   
   fun exprCont(acc: Tree, prec: Int, options: ExprOptions) = if tokens is
     let infix = infixRule(options)
-    do tracer.print of ">>> " + options.kind + "Cont " + prec + " " + acc Tree.summary() + " <<<", source.line
+    do tracer.print(">>> " + options.kind + "Cont " + prec + " " + (acc |. Tree.summary()) + " <<<", source.line)
     // * the case of infix keyword rules
-    do tracer.print of "check keyword " + TokenHelpers.preview(tokens), source.line
+    do tracer.print("check keyword " + TokenHelpers.preview(tokens), source.line)
     Token.Identifier(name, _) :: _ and Keywords.all |> MutMap.get(name) is Some(keyword) and
-      do tracer.print of "found a keyword: " + name, source.line
+      do tracer.print("found a keyword: " + name, source.line)
       infix is Some(infix) and infix.rule.keywordChoices |> MutMap.get(name) is Some(rule) and
-        do tracer.print of "keyword `" + name + "` is found in infix rules", source.line
+        do tracer.print("keyword `" + name + "` is found in infix rules", source.line)
         keyword.leftPrecOrMin > prec and rule.refChoice is
           Some(Ref(kind, process, outerPrec, innerPrec, rest)) and
-            do tracer.print of "try to parse kind \"" + kind + "\" at " + TokenHelpers.preview(tokens), source.line
-            let outerPrec' = outerPrec Option.getOrElse(Keywords.maxOperatorPrec)
-            let innerPrec' = innerPrec Option.getOrElse(outerPrec')
+            do tracer.print("try to parse kind \"" + kind + "\" at " + TokenHelpers.preview(tokens), source.line)
+            let outerPrec' = outerPrec |. Option.getOrElse(Keywords.maxOperatorPrec)
+            let innerPrec' = innerPrec |. Option.getOrElse(outerPrec')
             outerPrec' > prec then
               consume
               let rhs = parseKind(kind, keyword.rightPrecOrMin)
               let restRes = parseRule(innerPrec', rest)
-              infix.process(acc, process(rhs, restRes)) exprCont(prec, options)
+              infix.process(acc, process(rhs, restRes)) |. exprCont(prec, options)
           None then acc
-      do tracer.print of "keyword `" + name + "` does not have infix rules", source.line
+      do tracer.print("keyword `" + name + "` does not have infix rules", source.line)
     // * the case of infix operators (non-keywords)
     Token.Identifier(name, true) :: _ and Keywords.all |> MutMap.get(name) is None and options.allowOperators and
-      do tracer.print of "found an operator \"" + name + "\"", source.line
+      do tracer.print("found an operator \"" + name + "\"", source.line)
       opPrecOpt(name) is Some([leftPrec, rightPrec]) and
-        do tracer.print of "leftPrec = " + leftPrec + "; rightPrec = " + rightPrec, source.line
+        do tracer.print("leftPrec = " + leftPrec + "; rightPrec = " + rightPrec, source.line)
         leftPrec > prec then
           consume
           let op = Tree.Ident(name, true)
           let rhs = expr(rightPrec, termOptions)
-          Tree.App(op, Tree.Tuple(acc :: rhs :: Nil)) exprCont(prec, options)
+          Tree.App(op, Tree.Tuple(acc :: rhs :: Nil)) |. exprCont(prec, options)
         else
           acc
     // * the case of application
-    do tracer.print of "not a keyword", source.line
+    do tracer.print("not a keyword", source.line)
     token :: _ and infix is Some(infix) and infix.rule.refChoice is
       Some(Ref(kind, process, outerPrec, innerPrec, rest)) and
-        do tracer.print of "found reference to " + kind + " with outerPrec = " + outerPrec, source.line
-        let outerPrec' = outerPrec Option.getOrElse(Keywords.maxOperatorPrec)
-        let innerPrec' = innerPrec Option.getOrElse(outerPrec')
+        do tracer.print("found reference to " + kind + " with outerPrec = " + outerPrec, source.line)
+        let outerPrec' = outerPrec |. Option.getOrElse(Keywords.maxOperatorPrec)
+        let innerPrec' = innerPrec |. Option.getOrElse(outerPrec')
         outerPrec' > prec and
-          parseKind(kind, innerPrec Option.getOrElse(outerPrec')) is
+          parseKind(kind, innerPrec |. Option.getOrElse(outerPrec')) is
             Tree.Empty then
-              do tracer.print of "nothing was parsed", source.line
+              do tracer.print("nothing was parsed", source.line)
               acc
             Tree.Error then
-              do tracer.print of "cannot parse more", source.line
+              do tracer.print("cannot parse more", source.line)
               acc
             rhs then
-              do tracer.print of "parsed " + rhs Tree.summary(), source.line
+              do tracer.print("parsed " + (rhs |. Tree.summary()), source.line)
               let restRes = parseRule(innerPrec', rest)
-              infix.process(acc, process(rhs, restRes)) exprCont(prec, options)
-        do tracer.print of "the outer precedence is less than " + prec, source.line
+              infix.process(acc, process(rhs, restRes)) |. exprCont(prec, options)
+        do tracer.print("the outer precedence is less than " + prec, source.line)
         else acc
       None then
-        tracer.print of "cannot consume " + token, source.line
+        tracer.print("cannot consume " + token, source.line)
         acc
     _ then acc
   
@@ -254,7 +254,7 @@ fun parse(tokens: Stack[Token.Token]) =
     tree then modCont(tree :: acc)
   
   fun mod(acc: Stack[Tree]) = if tokens is
-    do tracer.print of ">>>>>> mod <<<<<<", source.line
+    do tracer.print(">>>>>> mod <<<<<<", source.line)
     Token.Identifier(";;", _) :: _ then
       consume
       mod(acc)
@@ -271,24 +271,24 @@ fun parse(tokens: Stack[Token.Token]) =
         // Then try to parse according to the rules of the definition.
         declRule.keywordChoices |> MutMap.get(name) is Some(rule) then
           consume
-          parseRule(0, rule) handleDirective(acc)
+          parseRule(0, rule) |. handleDirective(acc)
     _ :: _ then modCont of expr(0, termOptions) :: acc
-    Nil then acc reverse()
+    Nil then acc |. reverse()
   
   fun modCont(acc: Stack[Tree]) = if tokens is
-    do tracer.print of ">>>>>> modCont <<<<<< " + TokenHelpers.preview(tokens), source.line
-    Token.Identifier(";;", _) :: _ then consume; acc mod()
-    _ :: _ then parseRule(0, declRule) handleDirective(acc)
-    Nil then acc reverse()
+    do tracer.print(">>>>>> modCont <<<<<< " + TokenHelpers.preview(tokens), source.line)
+    Token.Identifier(";;", _) :: _ then consume; acc |. mod()
+    _ :: _ then parseRule(0, declRule) |. handleDirective(acc)
+    Nil then acc |. reverse()
   
   let tree = tracer.trace of
     "module <<< "
-    result => "module >>> " + result Tree.summary()
+    result => "module >>> " + (result |. Tree.summary())
     () => mod(Nil)
   
   if tokens is
     token :: _ then
       let message = "expect EOF instead of " + token
-      tracer.print of message, source.line
+      tracer.print(message, source.line)
       Tree.Error(Tree.Sequence(tree), message) :: Nil
     Nil then tree

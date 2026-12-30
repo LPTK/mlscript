@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 import "../../Predef.mls"
 import "../../Stack.mls"
@@ -24,7 +24,7 @@ module ParseRuleVisualizer with ...
 
 val tracer = new TreeTracer.TreeTracer()
 
-let defaultKinds = tuple of "type", "term", "typevar", "ident"
+let defaultKinds = tuple("type", "term", "typevar", "ident")
 
 mut val renderedKinds: Set[Str] = new Set of defaultKinds
 
@@ -48,21 +48,21 @@ fun render[T](rr: dyn, title: Str, rule: ParseRule.ParseRule[T]) =
       None
     Choice.Keyword(keyword, rest) then
       tracer.print of "found Choice.Keyword"
-      Some of rr.Terminal(keyword.name) sequence(renderRule(rest))
+      Some of rr.Terminal(keyword.name) |. sequence(renderRule(rest))
     Choice.Siding(rule, optional, rest, _) then
       tracer.print of "found Choice.Siding"
       Some of if renderRule(rule) is
         let latterPart = renderRule(rest)
         Some(optionalPart) and
-          optional then rr.Optional(optionalPart) sequence(latterPart)
-          else optionalPart sequence(latterPart)
+          optional then rr.Optional(optionalPart) |. sequence(latterPart)
+          else optionalPart |. sequence(latterPart)
         None then latterPart
     Choice.Ref(kind, _, outerPrec, innerPrec, rest) then
       tracer.print of "found Choice.Ref to " + kind
       if renderedKinds.has(kind) is false do
         referencedKinds.add of kind
       Some of rr.NonTerminal(kind, href: "#" + kind)
-        sequence(renderRule(rest))
+        |. sequence(renderRule(rest))
   fun renderRule(rule: ParseRule.ParseRule[T]) = tracer.trace of
     "renderRule <<< " + rule.name
     result => "renderRule >>> "
@@ -76,7 +76,7 @@ fun render[T](rr: dyn, title: Str, rule: ParseRule.ParseRule[T]) =
         Some(node) do nodes.push of node
         None do set optional = true
       set rest = tail
-    tracer.print of "nodes: ", nodes.length.toString()
+    tracer.print("nodes: ", nodes.length.toString())
     if
       nodes.length is 0 then None
       let choice = rr.Choice(0, ...nodes)
@@ -89,8 +89,8 @@ fun render[T](rr: dyn, title: Str, rule: ParseRule.ParseRule[T]) =
     set renderedKinds = renderedKinds.union of currentKinds
     set referencedKinds = new Set()
     diagrams.push of ...currentKinds
-      Iter.mapping of kind => 
+      |. Iter.mapping of kind =>
         let theRule = syntaxKinds |> MutMap.get(kind) |> Option.unsafe.get
         [kind, diagram of renderRule(theRule)]
-      Iter.toArray()
+      |. Iter.toArray()
   diagrams
