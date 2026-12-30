@@ -2,6 +2,8 @@
 :js
 :qq
 
+#lang(0.3.x)
+
 
 fun (%>) collect(...args) = args
 

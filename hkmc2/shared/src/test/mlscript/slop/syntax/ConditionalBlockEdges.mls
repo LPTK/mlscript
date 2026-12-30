@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 
 // A whole conditional block finishes the conditional; ordinary clause operands keep their continuations.
 :expect [true, 3, 3, 3]

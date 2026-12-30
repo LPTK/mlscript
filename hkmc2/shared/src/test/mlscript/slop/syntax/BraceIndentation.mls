@@ -163,6 +163,6 @@ fun choose(x) = if x {
 fun bad(x) = if x {
   == 1 then 10 else 20
 }
-//│ ╔══[PARSE ERROR] Unexpected 'else' keyword here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'else' keyword
 //│ ║  l.+2: 	  == 1 then 10 else 20
 //│ ╙──      	               ^^^^
