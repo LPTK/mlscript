@@ -208,6 +208,7 @@ module Grammar {
   statement.prefix("trait", head, Build.declaration)
   statement.prefix("constructor", end.opt(term, bottom), Build.construct)
   statement.prefix("open", body, Build.opened)
+  source.group(Indent, 0, source, Build.block)
   source.prefix("dyn", value, Build.dynamic)
   statement.prefix("import", source.at(bottom), Build.prefix)
   statement.prefix("#", identifier.at(bottom), Build.directive)

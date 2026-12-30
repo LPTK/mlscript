@@ -53,3 +53,18 @@ fun curried: Int -> Int -> Int = { x => { y => x + y } }
 fun increment: Int -> Int = { => _ + 1 }
 [curried(20)(22), increment(41)]
 //│ = [42, 42]
+
+:expect [42, Some(1)]
+import
+  "../../../mlscript-compile/Example.mls"
+  "../../../mlscript-compile/Option.mls" as Opt
+[Example.inc(41), Opt.Some(1)]
+//│ = [42, Some(1)]
+
+:parseOnly
+import
+  dyn "./Lazy.mls"
+  "./Eager.mls" as Eager
+//│ Parsed:
+//│ 	PrefixApp(Keywrd(keyword 'import'),Jux(Keywrd(keyword 'dyn'),StrLit(./Lazy.mls)))
+//│ 	PrefixApp(Keywrd(keyword 'import'),InfixApp(StrLit(./Eager.mls),Keywrd(keyword 'as'),Ident(Eager)))

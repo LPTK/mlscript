@@ -347,6 +347,7 @@ public final class GrammarModule {
     tmp$72 = GrammarModule.Grammar.end.opt(GrammarModule.Grammar.term, GrammarModule.Grammar.bottom);
     GrammarModule.Grammar.statement.prefix("constructor", tmp$72, hkmc2.syntax.descent.Build.construct());
     GrammarModule.Grammar.statement.prefix("open", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.opened());
+    GrammarModule.Grammar.source.group(hkmc2.syntax.BracketKind.Indent$.MODULE$, 0, GrammarModule.Grammar.source, hkmc2.syntax.descent.Build.block());
     GrammarModule.Grammar.source.prefix("dyn", GrammarModule.Grammar.value, hkmc2.syntax.descent.Build.dynamic());
     tmp$73 = GrammarModule.Grammar.source.at(GrammarModule.Grammar.bottom);
     GrammarModule.Grammar.statement.prefix("import", tmp$73, hkmc2.syntax.descent.Build.prefix());

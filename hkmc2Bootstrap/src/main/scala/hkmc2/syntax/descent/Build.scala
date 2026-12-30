@@ -197,6 +197,8 @@ final class Items(using State):
   def add(tree: Tree): Unit = tree match
     case TermDef(k, Block(entries), N) => definitions(entries, TermDef(k, _, _))
     case TypeDef(k, Block(entries), N) => definitions(entries, TypeDef(k, _, _))
+    case PrefixApp(kw @ Keywrd(Keyword.`import`), Block(entries)) =>
+      entries.foreach(t => siblings += PrefixApp(kw, t).withLocOf(t))
     case Modified(kw, Block(entries)) => entries.foreach(t => siblings += Modified(kw, t))
     case _ => siblings += tree
 
