@@ -5,9 +5,9 @@ is in fact likely to contain parts that are unintelligible to readers who lack s
 
 # Compilation profiles and fingerprinted options
 
-**Status** — The compiler supports backend, instrumentation and optimizer
-profiles. All current language versions use ABI 1. The function-to-class
-calling convention needs a separate decision about dynamic JS calls.
+**Status** — The compiler selects a backend, function representation,
+instrumentation level and optimization preset for each source graph.
+All current language versions use ABI 1.
 
 This design lets a JavaScript application and a Wasm application import the
 same `Counter.mls` without either build overwriting the other's output. It
@@ -39,6 +39,7 @@ its libraries even when the alternatives could safely link together.
 | Binary compatibility version | Target the binary interface selected by the root. |
 | Backend | Inherit JS or Wasm. An explicit target constrains the file to that backend. |
 | Instrumentation | Inherit the root's requirements for ordinary definitions. The three levels are ordinary compilation, effect handlers, and handlers with stack safety. |
+| Function representation (`funcToCls`) | Inherit the root's choice. A conflicting explicit setting is an import error. |
 | Optimization preset | Start each file with the root's preset. The file may override it locally. |
 
 ### Source and binary versions
@@ -71,14 +72,24 @@ Consider a library function that computes `f() + 1`. If the callback `f`
 suspends, the library function must resume at the addition. It needs
 instrumentation even if the library never defines a handler. Stack safety
 likewise requires checks in the intervening frames.
+
 The [function-to-class transformation](../hkmc2/shared/src/main/scala/hkmc2/codegen/FirstClassFunctionTransformer.scala)
-also changes how a library invokes a callback, from a direct call to a call
-through a member of the function object. For now, `funcToCls` remains
-file-local. Before requiring it for a whole JS graph we need a calling
-convention for [dynamic selections](../hkmc2/shared/src/test/mlscript/codegen/SourceLocations.mls)
+gives escaping functions a generated class and a `call` method. Request one
+representation for the whole source graph, including `import dyn` dependencies.
+Compiling the same library separately can produce both variants.
+
+JavaScript modules can also exchange callbacks through literal `.mjs` imports.
+An indirect unbound call supplies `null` before the source arguments, as in
+`f.call(null, 2, 3)`. A call through a field supplies the receiver used for
+the lookup. The generated method accepts the same receiver slot as
+`Function.prototype.call`. Without it a native callback would consume the
+first argument as its receiver. The [JS wrapper](../hkmc2/shared/src/test/mlscript-compile/RuntimeJS.mjs)
+also forwards ordinary JS calls to the generated method. The wrapper
+keeps `Function.prototype` and stores `call` on the function itself.
+Native `bind` copies the prototype, so invoking a bound function through
+`.call` respects its bound receiver and arguments. This supports
+[callbacks in both directions](../hkmc2/shared/src/test/mlscript/slop/CallbackConventions.mls)
 and [structural methods](../hkmc2/shared/src/test/mlscript/slop/strictres/FirstClassStructuralMethods.mls).
-The runtime and iterator library use both. Treating every selected function
-as a method would call some function objects incorrectly.
 
 A file may enable additional instrumentation locally, as
 [WithHandlerDebug.mls](../hkmc2/shared/src/test/mlscript-compile/slop/WithHandlerDebug.mls)
@@ -103,21 +114,27 @@ and resumes a callback. The [elaborator](../hkmc2/shared/src/main/scala/hkmc2/se
 [rejects backtracking assignments](../hkmc2/shared/src/test/mlscript/handlers/SetInHandlers.mls)
 in bodies that may receive automatic handler instrumentation.
 
-Use the `sync` keyword on a definition to opt its body out of automatic
-handler instrumentation. For example, the runtime declares
+Use `sync` on a function definition or its separate signature to opt the
+body out of automatic handler instrumentation. For example, the runtime declares
 `sync fun runStackSafe(limit: Int, f: () -> Any) = …`.
 Elaboration and handler lowering agree on the exemption. Lifting preserves
-it and the inliner leaves synchronous functions in place. Nested definitions
+it and the optimizer can inline the lowered body. Nested definitions
 have their own instrumentation, including mandatory lowering for `@async`.
 A function cannot be both `sync` and `@async`. Other definitions and imports
 keep their profile.
 
-A `sync` frame cannot rely on the compiler to save its locals or resume
-it. Ordinary code must prevent suspension across that frame, including a
-suspension triggered by a stack depth check. Runtime primitives that invoke
-suspending callbacks must handle the protocol themselves. The `f() + 1`
-example above would lose the addition if it opted out and `f` suspended.
-How to enforce this boundary for arbitrary callbacks remains open.
+With stack safety enabled, skipping the depth check on the `sync` frame
+alone would let a check in `f` suspend through the addition in `f() + 1`.
+Handler lowering masks the active stack handler for the duration of a
+`sync` call and restores both the depth and the handler on return or throw.
+Deep recursion within the call can exhaust the host stack. Primitives in
+`Runtime.mls` manage the stack handler themselves. In particular, `checkDepth`
+must see the caller's handler and `runStackSafe` installs its own.
+
+A `sync` frame must keep user effects from escaping or manage suspension
+itself. If `f` performs an effect that escapes the frame, resuming the
+continuation skips the addition. The compiler does not verify this
+obligation. Tracking suspension in the effect system is separate work.
 
 ### Local choices
 
@@ -145,8 +162,8 @@ checks both the backend and `noFreeze`. An invalid import can reach the
 inliner during error recovery, so it must reject bodies from a different
 backend even after reporting the conflict. A library can return
 mutable objects to a caller that normally freezes new objects. Moving the
-allocation into the caller would change its meaning. Likewise, decline to
-inline an exempt body if doing so would instrument it.
+allocation into the caller would change its meaning. Inlining a `sync`
+body preserves its exemption because handler lowering has already run.
 
 
 ## Selecting a build
@@ -161,8 +178,8 @@ inline an exempt body if doing so would instrument it.
    source, then request the resolved source under that profile. Aliases,
    selected imports and namespace imports all use the same artifact.
 3. Check explicit constraints before using the dependency. A Wasm request
-   for a JS-only file, or a file-wide opt-out from required handler
-   instrumentation, should produce a diagnostic at the import pointing to
+   for a JS-only file, a conflicting `funcToCls` directive or a file-wide
+   opt-out from required instrumentation produces a diagnostic pointing to
    the conflicting directive. Report conflicts even for unused imports.
    Never silently fall back to another build.
 4. Derive the file's effective configuration from the session defaults,
@@ -229,6 +246,7 @@ lib/Counter.mjs
   abi1_js_noopt/lib/Counter.mjs
   abi1_js_fastopt/A.mjs
   abi1_js_handlers_fastopt/lib/Counter.mjs
+  abi1_js_ftc_fastopt/lib/Counter.mjs
   abi1_wasm_fastopt/lib/Counter.mjs
   abi1_wasm_fastopt/lib/Counter.wat
 ```
@@ -254,7 +272,8 @@ help locate `Predef.mls`. They never enter the mirrored path. A library
 deployed outside the session's base directory uses its own output directory.
 
 The directory name encodes the ABI, backend, optional `handlers` or
-`stacksafe` component, and `fastopt` or `noopt`. A file that fixes its own
+`stacksafe` component, `ftc` when conversion is enabled, and `fastopt` or
+`noopt`. A file that fixes its own
 preset can still need variants because its dependencies may differ.
 The linker checks output ownership within a graph before emission.
 Both backends protect the Wasm host loader and system module from
@@ -327,6 +346,12 @@ exemptions described above. Resolve the compiler's implicit imports of
 `Runtime` and `Term` to the same URLs as explicit source imports. Obtain
 symbols, inline bodies and private export names from the exact build that
 will supply those bindings at runtime.
+
+Converted modules obtain the wrapper superclass directly from `RuntimeJS.mjs`.
+The JS engine evaluates a class's `extends` expression immediately, including
+when the class belongs to `Runtime.mls` itself or a dependency that initializes
+before it. Reading `Runtime.Callable` at that point could access an uninitialized
+ES module binding.
 
 Wasm uses a separate JS host and a generated system module.
 

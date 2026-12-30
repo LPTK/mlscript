@@ -7,16 +7,22 @@ import utils.*
 import hkmc2.semantics.*
 
 
-class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
-    (using Elaborator.State, Raise, CompilerCtx, Config, DebugPrinter):
+/** Parse one source file before resolving imports. Package discovery uses the same
+  * grammar as compilation to decide which sources to make available to the resolver. */
+private[hkmc2] class ModuleParser(file: io.Path, val block: Str, fallback: syntax.Parser.Frontend)
+    (using Elaborator.State, Raise, Config):
   
-  val block = CompilerCtx.get.fs.read(file)
   val fph = new FastParseHelpers(block)
   val origin = Origin(file, 0, fph)
   
-  val (frontend, tokens) = syntax.Parser.prepare(origin, CompilerCtx.get.parserFactory, debug = false, _ => ())
+  val (frontend, tokens) = syntax.Parser.prepare(origin, fallback, debug = false, _ => ())
   
   val result = frontend.parse(origin, tokens, raise)
+  val resultBlk = new syntax.Tree.Block(result)
+
+class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
+    (using Elaborator.State, Raise, CompilerCtx, Config, DebugPrinter)
+    extends ModuleParser(file, CompilerCtx.get.fs.read(file), CompilerCtx.get.parserFactory):
   val effectiveConfig = Config.elaborationConfig(result, file.up)
   
   if effectiveConfig.debug.showParsedTree
@@ -27,8 +33,6 @@ class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
     )
   else DebugOutputHandler.showParsedDefinitions(result, effectiveConfig, file.up): (tree, out) =>
     outputHandler.emit(out, s"Parsed tree\n${tree.showAsTree}")
-  
-  val resultBlk = new syntax.Tree.Block(result)
 
 object MLsCompiler:
   /** The class contains the necessary paths to files for the MLscript compiler. */
@@ -103,6 +107,7 @@ class MLsCompiler
       request: CompilerCtx.Request): Bool =
     import hkmc2.Message.MessageContext
     val support = new codegen.wasm.WasmCompiler.SupportPaths
+    val hostOutput = cctx.moduleResolver.reservedJsTarget(support.hostSource)
     val owners = collection.mutable.HashMap.empty[io.Path, io.Path]
     val visited = collection.mutable.HashMap.empty[io.Path, CompilerCache.Artifact]
     val linked = collection.mutable.HashMap.empty[ImportSymbol, Str]
@@ -119,7 +124,7 @@ class MLsCompiler
 
     def visit(path: io.Path, artifact: CompilerCache.Artifact): Bool =
       val out = artifact.compilationUnit.outputPath
-      if out == support.runtimeWatPath || out == support.runtimeLoaderPath && path != support.hostSource then
+      if out == support.runtimeWatPath || hostOutput.contains(out) && path != support.hostSource then
         mkRaise(path)(ErrorReport(
           msg"The output path '${out.toString}' is reserved for WASM runtime support" -> N :: Nil,
           source = Diagnostic.Source.Compilation))
@@ -136,7 +141,8 @@ class MLsCompiler
           visited(path) = artifact
           // The importer reports conflicting targets. A failed JS build must never write
           // JS code to the path of an explicitly Wasm dependency's loader.
-          val valid = (path == runtimeSourceFile || visit(runtimeSourceFile, artifact.state.runtimeArtifact))
+          val valid = artifact.profile.funcToCls == root.profile.funcToCls
+            && (path == runtimeSourceFile || visit(runtimeSourceFile, artifact.state.runtimeArtifact))
             && artifact.sourceImports.forall(dep =>
               dep.artifact.config.target.backend != Backend.JS || visit(dep.path, dep.artifact))
             && artifact.deferredImports.forall(link(path, _))

@@ -703,6 +703,7 @@ object Elaborator:
       /** The exact artifact that supplied these symbols, absent when defining the runtime itself. */
       artifact: Opt[CompilerCache.Artifact],
       module: BlockMemberSymbol,
+      callable: TermSymbol,
       loopEnd: ModuleOrObjectSymbol,
       tuple: ModuleOrObjectSymbol,
       str: ModuleOrObjectSymbol,
@@ -774,6 +775,7 @@ object Elaborator:
       RuntimeSymbols(
         artifact = artifact,
         module = module,
+        callable = term("Callable"),
         loopEnd = modOrObj("LoopEnd"),
         tuple = tuple,
         str = str,
@@ -885,6 +887,7 @@ object Elaborator:
       cachedRuntimeSymbols.getOrElse:
         lastWords("Runtime symbols have not been initialized from Runtime.mls.")
     def runtimeModuleSymbol: BlockMemberSymbol = runtimeSymbols.module
+    def callableSymbol: TermSymbol = runtimeSymbols.callable
     def loopEndSymbol: ModuleOrObjectSymbol = runtimeSymbols.loopEnd
     def tupleSymbol: ModuleOrObjectSymbol = runtimeSymbols.tuple
     def strSymbol: ModuleOrObjectSymbol = runtimeSymbols.str
@@ -893,6 +896,13 @@ object Elaborator:
     @deprecated("Use the `NoSymbol` singleton instead.")
     val noSymbol = NoSymbol
     val runtimeSymbol = VarSymbol(Ident("runtime"), erasedType = N, mut = false)
+    // A converted JS module can define a wrapper class before Runtime initializes.
+    // The wrapper's superclass must come directly from the acyclic JS support module.
+    // Worksheets already have a fully initialized Runtime in their environment.
+    lazy val runtimeJsSymbol = VarSymbol(Ident("runtimeJS"), erasedType = N, mut = false)
+    def callableOwner: VarSymbol = compilationUnitConfig match
+      case S(cfg) if cfg.funcToCls && cfg.target.backend == Backend.JS => runtimeJsSymbol
+      case _ => runtimeSymbol
     val definitionMetadataSymbol = TempSymbol(N, initErasedType = N, "definitionMetadata")
     val prettyPrintSymbol = TempSymbol(N, initErasedType = N, "prettyPrint")
     lazy val patternHelpers = new ups.PatternHelpers(using this)
@@ -1272,6 +1282,16 @@ extends Importer:
   )(using Ctx): Term =
     markEffectMethodUsed(binding.nonLocalContinueMethodMarker, nme)
     mkNonLocalEffectInvocation(binding.nonLocalHandlerSymbol, "continue", nme, Nil, Nil)
+  
+  /** Reports a `break` or `continue`, named by `jump`, that targets a label of an enclosing function
+    * from code that handler lowering does not instrument. Such a jump performs an effect, which only
+    * instrumented code can do. `labelLoc` is the location of the label that the jump names. */
+  private def reportUninstrumentedNonLocalJump(jump: Str, labelLoc: Opt[Loc]): Unit =
+    // With effect handlers enabled, the frame of a `sync` function is the only uninstrumented code.
+    raise(ErrorReport(
+      (if config.effectHandlers.isDefined
+        then msg"Non-local '${jump}' is not supported in a 'sync' function."
+        else msg"Non-local '${jump}' is only supported with effect handlers enabled.") -> labelLoc :: Nil))
   
   private def wrapNonLocalLabelHandlers(
       body: Term,
@@ -2276,9 +2296,7 @@ extends Importer:
       case LabelLookup.AcrossBoundary(binding) =>
         checkNoArgs
         if !ctx.potentiallyInstrumented then
-          raise:
-            ErrorReport(msg"Non-local 'continue' is only supported with effect handlers enabled."
-              -> labelId.toLoc :: Nil)
+          reportUninstrumentedNonLocalJump("continue", labelId.toLoc)
           error
         else
           mkNonLocalContinueInvocation(binding, nme)
@@ -2316,9 +2334,7 @@ extends Importer:
         Term.Break(binding.labelSymbol, binding.resultSymbol, N)
       case LabelLookup.AcrossBoundary(binding) =>
         if !ctx.potentiallyInstrumented then
-          raise:
-            ErrorReport(msg"Non-local 'break' is only supported with effect handlers enabled."
-              -> labelId.toLoc :: Nil)
+          reportUninstrumentedNonLocalJump("break", labelId.toLoc)
           error
         else
           markEffectMethodUsed(binding.nonLocalBreakMethodMarker, nme)
@@ -2331,9 +2347,7 @@ extends Importer:
         Term.Continue(binding.labelSymbol)
       case LabelLookup.AcrossBoundary(binding) =>
         if !ctx.potentiallyInstrumented then
-          raise:
-            ErrorReport(msg"Non-local 'continue' is only supported with effect handlers enabled."
-              -> labelId.toLoc :: Nil)
+          reportUninstrumentedNonLocalJump("continue", labelId.toLoc)
           error
         else
           mkNonLocalContinueInvocation(binding, nme)
