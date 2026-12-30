@@ -105,7 +105,12 @@ object Build:
     val k: Keyword.Ellipsis = if p.token == SUSPENSION(true) then Keyword.`...` else Keyword.`..`
     Spread(key(k, p.loc), p.opt(0))
   val quoted = action(p => Quoted(p.arg(0)).mkLocWith(p))
-  val annotation = action(p => Annotated(p.arg(0), p.arg(1)).mkLocWith(p))
+  val annotation = action: p =>
+    p.arg(1) match
+      // A lone annotation has no target. Elaborating its arguments as a
+      // separate expression would report unrelated call and name errors.
+      case error: Tree.Error => error
+      case target => Annotated(p.arg(0), target).mkLocWith(p)
   val directive = action(p => Directive(p.arg(0), Tup(Nil)).mkLocWith(p))
   val pun = action: p =>
     p.arg(0) match

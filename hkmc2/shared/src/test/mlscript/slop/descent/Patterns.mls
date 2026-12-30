@@ -86,7 +86,7 @@ x is @compile(1 | 2)
 //│ ║  l.+1: 	x is @compile(1 | 2)
 //│ ╙──      	      ^
 //│ Parsed:
-//│ 	InfixApp(Ident(x),Keywrd(keyword 'is'),Annotated(App(Ident(compile),Tup(List(InfixApp(IntLit(1),Keywrd(keyword '|'),IntLit(2))))),Error()))
+//│ 	InfixApp(Ident(x),Keywrd(keyword 'is'),Error())
 
 // The operator call is the pattern on the left of the transformation.
 pattern Nonzero = ~(0) => 42
@@ -107,7 +107,7 @@ fun check(x) = if x is Nonzero as y then y else 0
 //│ ║  l.+2: 	.trace(true) fun f(x) = x
 //│ ╙──      	             ^^^
 //│ Parsed:
-//│ 	App(Sel(Annotated(Ident(pkg),Error()),Ident(trace)),Tup(List(BoolLit(true))))
+//│ 	App(Sel(Error(),Ident(trace)),Tup(List(BoolLit(true))))
 
 :expect [true, false]
 pattern Positive = x where { class Check(v) with { fun ok = v > 0 }, Check(x).ok }
@@ -121,3 +121,14 @@ fun classify(x) = if x is @compile
   else "other"
 [classify(9), classify(10), classify(20)]
 //│ = ["low", "high", "other"]
+
+// An attached argument belongs to the annotation, which needs a target.
+:pe
+:e
+fun incomplete(x) = if x is (@compile(1 | 2)) then 1 else 0
+//│ ╔══[PARSE ERROR] Expected term after operator
+//│ ║  l.+1: 	fun incomplete(x) = if x is (@compile(1 | 2)) then 1 else 0
+//│ ╙──      	                              ^
+//│ ╔══[COMPILATION ERROR] Unrecognized pattern (‹erroneous syntax›).
+//│ ║  l.+1: 	fun incomplete(x) = if x is (@compile(1 | 2)) then 1 else 0
+//│ ╙──      	                              ^
