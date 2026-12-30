@@ -218,7 +218,9 @@ module Grammar {
   statement.prefix("virtual", body, Build.modifier)
   statement.prefix("private", body, Build.modifier)
   statement.prefix("public", body, Build.modifier)
-  statement.prefix("mut", body, Build.modifier)
+  // In {mut field: T} the colon applies to the modified key. A declaration
+  // like mut val field: T consumes its own signature before returning here.
+  statement.prefix("mut", statement.at(Syntax.leftPower(":")), Build.modifier)
   statement.prefix("sync", body, Build.modifier)
   statement.prefix("staged", body, Build.modifier)
   statement.prefix("in", value, Build.modifier)

@@ -16,3 +16,10 @@ fun increment(record: mut {value: Int}) =
   record.value
 increment(mut {value: 41})
 //│ = 42
+
+:expect [42, "fixed"]
+fun changeOne(record: {mut count: Int, label: Str}) =
+  set record.count += 1
+  [record.count, record.label]
+changeOne({mut count: 41, label: "fixed"})
+//│ = [42, "fixed"]
