@@ -49,3 +49,17 @@ Color
   .red
   .value
 //│ = 42
+
+// The right-hand gap distinguishes an operator from a method reference.
+:expect [42, 42, 42, 42]
+class Offset(val x) with
+  fun add(y: Int): Int = x + y
+fun (::) plus(x, y) = x + y
+let inc = Offset(1)
+let add = Offset::add
+let n = 41
+[add(inc, n), Offset::add(inc, n), Offset ::add(inc, n), 1 :: n]
+//│ = [42, 42, 42, 42]
+//│ add = fun add
+//│ inc = Offset(1)
+//│ n = 41

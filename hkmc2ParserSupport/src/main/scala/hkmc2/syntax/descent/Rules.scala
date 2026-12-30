@@ -7,11 +7,12 @@ import semantics.Elaborator.State
 import Parser.{LTL, TokLoc}
 import scala.collection.mutable
 
-/** A terminal tests a lexer token. Words and suffixes match by spelling.
+/** A terminal tests a lexer token. Word terminals can require adjacency.
   * A group consumes one balanced token and parses its contents as a fresh list. */
 enum Terminal:
   case Word(text: Str)
   case Suffix(text: Str, finalOnly: Bool)
+  case BeforeName(text: Str)
   case Group(bracket: BracketKind)
   case Name, Literal, Operator, Selection, Period, Spread, Quote
 
@@ -75,6 +76,7 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
     val table = if entry.left == 0 then starts else extensions
     val key = entry.terminal match
       case Terminal.Suffix(s, _) => Terminal.Word(s)
+      case Terminal.BeforeName(s) => Terminal.Word(s)
       case other => other
     require(entry.left >= 0 && !table.contains(key), s"Ambiguous choice in $name for ${entry.terminal}")
     table(key) = entry
@@ -122,7 +124,7 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   private def symbolic: Opt[Production] =
     extensions.get(Terminal.Operator).orElse(parent.flatMap(_.symbolic))
 
-  /** An attached suffix and a symbolic operator can share a spelling.
+  /** An attached token and a symbolic operator can share a spelling.
     * Check the full left operand's extent before applying binding powers,
     * so the marker in a union parameter such as Int | Str? wraps the union. */
   def nextAfter(lhs: Tree, input: LTL): Opt[Production] =
@@ -134,6 +136,11 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
           case _ => false
         if (!finalOnly || atEnd) && lhs.toLoc.exists(_.spanEnd == input.head._2.spanStart)
         then choice else symbolic
+      case S(Production(terminal = Terminal.BeforeName(_))) =>
+        input.tail match
+          case (token, loc) :: _ if loc.spanStart == input.head._2.spanEnd &&
+              Terminal.of(token).contains(Terminal.Name) => choice
+          case _ => symbolic
       case _ => choice
 
 object Syntax:
@@ -143,6 +150,7 @@ object Syntax:
   val end = new Tail(Vector.empty)
   val name = Terminal.Name
   val literal = Terminal.Literal
+  def beforeName(word: Str): Terminal = Terminal.BeforeName(word)
   def suffix(word: Str, finalOnly: Bool): Terminal = Terminal.Suffix(word, finalOnly)
   val operator = Terminal.Operator
   val selection = Terminal.Selection

@@ -264,7 +264,7 @@ public final class DecentModule {
               scrut$71 = group$68.isEmpty();
               Object match$99 = scrut$71;
               if (MlsRuntime.same(match$99, false)) {
-                scrut$72 = this.extendsAt(group$68, grammar$61, power$62);
+                scrut$72 = this.extendsAt(acc$63, group$68, grammar$61, power$62);
                 Object match$100 = scrut$72;
                 if (MlsRuntime.same(match$100, true)) {
                   scrut$78 = this.continues(grammar$61);
@@ -353,7 +353,7 @@ public final class DecentModule {
                   scrut$83 = inner$82.isEmpty();
                   Object match$112 = scrut$83;
                   if (MlsRuntime.same(match$112, false)) {
-                    scrut$84 = this.extendsAt(inner$82, grammar$61, power$62);
+                    scrut$84 = this.extendsAt(acc$63, inner$82, grammar$61, power$62);
                     Object match$113 = scrut$84;
                     if (MlsRuntime.same(match$113, true)) {
                       tmp$92 = this.context.join(inner$82, grammar$61, ((scala.collection.immutable.List) (at$66.tail())));
@@ -556,118 +556,118 @@ public final class DecentModule {
         return true;
       }
     }
-    private Boolean extendsAt(scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> tokens$167, hkmc2.syntax.descent.Kind grammar$168, Integer power$169) {
-      hkmc2.syntax.Stroken t$170 = null;
-      scala.Option choice$171 = null;
-      Boolean scrut$172 = null;
-      Integer tmp$173 = null;
-      t$170 = tokens$167.head()._1();
-      choice$171 = grammar$168.next(t$170);
-      scrut$172 = choice$171.isDefined();
-      Object match$174 = scrut$172;
-      if (MlsRuntime.same(match$174, true)) {
-        tmp$173 = ((hkmc2.syntax.descent.Production) (choice$171.get())).leftPower(t$170);
-        return (tmp$173 > power$169);
+    private Boolean extendsAt(hkmc2.syntax.Tree acc$167, scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> tokens$168, hkmc2.syntax.descent.Kind grammar$169, Integer power$170) {
+      hkmc2.syntax.Stroken t$171 = null;
+      scala.Option choice$172 = null;
+      Boolean scrut$173 = null;
+      Integer tmp$174 = null;
+      t$171 = tokens$168.head()._1();
+      choice$172 = grammar$169.nextAfter(acc$167, tokens$168);
+      scrut$173 = choice$172.isDefined();
+      Object match$175 = scrut$173;
+      if (MlsRuntime.same(match$175, true)) {
+        tmp$174 = ((hkmc2.syntax.descent.Production) (choice$172.get())).leftPower(t$171);
+        return (tmp$174 > power$170);
       }
       else {
         return false;
       }
     }
-    private hkmc2.syntax.Tree read(hkmc2.syntax.descent.Production rule$175, scala.Option<hkmc2.syntax.Tree> lhs$176) {
-      scala.Tuple2 head$177 = null;
-      Boolean scrut$178 = null;
-      hkmc2.syntax.descent.Parts parts$179 = null;
-      Object i$180 = null;
-      scala.collection.immutable.List tmp$181 = null;
+    private hkmc2.syntax.Tree read(hkmc2.syntax.descent.Production rule$176, scala.Option<hkmc2.syntax.Tree> lhs$177) {
+      scala.Tuple2 head$178 = null;
+      Boolean scrut$179 = null;
+      hkmc2.syntax.descent.Parts parts$180 = null;
+      Object i$181 = null;
       scala.collection.immutable.List tmp$182 = null;
-      head$177 = this.take();
-      scrut$178 = rule$175.inside().isDefined();
-      Object match$183 = scrut$178;
-      if (MlsRuntime.same(match$183, true)) {
-        tmp$181 = this.context.contents(((hkmc2.syntax.Stroken) (head$177._1())));
-        tmp$182 = this.items(tmp$181, rule$175.inside().get(), false, true);
+      scala.collection.immutable.List tmp$183 = null;
+      head$178 = this.take();
+      scrut$179 = rule$176.inside().isDefined();
+      Object match$184 = scrut$179;
+      if (MlsRuntime.same(match$184, true)) {
+        tmp$182 = this.context.contents(((hkmc2.syntax.Stroken) (head$178._1())));
+        tmp$183 = this.items(tmp$182, rule$176.inside().get(), false, true);
       }
       else {
-        tmp$182 = ((scala.collection.immutable.List) (scala.collection.immutable.Nil$.MODULE$));
+        tmp$183 = ((scala.collection.immutable.List) (scala.collection.immutable.Nil$.MODULE$));
       }
-      parts$179 = new hkmc2.syntax.descent.Parts(head$177, lhs$176, tmp$182, rule$175.size());
-      i$180 = 0;
-      lbl$184: while (true) {
-        Object scrut$185 = null;
-        hkmc2.syntax.descent.Step step$186 = null;
-        Integer p$187 = null;
-        Boolean scrut$188 = null;
+      parts$180 = new hkmc2.syntax.descent.Parts(head$178, lhs$177, tmp$183, rule$176.size());
+      i$181 = 0;
+      lbl$185: while (true) {
+        Object scrut$186 = null;
+        hkmc2.syntax.descent.Step step$187 = null;
+        Integer p$188 = null;
         Boolean scrut$189 = null;
-        Boolean tmp$190 = null;
-        hkmc2.syntax.Tree tmp$191 = null;
-        Object tmp$192 = null;
-        scrut$185 = (((Number) (i$180)).doubleValue() < rule$175.size());
-        Object match$193 = scrut$185;
-        if (MlsRuntime.same(match$193, true)) {
-          step$186 = rule$175.step(((Integer) (i$180)));
-          p$187 = rule$175.rightPower(((hkmc2.syntax.Stroken) (head$177._1())), step$186);
-          scrut$188 = step$186.marker().isDefined();
-          Object match$194 = scrut$188;
-          if (MlsRuntime.same(match$194, true)) {
-            MlsRuntime.discard(this.clause(step$186, head$177, p$187, parts$179, ((Integer) (i$180))));
+        Boolean scrut$190 = null;
+        Boolean tmp$191 = null;
+        hkmc2.syntax.Tree tmp$192 = null;
+        Object tmp$193 = null;
+        scrut$186 = (((Number) (i$181)).doubleValue() < rule$176.size());
+        Object match$194 = scrut$186;
+        if (MlsRuntime.same(match$194, true)) {
+          step$187 = rule$176.step(((Integer) (i$181)));
+          p$188 = rule$176.rightPower(((hkmc2.syntax.Stroken) (head$178._1())), step$187);
+          scrut$189 = step$187.marker().isDefined();
+          Object match$195 = scrut$189;
+          if (MlsRuntime.same(match$195, true)) {
+            MlsRuntime.discard(this.clause(step$187, head$178, p$188, parts$180, ((Integer) (i$181))));
           }
           else {
-            scrut$189 = step$186.optional();
-            Object match$195 = scrut$189;
-            if (MlsRuntime.same(match$195, false)) {
-              tmp$191 = this.operand(step$186.kind(), p$187, head$177);
-              parts$179.put(((Integer) (i$180)), head$177, tmp$191);
+            scrut$190 = step$187.optional();
+            Object match$196 = scrut$190;
+            if (MlsRuntime.same(match$196, false)) {
+              tmp$192 = this.operand(step$187.kind(), p$188, head$178);
+              parts$180.put(((Integer) (i$181)), head$178, tmp$192);
             }
             else {
-              tmp$190 = this.canStart(step$186.kind());
-              Object match$196 = tmp$190;
-              if (MlsRuntime.same(match$196, true)) {
-                tmp$191 = this.operand(step$186.kind(), p$187, head$177);
-                parts$179.put(((Integer) (i$180)), head$177, tmp$191);
+              tmp$191 = this.canStart(step$187.kind());
+              Object match$197 = tmp$191;
+              if (MlsRuntime.same(match$197, true)) {
+                tmp$192 = this.operand(step$187.kind(), p$188, head$178);
+                parts$180.put(((Integer) (i$181)), head$178, tmp$192);
               }
               else {
               }
             }
           }
-          tmp$192 = MlsRuntime.add(i$180, 1);
-          i$180 = tmp$192;
-          continue lbl$184;
+          tmp$193 = MlsRuntime.add(i$181, 1);
+          i$181 = tmp$193;
+          continue lbl$185;
         }
         else {
         }
         break;
       }
-      return this.context.finish(rule$175, parts$179);
+      return this.context.finish(rule$176, parts$180);
     }
-    private Boolean canStart(hkmc2.syntax.descent.Kind grammar$197) {
-      Boolean scrut$198 = null;
-      scala.Option tmp$199 = null;
-      scrut$198 = this.boundary();
-      Object match$200 = scrut$198;
-      if (MlsRuntime.same(match$200, true)) {
+    private Boolean canStart(hkmc2.syntax.descent.Kind grammar$198) {
+      Boolean scrut$199 = null;
+      scala.Option tmp$200 = null;
+      scrut$199 = this.boundary();
+      Object match$201 = scrut$199;
+      if (MlsRuntime.same(match$201, true)) {
         return false;
       }
       else {
-        tmp$199 = grammar$197.start(this.rest.head()._1());
-        return tmp$199.isDefined();
+        tmp$200 = grammar$198.start(this.rest.head()._1());
+        return tmp$200.isDefined();
       }
     }
-    private hkmc2.syntax.Tree operand(hkmc2.syntax.descent.Kind grammar$201, Integer power$202, scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc> after$203) {
-      Boolean scrut$204 = null;
+    private hkmc2.syntax.Tree operand(hkmc2.syntax.descent.Kind grammar$202, Integer power$203, scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc> after$204) {
       Boolean scrut$205 = null;
-      hkmc2.syntax.Stroken scrut$206 = null;
-      Boolean scrut$207 = null;
-      scala.Option tmp$208 = null;
-      scrut$204 = this.rest.isEmpty();
-      Object match$209 = scrut$204;
-      if (MlsRuntime.same(match$209, false)) {
-        scrut$206 = this.rest.head()._1();
-        Object match$210 = scrut$206;
-        if (match$210 instanceof hkmc2.syntax.NEWLINE$) {
-          tmp$208 = grammar$201.start(((hkmc2.syntax.Stroken) (((scala.Tuple2) (((scala.collection.immutable.List) (this.rest.tail())).head()))._1())));
-          scrut$205 = tmp$208.isDefined();
-          Object match$211 = scrut$205;
-          if (MlsRuntime.same(match$211, true)) {
+      Boolean scrut$206 = null;
+      hkmc2.syntax.Stroken scrut$207 = null;
+      Boolean scrut$208 = null;
+      scala.Option tmp$209 = null;
+      scrut$205 = this.rest.isEmpty();
+      Object match$210 = scrut$205;
+      if (MlsRuntime.same(match$210, false)) {
+        scrut$207 = this.rest.head()._1();
+        Object match$211 = scrut$207;
+        if (match$211 instanceof hkmc2.syntax.NEWLINE$) {
+          tmp$209 = grammar$202.start(((hkmc2.syntax.Stroken) (((scala.Tuple2) (((scala.collection.immutable.List) (this.rest.tail())).head()))._1())));
+          scrut$206 = tmp$209.isDefined();
+          Object match$212 = scrut$206;
+          if (MlsRuntime.same(match$212, true)) {
             MlsRuntime.discard(this.take());
           }
           else {
@@ -676,60 +676,60 @@ public final class DecentModule {
         else {
         }
       }
-      scrut$207 = this.boundary();
-      Object match$212 = scrut$207;
-      if (MlsRuntime.same(match$212, true)) {
-        return this.context.expected(grammar$201.name(), this.rest, after$203);
+      scrut$208 = this.boundary();
+      Object match$213 = scrut$208;
+      if (MlsRuntime.same(match$213, true)) {
+        return this.context.expected(grammar$202.name(), this.rest, after$204);
       }
       else {
-        return this.parse(grammar$201, power$202);
+        return this.parse(grammar$202, power$203);
       }
     }
-    private MlsRuntime.Unit clause(hkmc2.syntax.descent.Step step$213, scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc> head$214, Integer power$215, hkmc2.syntax.descent.Parts parts$216, Integer i$217) {
-      scala.collection.immutable.List at$218 = null;
-      Boolean scrut$219 = null;
-      scala.Tuple2 marker$220 = null;
-      Boolean scrut$221 = null;
+    private MlsRuntime.Unit clause(hkmc2.syntax.descent.Step step$214, scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc> head$215, Integer power$216, hkmc2.syntax.descent.Parts parts$217, Integer i$218) {
+      scala.collection.immutable.List at$219 = null;
+      Boolean scrut$220 = null;
+      scala.Tuple2 marker$221 = null;
       Boolean scrut$222 = null;
-      hkmc2.syntax.Tree tmp$223 = null;
+      Boolean scrut$223 = null;
       hkmc2.syntax.Tree tmp$224 = null;
-      at$218 = this.aligned();
-      scrut$219 = at$218.isEmpty();
-      $03c3$0024x$225: {
-        Object match$226 = scrut$219;
-        if (MlsRuntime.same(match$226, false)) {
-          scrut$221 = step$213.accepts(((hkmc2.syntax.Stroken) (((scala.Tuple2) (at$218.head()))._1())));
-          Object match$227 = scrut$221;
-          if (MlsRuntime.same(match$227, true)) {
-            this.rest = at$218;
-            marker$220 = this.take();
-            tmp$224 = this.operand(step$213.kind(), power$215, marker$220);
-            parts$216.put(i$217, marker$220, tmp$224);
-            break $03c3$0024x$225;
+      hkmc2.syntax.Tree tmp$225 = null;
+      at$219 = this.aligned();
+      scrut$220 = at$219.isEmpty();
+      $03c3$0024x$226: {
+        Object match$227 = scrut$220;
+        if (MlsRuntime.same(match$227, false)) {
+          scrut$222 = step$214.accepts(((hkmc2.syntax.Stroken) (((scala.Tuple2) (at$219.head()))._1())));
+          Object match$228 = scrut$222;
+          if (MlsRuntime.same(match$228, true)) {
+            this.rest = at$219;
+            marker$221 = this.take();
+            tmp$225 = this.operand(step$214.kind(), power$216, marker$221);
+            parts$217.put(i$218, marker$221, tmp$225);
+            break $03c3$0024x$226;
           }
           else {
           }
         }
-        scrut$222 = step$213.optional();
-        Object match$228 = scrut$222;
-        if (MlsRuntime.same(match$228, false)) {
-          tmp$223 = this.context.missingClause(step$213.marker().get(), at$218, parts$216);
-          parts$216.put(i$217, head$214, tmp$223);
+        scrut$223 = step$214.optional();
+        Object match$229 = scrut$223;
+        if (MlsRuntime.same(match$229, false)) {
+          tmp$224 = this.context.missingClause(step$214.marker().get(), at$219, parts$217);
+          parts$217.put(i$218, head$215, tmp$224);
         }
         else {
         }
       }
       return MlsRuntime.Unit.INSTANCE;
     }
-    public scala.collection.immutable.List<hkmc2.syntax.Tree> program(scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> input$229) {
-      return this.items(input$229, GrammarModule.Grammar.statement, false, false);
+    public scala.collection.immutable.List<hkmc2.syntax.Tree> program(scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> input$230) {
+      return this.items(input$230, GrammarModule.Grammar.statement, false, false);
     }
   }
   public static void $init() {}
   public static final Object $result = $entry();
   private static Object $entry() {
     GrammarModule.$init();
-    Object Decent$230 = null;
+    Object Decent$231 = null;
     return MlsRuntime.Unit.INSTANCE;
   }
 }

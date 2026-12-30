@@ -204,6 +204,9 @@ for nested operators, shared evaluation, indexing, and `while`.
 A [projection](../hkmc2/shared/src/test/mlscript/slop/descent/Projections.mls)
 `x.Cls#m` selects one member. Type arguments, calls and further selections
 extend the projected member, as in `x.Cls#m[Int](42).value`.
+Use `Cls::m` to take the unbound method and `Cls::m(x, arg)` to pass an
+explicit receiver. A space after `::` leaves it available as an operator,
+as in `head :: tail`.
 
 Use `r.field` for a named member, `r.(key)` for a computed key and `xs.[i]`
 for array indexing. An explicit `(xs as dyn).[i]` lets the runtime index an

@@ -57,6 +57,10 @@ object Build:
     p.token match
       case SELECT(s, false) => Sel(p.previous.getOrElse(Empty()), new Ident(s).withLoc(S(p.loc)))
       case _ => lastWords("Expected a selection terminal")
+  val projection = action: p =>
+    p.arg(0) match
+      case member: Ident => MemberProj(p.left, member).withLoc(S(p.loc ++ member.toLoc))
+      case _ => lastWords("A projection requires an attached member name")
   val access = action: p =>
     p.arg(0) match
       case b: Block => ImportIn(p.left, b)

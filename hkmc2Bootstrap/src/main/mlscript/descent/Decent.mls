@@ -87,7 +87,7 @@ class Decent(context: Context) {
       // The opening operator decides which left operand the group
       // captures. Closing the group delimits even a weaker operator.
       else if group.isEmpty is false then
-        if extendsAt(group, grammar, power) and continues(grammar) then
+        if extendsAt(acc, group, grammar, power) and continues(grammar) then
           let indent = context.indented(t).isEmpty is false
           if indent and context.multiple(group) is false then
             set rest = group.appendedAll(at.tail)
@@ -104,7 +104,7 @@ class Decent(context: Context) {
         set acc = read(choice.get, new Some(acc))
       else
         let inner = context.indented(t)
-        if inner.isEmpty is false and extendsAt(inner, grammar, power) then
+        if inner.isEmpty is false and extendsAt(acc, inner, grammar, power) then
           set rest = context.join(inner, grammar, at.tail)
         else set more = false
     acc
@@ -150,9 +150,9 @@ class Decent(context: Context) {
       grammar.start(t).isEmpty && Grammar.statement.start(t).isEmpty
     else true
 
-  private fun extendsAt(tokens: Tokens, grammar: Kind, power: Int): Bool =
+  private fun extendsAt(acc: Tree, tokens: Tokens, grammar: Kind, power: Int): Bool =
     let t = tokens.head._1
-    let choice = grammar.next(t)
+    let choice = grammar.nextAfter(acc, tokens)
     if choice.isDefined then choice.get.leftPower(t) > power else false
 
   private fun read(rule: Production, lhs: Option[Tree]): Tree =

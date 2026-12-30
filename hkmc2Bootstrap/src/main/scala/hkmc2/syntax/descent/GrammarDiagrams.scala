@@ -16,6 +16,7 @@ object GrammarDiagrams:
   private def production(p: Production): Str =
     val first = p.terminal match
       case Terminal.Word(s) => quote(s)
+      case Terminal.BeforeName(s) => quote(s + " (attached to name)")
       case Terminal.Suffix(s, finalOnly) =>
         quote(s + (if finalOnly then " (attached, end of item)" else " (attached)"))
       case Terminal.Group(k) =>

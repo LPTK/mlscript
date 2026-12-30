@@ -114,6 +114,9 @@ module Grammar {
   // A projection names one member. Calls, type arguments and selections
   // after the name continue the projected value.
   bare.binary("#", identifier, Build.infix)
+  // An unbound member reference leaves :: with a gap on the right
+  // available as an ordinary operator, e.g. for list construction.
+  bare.token(Syntax.beforeName("::"), selection, identifier.at(bottom), Build.projection)
   bare.binary("\\", term, Build.infix)
   bare.binary("=>", term, Build.arrow)
   // The result and the optional effect have the same right binding power.
