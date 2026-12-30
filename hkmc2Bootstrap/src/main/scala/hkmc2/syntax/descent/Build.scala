@@ -123,7 +123,13 @@ object Build:
 
   val binding = action: p =>
     word(p) match
-      case k: Keyword.LetLike => LetLike(key(k, p.loc), p.arg(0), p.opt(1), p.opt(2))
+      case k: Keyword.LetLike =>
+        // With no shared RHS each entry supplies its own binding. Preserve
+        // the group for the same scoped desugaring as an indented list.
+        val lhs = p.arg(0) match
+          case braces @ Bra(Curly, group: Block) if p.opt(1).isEmpty => group.withLocOf(braces)
+          case other => other
+        LetLike(key(k, p.loc), lhs, p.opt(1), p.opt(2))
       case _ => lastWords("Expected a binding keyword")
   val assignment = action(p => Def(p.left, p.arg(0)))
   val definition = action: p =>

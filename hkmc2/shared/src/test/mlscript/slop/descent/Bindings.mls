@@ -1,0 +1,25 @@
+:.
+:js
+
+:expect [42, 42]
+let {x = 41, y = 2}
+set {x += 1, y *= 21}
+[x, y]
+//│ = [42, 42]
+//│ x = 42
+//│ y = 42
+
+:expect [[12, 30], 42, 42]
+let inside = set {
+  x = 12
+  y = 30
+} in [x, y]
+[inside, x, y]
+//│ = [[12, 30], 42, 42]
+//│ inside = [12, 30]
+
+:expect [(), (), 42]
+fun assign() = set {}
+fun bind() = let {}
+[assign(), bind(), let {} in 42]
+//│ = [(), (), 42]
