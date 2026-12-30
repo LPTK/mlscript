@@ -106,3 +106,11 @@ next()
 //│ Parsed:
 //│ 	IfLike(Keywrd(keyword 'if'),InfixApp(OpApp(OpApp(IntLit(1),Ident(+),List(OpApp(IntLit(2),Ident(*),List(IntLit(3))))),Ident(+),List(IntLit(4))),Keywrd(keyword 'then'),IntLit(1)))
 //│ 	App(Ident(next),Tup(List()))
+
+:expect [0, 1, 2]
+fun inspect(xs) = if xs
+  .[0] == 1 then 0
+  .[1] == 2 then 1
+  else 2
+[inspect([1, 0]), inspect([0, 2]), inspect([0, 0])]
+//│ = [0, 1, 2]
