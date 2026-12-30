@@ -47,3 +47,9 @@ module Client with
     _ then 0
 Client.unwrap(Client.api.Entry(42))
 //│ = 42
+
+:expect [42, 42]
+fun curried: Int -> Int -> Int = { x => { y => x + y } }
+fun increment: Int -> Int = { => _ + 1 }
+[curried(20)(22), increment(41)]
+//│ = [42, 42]

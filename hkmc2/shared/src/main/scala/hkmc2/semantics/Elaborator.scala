@@ -4013,6 +4013,7 @@ extends Importer:
     case _ if count == 0 => S(FunctionLiteral(Nil, body, N))
     // A body on an indented line of its own or in braces is a block of one statement, which evaluates to that
     // statement.
+    case Bra(Curly, group: Block) => literalParamLists(group, count)
     case Block(literal :: Nil) => literalParamLists(literal, count)
     case InfixApp(params: Tup, Keywrd(Keyword.`=>`), rest) =>
       literalParamLists(rest, count - 1).map(literal => literal.copy(params = params :: literal.params))
