@@ -1,16 +1,62 @@
 # UCS and library migration
 
-The [descent parser](decent-parser.md) can compile the shared libraries and
-run all the Nofib worksheets. It remains opt-in. This focused run follows the
-[initial readiness survey](decent-parser-readiness.md). It covers the migrated
-sources and does not replace the survey's full-suite measurements.
+The JVM compiler selects the [descent parser](decent-parser.md) for
+`#lang(0.4.x)`. A source file or worksheet block can select an earlier
+version, even when its importer uses the new grammar. The
+[version tests](../hkmc2/shared/src/test/mlscript/slop/descent/Versions.mls)
+exercise this in both directions.
 
-## What ran
+## The 0.4.x migration
+
+The compilation suites select `0.4.x` for **183 of 215** inputs. The rest
+include the Scala.js smoke test and shared runtime sources, quasiquotation,
+older language examples and the pre-0.4 half of a cross-version import.
+
+The main [worksheet preset](../hkmc2/shared/src/test/mlscript/.mls) and
+the independent Java, type-checking and syntax presets select `0.4.x`.
+Worksheets that omit the directory preset retain their own defaults.
+The suites also preserve examples specific to older syntax, including
+[juxtaposition](../hkmc2/shared/src/test/mlscript/codegen/Juxtapositions.mls),
+[bang selections](../hkmc2/shared/src/test/mlscript/basics/DynamicSelection.mls)
+and [quasiquotation](../hkmc2/shared/src/test/mlscript/codegen/QQImport.mls).
+Retaining these examples keeps the earlier versions testable.
+
+All 215 compilation inputs and all 1,317 worksheets passed. A separate
+run of the six diff-test runners counted 14,997 input blocks using the
+generated parser. The count excludes shared imports, so importing a
+`0.4.x` module alone does not count a worksheet as migrated.
+
+| Worksheet inputs | Files |
+| --- | ---: |
+| Only the generated parser | 1,057 |
+| Both parsers in different blocks | 6 |
+| Only the Scala parser | 248 |
+| No input blocks | 6 |
+| Total | 1,317 |
+
+The 1,063 worksheets using the generated parser include all 38 Nofib,
+17 application and 7 Java worksheets, and 68 of 71 UCS worksheets.
+Most of the earlier-version files omit the directory preset. In UCS,
+[ScrutineeIdentity](../hkmc2/shared/src/test/mlscript/ucs/normalization/ScrutineeIdentity.mls)
+does so, and the two experiments below explicitly select `0.3.x`.
+
+Most ports change calls. A receiver-first call becomes a
+[`|.` pipeline](../hkmc2/shared/src/test/mlscript/apps/IterTest.mls).
+Parentheses or an explicit list after `of` keep
+[several lambda arguments](../hkmc2/shared/src/test/mlscript/basics/OfLambdaArgs.mls)
+in the same call. To pass a block as a single argument, use
+[`scope.locally({ ... })`](../hkmc2/shared/src/test/mlscript/codegen/NestedScoped.mls).
+The [effect tests](../hkmc2/shared/src/test/mlscript/slop/logicsub/ResultAnnotations.mls)
+put effects after the result, as in `Int -> Int ! Bool`.
+
+## Earlier comparison on shared sources
+
+This run followed the [initial readiness survey](decent-parser-readiness.md).
 
 At `add0c3d5a1` I ran the compilation and diff-test runners in a temporary
 copy of the test tree, selecting `DecentParser` for worksheet blocks, compilation
 units and imports. I compared the emitted JavaScript with a separate build
-using the default parser, and compared the rewritten worksheets with the
+using the Scala parser, and compared the rewritten worksheets with the
 checked-in ones. The comparison uses the same sources for both parsers.
 The regular `hkmc2AllTests/test` run passed with the repository's usual parser
 choices and the CI limit of one SBT test task at a time.
@@ -38,8 +84,13 @@ while the modules initialize each other, `Predef` defines `fold` next to
 
 Two Nofib programs illustrate why the comparison matters.
 [awards](../hkmc2/shared/src/test/mlscript-compile/nofib/awards.mls#L66)
-compiled with both parsers even when the new comma rule moved scores out of
-the inner list. Parenthesized calls keep every score in that list.
+uses parenthesized calls so every score belongs to the inner list.
+In `0.4.x`, an ungrouped `list of a, b` ends the call at the comma.
+Inside braces or an indented argument list, commas and sibling newlines
+separate elements of the same call. They can alternate, including when the
+first scores sit beside the opening brace. The
+[regression](../hkmc2/shared/src/test/mlscript/slop/descent/Arguments.mls)
+checks the complete nested result for each layout.
 [mate](../hkmc2/shared/src/test/mlscript-compile/nofib/mate.mls#L222)
 puts the conditional on its own line inside parentheses so that `else`
 aligns with `if`.
@@ -54,22 +105,22 @@ cover annotated alternatives and guard-local definitions. The
 [operator split from the UCS paper](../hkmc2/shared/src/test/mlscript/ucs/papers/OperatorSplit.mls)
 runs unchanged.
 
-The four remaining failures suggest the following migration choices.
+These four worksheets now exercise the following rules in `0.4.x`.
 
-| Worksheet | Difference | Recommendation |
+| Worksheet | Rule | Example or rationale |
 | --- | --- | --- |
-| [IfOpSplit](../hkmc2/shared/src/test/mlscript/ucs/syntax/IfOpSplit.mls#L27) | In `if 1 + 2` followed by arms starting with `*`, multiplication binds to `2`. The conditional needs a shared test operand. The old parser accepts some such groups and rejects others. | Require `if (1 + 2)` to share the sum. For a split inside the sum, write the full tests explicitly. |
+| [IfOpSplit](../hkmc2/shared/src/test/mlscript/ucs/syntax/IfOpSplit.mls#L27) | In `if 1 + 2` followed by `* 3` and `* 4` arms, the tests use 7 and 9. The inputs to `+` are evaluated once. | Write `if (1 + 2)` to share the sum and get 9 and 12. A later `+ 4` arm after `* 3` would start on a different operand, so that mixture needs parentheses. |
 | [Else](../hkmc2/shared/src/test/mlscript/ucs/syntax/Else.mls#L44) | A deeper group starting with `else` alone cannot extend the preceding result. | Align `else` with the conditional, keep it inline, or indent `then` and `else` together. This avoids guessing which nested conditional owns a fallback. |
-| [BadUCSSyntax](../hkmc2/shared/src/test/mlscript/ucs/syntax/BadUCSSyntax.mls#L18) | `if x` followed by a deeper `else z` has no successful arm. The new parser also reports the misplaced group during parsing. | Keep rejecting it. A negative test can expect a parse error here. |
-| [Split](../hkmc2/shared/src/test/mlscript/ucs/syntax/Split.mls#L101) | An aligned `is` after `x` continues the test. The worksheet expects rejection. | Accept it. In this grammar `is` has no prefix interpretation, so the ordinary aligned-continuation rule is sufficient. |
+| [BadUCSSyntax](../hkmc2/shared/src/test/mlscript/ucs/syntax/BadUCSSyntax.mls#L18) | `if x` followed by a deeper `else z` has no successful arm. The new parser also reports the misplaced group during parsing. | The test expects a parse error at the misplaced group. |
+| [Split](../hkmc2/shared/src/test/mlscript/ucs/syntax/Split.mls#L101) | An aligned `is` after `x` continues the test. | `is` has no prefix interpretation, so the ordinary aligned-continuation rule applies. |
 
 Outside `ucs/`, [CurlyOpBlocks](../hkmc2/shared/src/test/mlscript/basics/CurlyOpBlocks.mls),
 [BraceIndentation](../hkmc2/shared/src/test/mlscript/slop/syntax/BraceIndentation.mls),
 [ConditionalBlocks](../hkmc2/shared/src/test/mlscript/slop/syntax/ConditionalBlocks.mls)
 and [CompiledRangeDispatch](../hkmc2/shared/src/test/mlscript/slop/CompiledRangeDispatch.mls)
-pass. [ConditionalBlockEdges](../hkmc2/shared/src/test/mlscript/slop/syntax/ConditionalBlockEdges.mls#L121)
-also exercises uneven fallback indentation and expects some invalid arms to
-reach elaboration. It fails those expectations and the form
+pass. [ConditionalBlockEdges](../hkmc2/shared/src/test/mlscript/slop/syntax/ConditionalBlockEdges.mls#L123)
+remains on `0.3.x`. It exercises uneven fallback indentation, expects some
+invalid arms to reach elaboration and uses the form
 `if {false} {then x else y} + 2`. Prefer `if {false then x, else y} + 2`
 or `(if false then x else y) + 2`. Both identify the end of the conditional
 without separate braces around the clause keywords.

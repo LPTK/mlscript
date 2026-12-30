@@ -1,6 +1,10 @@
 # Can the descent parser become the default?
 
-**Keep it opt-in for now.** At `d43530f577` the [parser can compile its own grammar and interpreter](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/DecentParserTest.scala)
+This survey records the initial experiment. The
+[versioned migration](decent-parser-ucs.md) describes the JVM default for
+`0.4.x`, its regression tests and the cases that retain earlier versions.
+
+**Initial recommendation** — keep the parser opt-in. At `d43530f577` the [parser can compile its own grammar and interpreter](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/DecentParserTest.scala)
 and `javac` accepts the result. Switching the whole JVM compiler breaks
 164 of 213 compilation tests and changes the output of all but one worksheet.
 Shared imports explain much of that. With dependencies held fixed, 164 of 213

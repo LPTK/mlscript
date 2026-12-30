@@ -136,6 +136,8 @@ allow one enclosing indent for their contents.
   expression. Its operators keep their ordinary binding powers. For example,
   `a + b` followed by an indented `* c` means `a + (b * c)`.
 * **Commas** separate siblings even when the next word could introduce a clause.
+  Within a braced or indented list, a sibling newline can replace a comma,
+  including when the first items share the line with the opening brace.
   An indent immediately after a comma lays out the rest of the list. Use
   `if a then b else c` or place `else c` on the next aligned line. In a list
   of branches, `else` can itself begin the final sibling.
@@ -192,6 +194,22 @@ operators, each starts a fresh arm. For example, two lines `+ 1` and
 In a chain, a weaker operator on the final line can return to the enclosing
 expression. At an earlier boundary use parentheses to identify the common
 operand.
+
+The same binding powers apply to a split inside an unfinished test.
+
+```mlscript
+if 1 + 2
+  * 3 == 7 then "first"
+  * 4 == 9 then "second"
+  else "neither"
+```
+
+Here the first arm tests `1 + (2 * 3) == 7`. If necessary, the second tests
+`1 + (2 * 4) == 9`. Each input to `+` is evaluated once, from left to right.
+Each attempted arm applies `+` to its own product. To compute the sum once
+and multiply that sum by 3 or 4, write `if (1 + 2)`. An arm starting with
+`+ 4` among the `*` arms would start outside the shared operand. Parenthesize
+the sum or write out those tests separately.
 
 In a conditional, `let` and `do` between tests run only if the preceding
 tests fail. An arm can itself split, including after `and`. See the
