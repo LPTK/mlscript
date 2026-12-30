@@ -1,5 +1,7 @@
 #lang(0.3.x)
 import "./RuntimeJS.mjs"
+import "./Predef.mls"
+open Predef.{ id"|." }
 
 
 module Rendering with ...
@@ -16,16 +18,7 @@ fun passing(f: Function, ...args) = f.bind(null, ...args)
 
 fun map[A, B](f: A -> B)(...xs: Array[A]): Array[B] = xs.map(pass1(f))
 
-fun fold[A, B](f: (A, B) -> A)(init: A, ...rest: Array[B]): A =
-  let =init
-  let
-    i = 0
-    len = rest.length
-  while i < len do
-    set
-      init = f(init, rest.at(i))
-      i += 1
-  init
+fun fold = Predef.fold
 
 fun interleave(sep)(...args) =
   if args.length === 0 then [] else...
@@ -115,10 +108,11 @@ fun render(target, ...args): Str =
     let indents = indent.repeat(currentLevel + 1)
     text
       .split("\n")
-      .map of (line, index, lines) =>
+      .map((line, index, lines) =>
         let postfix = if index + 1 === lines.length then "" else " \\"
         let prefix = if index === 0 then "" else indents
         prefix + line + postfix
+      )
       .join("\n")
   fun renderArray(array: Array, level, keyLength, startPos) =
     let
@@ -137,7 +131,8 @@ fun render(target, ...args): Str =
         i >= length then set isDone = true
         Reflect.has(array, i) then set isDone = false
         else
-          set { emptyItemCount += 1, i += 1 }
+          set emptyItemCount += 1
+          set i += 1
       (emptyItemCount === 0) && (if isDone is null then true else isDone)
     let next(isFirst: Bool, prefixLength: Int) = if
       emptyItemCount > 0 then
@@ -154,7 +149,7 @@ fun render(target, ...args): Str =
         set i += 1
         valueStr
       else throw new Error("All items in this array has been rendered.")
-    renderSequence of done, next, level, keyLength, startPos, symbolsForArray
+    renderSequence(done, next, level, keyLength, startPos, symbolsForArray)
   fun renderSet(theSet: Set, level, keyLength, startPos) =
     let
       iterator = theSet.values()
@@ -194,7 +189,7 @@ fun render(target, ...args): Str =
           valueStartLength = if prefixLengthIfSameLine > breakLength
             then itemIndentationLength else prefixLengthIfSameLine
         renderValue(value, level + 1, 0, valueStartLength)
-    renderSequence of done, next, level, keyLength, startPos, symbolsForClass(constructorName)
+    renderSequence(done, next, level, keyLength, startPos, symbolsForClass(constructorName))
   fun renderSequence(done: () -> Bool, next: (Bool, Int) -> Str, level: Int, keyLength: Int, startPos: Int, symbols: {start: Str, end: Str, separator: Str, empty: Str, padding: Bool}) =
     let
       items = mut []
@@ -243,7 +238,7 @@ fun render(target, ...args): Str =
       itemIndentationLength =
         if indent is null then 0 else (level + 1) * indent.length
     let skipNonEnumerable() =
-      while i < length and entries.[i].1!enumerable is false do set i += 1
+      while i < length and entries.[i].1.("enumerable") is false do set i += 1
     let done() = i >= length
     let next(isFirst: Bool, prefixLength: Int) =
       let
@@ -252,7 +247,7 @@ fun render(target, ...args): Str =
       // Leave `i` at the next enumerable property, which `done` and the next call read.
       set i += 1
       skipNonEnumerable()
-      let keyStr = if key noNeedForQuotes() then key else renderValue(key, 0, 0, 0)
+      let keyStr = if key |. noNeedForQuotes() then key else renderValue(key, 0, 0, 0)
       if desc is
         (:value) then
           let
@@ -355,9 +350,9 @@ fun render(target, ...args): Str =
   fun renderCompound(arg: Any, level: Int, keyLength: Int, startPos: Int): Str = {
     if
       arg is
-        Array then renderArray of arg, level, keyLength, startPos
-        Set then renderSet of arg, level, keyLength, startPos
-        Map then renderMap of arg, level, keyLength, startPos
+        Array then renderArray(arg, level, keyLength, startPos)
+        Set then renderSet(arg, level, keyLength, startPos)
+        Map then renderMap(arg, level, keyLength, startPos)
         WeakSet then "WeakSet { <items unknown> }"
         WeakMap then "WeakMap { <items unknown> }"
         Error as arg then arg.name + ": " + arg.message
@@ -365,10 +360,10 @@ fun render(target, ...args): Str =
           let desc = Object.getOwnPropertyDescriptor(arg, "prototype")
           let head = if
             // ES 2015 classes: `desc.writable` is `false`.
-            desc is Object and desc!writable is false and
+            desc is Object and desc.("writable") is false and
               // If it is from MLscript, use the kind written in metadata.
-              desc!value!constructor!hasOwnProperty(definitionMetadataSymbol) and
-                desc!value!constructor!(definitionMetadataSymbol) is [kind, name, ...] then
+              desc.("value").("constructor").("hasOwnProperty")(definitionMetadataSymbol) and
+                desc.("value").("constructor").(definitionMetadataSymbol) is [kind, name, ...] then
                   kind + " " + name
               arg.name is "" then "class" // Show "class" if there is no name.
               else "class " + arg.name // Or, we can use the name.
@@ -392,7 +387,7 @@ fun render(target, ...args): Str =
           proto.constructor is Function and
             // Call its implementation of `prettyPrint` if defined.
             proto.hasOwnProperty(prettyPrintSymbol) then
-              arg.(prettyPrintSymbol)() indentText(level)
+              arg.(prettyPrintSymbol)() |. indentText(level)
             // If the symbol `definitionMetadata` is defined on the constructor,
             // we render the function using the provided field names.
             proto.constructor.hasOwnProperty(definitionMetadataSymbol) and
@@ -415,7 +410,7 @@ fun render(target, ...args): Str =
               arg, level, keyLength, startPos + head.length, true
           // Otherwise, the prototype is not a function.
           // If the prototype has its own implementation of `toString`, call it.
-          proto.hasOwnProperty("toString") then arg!toString() indentText(level)
+          proto.hasOwnProperty("toString") then arg.("toString")() |. indentText(level)
           // Otherwise, treat the input as a normal object.
           else renderObject(arg, level, keyLength, startPos, false)
   }

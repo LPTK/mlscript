@@ -258,9 +258,6 @@ lambda = (undefined, function (Predef2, a, b, field) {
   static get map() {
     return ("default" in Rendering ? Rendering.default : Rendering).map;
   }
-  static get fold() {
-    return ("default" in Rendering ? Rendering.default : Rendering).fold;
-  }
   static get interleave() {
     return ("default" in Rendering ? Rendering.default : Rendering).interleave;
   }
@@ -318,6 +315,28 @@ lambda = (undefined, function (Predef2, a, b, field) {
   static mkSet(...xs) {
     return globalThis.Object.freeze(new globalThis.Set(xs))
   }
+  static fold(f) {
+    return (init, ...rest) => {
+      let init1, i, len;
+      init1 = init;
+      i = 0;
+      len = rest.length;
+      lbl: while (true) {
+        let scrut, tmp, tmp1, tmp2;
+        scrut = i < len;
+        if (scrut === true) {
+          tmp = runtime.safeCall(rest.at(i));
+          tmp1 = runtime.safeCall(f(init1, tmp));
+          init1 = tmp1;
+          tmp2 = i + 1;
+          i = tmp2;
+          continue lbl
+        }
+        break;
+      }
+      return init1
+    }
+  }
   static foldr(f) {
     return (first, ...rest) => {
       let len, scrut, i, init;
@@ -345,10 +364,9 @@ lambda = (undefined, function (Predef2, a, b, field) {
     }
   }
   static mkStr(...xs) {
-    let callPrefix, lambda$here;
+    let lambda$here;
     lambda$here = lambda$2(Predef);
-    callPrefix = runtime.safeCall(Predef.fold(lambda$here));
-    return runtime.safeCall(callPrefix(...xs))
+    return Predef.fold(lambda$here)(...xs)
   }
   static use(instance) {
     return instance

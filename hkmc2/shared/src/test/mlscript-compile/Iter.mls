@@ -9,7 +9,7 @@ import "./Predef.mls"
 open annotations.{ jsSymbol }
 open Option.{ Some, None }
 open Stack.{ Nil, Cons }
-open Predef.{ id"??" }
+open Predef.{ id"??", id"|." }
 
 
 module Iter with ...
@@ -24,7 +24,7 @@ open class IterableBase[A] with
   
   fun asArray: Array[A] =
     if array is null then
-      set array = toArray() Object.freeze()
+      set array = toArray() |. Object.freeze()
       array
     else array
   
@@ -138,14 +138,14 @@ fun adaptIterable(iterable, makeNext: Function) = IterableImpl of () =>
   IteratorImpl of makeNext of iterator
 
 fun mapping[A, B](xs: Iterable[A], op: A -> B) =
-  xs adaptIterable of (iterator: Iterator) => () =>
+  xs |. adaptIterable of (iterator: Iterator) => () =>
     let next = iterator.next()
     if next.done then
       Result.Done
     else
       Result.Next of op(next.value)
 
-fun withMap[A, B](op: A -> B) = => _ mapping(op)
+fun withMap[A, B](op: A -> B) = => _ |. mapping(op)
 
 fun flattening(xss) =
   IterableImpl of () =>
@@ -178,7 +178,7 @@ fun flattening(xss) =
           else Result.Next of next.value
 
 fun filtering[A](xs: Iterable[A], op: A -> Bool) =
-  xs adaptIterable of (iterator: Iterator) => () =>
+  xs |. adaptIterable of (iterator: Iterator) => () =>
     let next = iterator.next()
     while next.done is false and op(next.value) is false do
       set next = iterator.next()
@@ -186,30 +186,33 @@ fun filtering[A](xs: Iterable[A], op: A -> Bool) =
       Result.Done
     else Result.Next of next.value
 
-fun withFilter[A](op: A -> Bool) = => _ filtering(op)
+fun withFilter[A](op: A -> Bool) = => _ |. filtering(op)
 
 fun taking(xs, n) =
   let =n
-  filtering of xs, _ =>
+  filtering(xs, _ =>
     set n -= 1
     n >= 0
+  )
 
-fun withMax(n) = => _ taking(n)
+fun withMax(n) = => _ |. taking(n)
 
 fun leaving(xs, n) =
   let =n
-  filtering of xs, _ =>
+  filtering(xs, _ =>
     set n -= 1
     n < 0
+  )
 
-fun withoutAtLeast(n) = => _ leaving(n)
+fun withoutAtLeast(n) = => _ |. leaving(n)
 
 fun zippingWithIndex(xs) =
   let i = 0
-  mapping of xs, x =>
+  mapping(xs, x =>
     let j = i
     set i = i + 1
     [x, j]
+  )
 
 fun foldingImpl[A, B](iterator: Iterator[A], acc: B, op: (B, A) -> B) =
   let =acc
@@ -234,7 +237,7 @@ fun appended(xs, ys) =
         else Result.Done
       else Result.Next of next.value
 
-fun withAppended(xs) = => _ appended(xs)
+fun withAppended(xs) = => _ |. appended(xs)
 
 fun reduced[A](xs: Iterable[A], op: (A, A) -> A) =
   let iterator = getIterator of xs
@@ -254,7 +257,7 @@ fun rightFolded[A, B](xs: Iterable[A], z: B, op: (A, B) -> B) =
     next.done is true then
       z
     else
-      op of next.value, go()
+      op(next.value, go())
   go()
 
 fun joined(xs, sep) =
@@ -312,7 +315,7 @@ fun fromStack(stack) = IterableImpl of () =>
       Result.Next of head
     Nil then Result.Done
 
-fun toStack(xs) = xs rightFolded of Nil, Cons
+fun toStack(xs) = xs |. rightFolded(Nil, Cons)
 
 // Important: This function is used by runtime directly. Do not call any function or make any lambda here.
 fun isArrayLike(xs) = xs is (Array | IterableBase)

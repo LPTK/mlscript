@@ -4,7 +4,7 @@ import "./Predef.mls"
 import "./FingerTreeList.mls"
 
 open Iter.{ * }
-open Predef.{ id"??" }
+open Predef.{ id"??", id"|." }
 open LazyFingerTree.{ * }
 open FingerTreeList.{ * }
 
@@ -34,7 +34,7 @@ fun concatHelper[A](a: Array, l: Int, ...args: Array[Indexable[A]]): Splice[A] =
   // The marker array mixes elements and whole operands, so its type cannot
   // determine the element type of the splice. Pass the caller's type through
   // to avoid inferring it through the recursive LazyIterable interface.
-  Splice[A] of a, l
+  Splice[A](a, l)
 
 // Follows the semantics of Array.prototype.slice indices:
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/slice
@@ -49,24 +49,24 @@ fun sliceHelper[A](start: Int | null, end: Int | null, arr: Indexable[A]): Itera
   let beg = normIdxSlice(start ?? 0, len)
   let fin = normIdxSlice(end ?? len, len)
   if beg >= len do
-    return View of [], 0, 0
+    return View([], 0, 0)
   if fin >= len do
     set fin = len
   if fin <= beg do
-    return View of [], 0, 0
+    return View([], 0, 0)
   
   if arr is
-    View(itr, start, end) then View of itr, start + beg, end + (len - fin)
+    View(itr, start, end) then View(itr, start + beg, end + (len - fin))
     Splice(bits, l) as s then s.materialize().slice(beg, fin)
     ft and
       FingerTreeList.isFingerTree(ft) 
         then FingerTreeList.dropLeftRight(beg, (len - fin))(ft)
-        else View of arr, beg, (len - fin)
+        else View(arr, beg, (len - fin))
 
 // Marker base class for View and Splice
 class LazyFT[A] extends IterableBase[A] with
 
-  open override fun toString(): Str = "[" + this joined(", ") + "]"
+  open override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
   open override fun concat(...xs: Array[Indexable[A]]): LazyIterable[A] = concatHelper(mut [SpliceMarker, this], this.length, ...xs)
 
 class View[A](val underlying: Indexable[A], val start: Int, val end: Int) extends LazyFT[A] with
@@ -91,7 +91,7 @@ class View[A](val underlying: Indexable[A], val start: Int, val end: Int) extend
 
   val len = underlying.length - start - end
   override fun length: Int = len
-  override fun toString(): Str = "[" + this joined(", ") + "]"
+  override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
 
 object SpliceMarker
 class Splice[A](val bits: Array, val len: Int) extends LazyFT[A] with
@@ -139,13 +139,13 @@ class Splice[A](val bits: Array, val len: Int) extends LazyFT[A] with
     else concatHelper(mut [SpliceMarker, materialized], len, ...xs)   
   
   override fun length: Int = len
-  override fun toString(): Str = "[" + materialize() joined(", ") + "]"
+  override fun toString(): Str = "[" + (materialize() |. joined(", ")) + "]"
 
 
 module LazyFingerTree with...
 
 
-fun mk[A](...args: Array[A]): LazyIterable[A] = View of FingerTreeList.mk(...args), 0, 0
+fun mk[A](...args: Array[A]): LazyIterable[A] = View(FingerTreeList.mk(...args), 0, 0)
 fun concat[A](...args: Array[Indexable[A]]): LazyIterable[A] = concatHelper(mut [], 0, ...args)
 fun dropLeftRight[A](beg: Int, fin: Int)(xs: Indexable[A]): IterableBase[A] =
   if beg < 0 || fin < 0 do
@@ -191,6 +191,6 @@ fun __concat(...args): LazyIterable[Any] =
     else
       set len += 1
       set idx += 1
-  Splice[Any] of args, len
+  Splice[Any](args, len)
 
 val __split = SpliceMarker

@@ -72,11 +72,11 @@ fun (==) equals(a: Any, b: Any): Bool = if
   a === b then true
   a is Array as a and b is Array as b and a.length === b.length then a.every((a, i, ...) => a == b.at(i))
   else a !== unsafe.undefined and a !== null and b !== unsafe.undefined and b !== null and 
-    let ac = a!constructor
-    ac !== unsafe.undefined and ac === b!constructor and
-      let md = ac!(Symbols.definitionMetadata)
+    let ac = a.("constructor")
+    ac !== unsafe.undefined and ac === b.("constructor") and
+      let md = ac.(Symbols.definitionMetadata)
       md !== unsafe.undefined and md.2 !== unsafe.undefined and
-        md.2.every(field => field !== null and a!(field) == b!(field))
+        md.2.every(field => field !== null and a.(field) == b.(field))
 
 fun (!=) nequals(a: Any, b: Any): Bool = not a == b
 
@@ -86,7 +86,6 @@ fun pass2 = Rendering.pass2
 fun pass3 = Rendering.pass3
 fun passing = Rendering.passing
 fun map = Rendering.map
-fun fold = Rendering.fold
 fun interleave = Rendering.interleave
 fun render = Rendering.render
 
@@ -112,6 +111,20 @@ fun (???) notImplementedError = throw Error("Not implemented")
 fun tuple(...xs) = xs
 fun mkSet(...xs) = new Set(xs)
 
+
+// Publishing foldl reads fold during module initialization. Keep its
+// implementation here so that loading Predef from Rendering never reads
+// a member of Rendering before the module has finished initializing.
+fun fold[A, B](f: (A, B) -> A)(init: A, ...rest: Array[B]): A =
+  let =init
+  let
+    i = 0
+    len = rest.length
+  while i < len do
+    set
+      init = f(init, rest.at(i))
+      i += 1
+  init
 
 val foldl = fold
 

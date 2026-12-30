@@ -174,10 +174,17 @@ fold(+) of
   3
 //│ = 6
 
-:breakme
 :re
 :e
 fold(+)()
+//│ ╔══[COMPILATION ERROR] Resolution error in application
+//│ ║  l.+1: 	fold(+)()
+//│ ║        	^^^^^^^^^
+//│ ╟── Function 'fold' expected at least 1 argument, but got 0
+//│ ║  in ../../mlscript-compile/Predef.mls
+//│ ║  l.XX: 	fun fold[A, B](f: (A, B) -> A)(init: A, ...rest: Array[B]): A =
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] Error: MLscript call unexpectedly returned `undefined`, the forbidden value.
 
 fold(tuple) of
   "A" +

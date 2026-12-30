@@ -6,7 +6,7 @@ import "./Predef.mls"
 
 open Option.{ * }
 open Iter.{ * }
-open Predef.{ id"??" }
+open Predef.{ id"??", id"|." }
 open FingerTreeList.{ * }
 
 fun normIdx(idx, len) =
@@ -41,7 +41,7 @@ class FingerTree[T] extends IterableBase[T] with
       View(head, tail) then
         set current = tail
         Result.Next of head
-  open override fun toString(): Str = "[" + this joined(", ") + "]"
+  open override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
   override fun length: Int = FingerTreeList.length(this)
   override fun at(i: Int): T = get(i)(this)
   override fun concat(...xs: Array[FingerTree[T] | Array[T]]): FingerTree[T] =
@@ -59,10 +59,10 @@ class FingerTree[T] extends IterableBase[T] with
     FingerTreeList.dropLeftRight(beg, len - fin)(this)
 
 object Empty extends FingerTree[Nothing] with
-  override fun toString(): Str = "[" + this joined(", ") + "]"
+  override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
 
 class Single[T](val e: T) extends FingerTree[T] with
-  override fun toString(): Str = "[" + this joined(", ") + "]"
+  override fun toString(): Str = "[" + (this |. joined(", ")) + "]"
 
 // The prefix and suffix each contain at most four elements. The middle
 // groups elements into nodes. Pass Node[T] explicitly when updating that

@@ -88,7 +88,7 @@ class Context(val names: Map[Str, Int], val bindings: Map[Symbol, Str], val depe
       names.set(name, 0)
     let i = names.get(name)
     names.set(name, i + 1)
-    StrOps.concat of name, "_", i.toString()
+    StrOps.concat(name, "_", i.toString())
 
 
 fun indent(str: Str, ind: Str, keepLeading: Bool): Str =
@@ -101,7 +101,7 @@ fun showStmt(s: Statement, ctx: Context): Str =
     LetDecl(sym) then
       let freshName = ctx.add(sym)
       StrOps.concat("let ", freshName)
-    DefineVar(sym, value) then StrOps.concat of ctx.get(sym), " = ", show(value, ctx)
+    DefineVar(sym, value) then StrOps.concat(ctx.get(sym), " = ", show(value, ctx))
 
 
 fun showPattern(p: Pattern, ctx: Context): Str =
@@ -112,26 +112,26 @@ fun showPattern(p: Pattern, ctx: Context): Str =
 
 fun paren(t: Term, ctx: Context): Str =
   if (t is Ref) || (t is CSRef) || (t is Lit) || (t is Sel) then show(t, ctx)
-  else StrOps.concat of "(", show(t, ctx), ")"
+  else StrOps.concat("(", show(t, ctx), ")")
 
 
 fun showSplit(s: Split, ctx: Context, isCont: Bool): Str =
   if s is
     Cons(Branch(scrut, ptrn, cont), tail) then
-      StrOps.concat of show(scrut, ctx), " is ", showPattern(ptrn, ctx), " then ", showSplit(cont, ctx, true), "\n", showSplit(tail, ctx, false)
+      StrOps.concat(show(scrut, ctx), " is ", showPattern(ptrn, ctx), " then ", showSplit(cont, ctx, true), "\n", showSplit(tail, ctx, false))
     Let(sym, term, split) then
       let nest = ctx.nest
       let freshName = nest.add(sym)
-      StrOps.concat of "let ", freshName, " = ", show(term, nest), "\n", showSplit(split, nest, false)
+      StrOps.concat("let ", freshName, " = ", show(term, nest), "\n", showSplit(split, nest, false))
     Else(term) then
       if isCont then show(term, ctx)
-      else StrOps.concat of "else ", show(term, ctx)
+      else StrOps.concat("else ", show(term, ctx))
     End then ""
     LetSplit(sym, body, tail) then
       let nest = ctx.nest
       let freshName = nest.add(sym)
-      StrOps.concat of "let split ", freshName, " =\n", indent(showSplit(body, nest, false), "  ", true), "\n", showSplit(tail, nest, false)
-    UseSplit(sym) then StrOps.concat of "$", ctx.get(sym)
+      StrOps.concat("let split ", freshName, " =\n", indent(showSplit(body, nest, false), "  ", true), "\n", showSplit(tail, nest, false))
+    UseSplit(sym) then StrOps.concat("$", ctx.get(sym))
 
 
 fun show(t: Term, ctx: Context): Str =
@@ -149,17 +149,17 @@ fun show(t: Term, ctx: Context): Str =
       name
     Lit(lit) then String(lit)
     Builtin(name) then name
-    Sel(prefix, name) then StrOps.concat of paren(prefix, ctx), ".", name
-    App(lhs, rhs) then StrOps.concat of paren(lhs, ctx), show(rhs, ctx)
-    Tup(fields) then StrOps.concat of "(", fields.map((t, ...rest) => show(t, ctx)).join(", "), ")"
+    Sel(prefix, name) then StrOps.concat(paren(prefix, ctx), ".", name)
+    App(lhs, rhs) then StrOps.concat(paren(lhs, ctx), show(rhs, ctx))
+    Tup(fields) then StrOps.concat("(", fields.map((t, ...rest) => show(t, ctx)).join(", "), ")")
     Lam(params, body) then
       let nest = ctx.nest
       let freshParams = params.map((s, ...rest) => nest.add(s))
-      StrOps.concat of "(", freshParams.join(", "), ") =>\n", indent(show(body, nest), "  ", true)
+      StrOps.concat("(", freshParams.join(", "), ") =>\n", indent(show(body, nest), "  ", true))
     Blk(stats, res) then
       let nest = ctx.nest
-      StrOps.concat of stats.map((s, ...rest) => showStmt(s, nest)).join("\n"), "\n", show(res, nest)
-    IfLike(Keyword.If, split) then StrOps.concat of "if \n", indent(showSplit(split, ctx, false), "  ", true)
+      StrOps.concat(stats.map((s, ...rest) => showStmt(s, nest)).join("\n"), "\n", show(res, nest))
+    IfLike(Keyword.If, split) then StrOps.concat("if \n", indent(showSplit(split, ctx, false), "  ", true))
     // TODO: other terms
 
 fun print(t: Term) =
@@ -170,7 +170,7 @@ fun print(t: Term) =
 fun genImport(base: Str, p: Str): Str =
   let path = nodeBuiltin("path")
   let url = nodeBuiltin("url")
-  StrOps.concat of "import \"./", path.relative(base, url.fileURLToPath(p)).slice(0, -4), ".mls\""
+  StrOps.concat("import \"./", path.relative(base, url.fileURLToPath(p)).slice(0, -4), ".mls\"")
 
 
 fun codegen(t: Term, file: Str) =
@@ -178,14 +178,14 @@ fun codegen(t: Term, file: Str) =
   let fs = nodeBuiltin("fs")
   let ctx = Context(new Map(), new Map(), new Set(), false)
   let moduleName = path.parse(file).name
-  let fullpath = path.join of process.cwd(), file
-  let code = StrOps.concat of "module ", moduleName, " with ...\nfun res =\n", indent(show(t, ctx), "  ", true), "\n"
+  let fullpath = path.join(process.cwd(), file)
+  let code = StrOps.concat("module ", moduleName, " with ...\nfun res =\n", indent(show(t, ctx), "  ", true), "\n")
   let dependencies =
     Array.from(ctx.dependencies).map((s, ...rest) => genImport(path.dirname(fullpath), s))
   if not fs.existsSync(file) do
     fs.writeFileSync(file, "", "utf8")
   let originData = fs.readFileSync(file, "utf8")
-  let newData = StrOps.concat of "#lang(0.3.x)\n\n", dependencies.join("\n"), "\n", code
+  let newData = StrOps.concat("#lang(0.3.x)\n\n", dependencies.join("\n"), "\n", code)
   if newData != originData do
     fs.writeFileSync(file, newData, "utf8")
 
