@@ -4,28 +4,81 @@
 // independent of the ordinary class named Type in the same scope.
 :expect 42
 class Type
-open class SeqOps[A, CC: Type -> Type, C]
+open class SeqOps[A, CC: [Type] -> Type, C]
 class Cell[A](val value: A)
 class Cells[A] extends SeqOps[A, Cell, Cells[A]]
-fun keep[F: Type -> Type, A](x: F[A]): F[A] = x
+fun keep[F: [Type] -> Type, A](x: F[A]): F[A] = x
 keep[Cell, Int](Cell(42)).value
 //│ = 42
 
 :expect 42
-class Wrapped[out F: (Type -> Type), A: Type](val item: F[A])
+class Wrapped[out F: ([Type] -> Type), A: Type](val item: F[A])
 Wrapped[Cell, Int](Cell(42)).item.value
 //│ = 42
+
+:expect 42
+class Pair[A, B](val first: A, val second: B)
+fun keepPair[F: [Type, Type] -> Type, A, B](x: F[A, B]): F[A, B] = x
+keepPair[Pair, Str, Int](Pair("answer", 42)).second
+//│ = 42
+
+:expect 42
+class Higher[H: [[Type] -> Type, Type] -> Type, F: [Type] -> Type, A](val item: H[F, A])
+Higher[Wrapped, Cell, Int](Wrapped[Cell, Int](Cell(42))).item.item.value
+//│ = 42
+
+class Transform[F: [in Type, out Type] -> Type]
+class Bounded[F: [Type extends B, Type restricts A] -> Type, A extends B, B]
+class Both[A, B extends A restricts C, C restricts Nothing extends A]
+class Nested[F: [out [Type] -> Type, Type] -> Type]
+fun bounded[A extends B, B](a: A): A = a
 
 // A kind is not an ordinary function signature. Keep the binder in
 // scope during recovery so the body does not report an unknown name.
 :e
-class BadInput[F: Int -> Type](val x: F[Int])
-//│ ╔══[COMPILATION ERROR] Expected a kind of 'Type' or 'Type -> Type'.
-//│ ║  l.+1: 	class BadInput[F: Int -> Type](val x: F[Int])
-//│ ╙──      	                  ^^^^^^^^^^^
+class BadInput[F: [Int] -> Type](val x: F[Int])
+//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
+//│ ║  l.+1: 	class BadInput[F: [Int] -> Type](val x: F[Int])
+//│ ╙──      	                   ^^^
 
 :e
-fun badResult[F: Type -> Int](x: F[Int]) = x
-//│ ╔══[COMPILATION ERROR] Expected a kind of 'Type' or 'Type -> Type'.
-//│ ║  l.+1: 	fun badResult[F: Type -> Int](x: F[Int]) = x
-//│ ╙──      	                 ^^^^^^^^^^^
+fun badResult[F: [Type] -> Int](x: F[Int]) = x
+//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
+//│ ║  l.+1: 	fun badResult[F: [Type] -> Int](x: F[Int]) = x
+//│ ╙──      	                 ^^^^^^^^^^^^^
+
+:e
+class FunctionKind[F: Type -> Type]
+//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
+//│ ║  l.+1: 	class FunctionKind[F: Type -> Type]
+//│ ╙──      	                      ^^^^^^^^^^^^
+
+:e
+class EmptyKind[F: [] -> Type]
+//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
+//│ ║  l.+1: 	class EmptyKind[F: [] -> Type]
+//│ ╙──      	                   ^^^^^^^^^^
+
+:e
+class BadBound[F: [Type extends Missing] -> Type]
+//│ ╔══[COMPILATION ERROR] Name not found: Missing
+//│ ║  l.+1: 	class BadBound[F: [Type extends Missing] -> Type]
+//│ ╙──      	                                ^^^^^^^
+
+:e
+class Duplicate[A extends Int extends Str]
+//│ ╔══[COMPILATION ERROR] Duplicate upper bound.
+//│ ║  l.+1: 	class Duplicate[A extends Int extends Str]
+//│ ╙──      	                  ^^^^^^^
+
+:expect 42
+fun keepScheme: [F: [Type] -> Type, A] -> F[A] -> F[A]
+fun keepScheme(x) = x
+keepScheme[Cell, Int](Cell(42)).value
+//│ = 42
+
+:e
+class DuplicateLower[A restricts Int restricts Str]
+//│ ╔══[COMPILATION ERROR] Duplicate lower bound.
+//│ ║  l.+1: 	class DuplicateLower[A restricts Int restricts Str]
+//│ ╙──      	                       ^^^^^^^^^

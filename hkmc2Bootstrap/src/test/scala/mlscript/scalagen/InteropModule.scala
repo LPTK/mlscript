@@ -101,7 +101,7 @@ object InteropModule {
     return c$41.item
   }
   def suffix[A](values$42: scala.collection.SeqOps[A, scala.collection.immutable.List, scala.collection.immutable.List[A]], n$43: Integer): scala.collection.SeqOps[A, scala.collection.immutable.List, scala.collection.immutable.List[A]] = {
-    var values$44: scala.collection.SeqOps[??, [A] =>> ??, ??] = values$42
+    var values$44: scala.collection.SeqOps[??, [_] =>> ??, ??] = values$42
     var n$45: Integer = n$43
     scala.util.boundary[Unit] { loopLabel$46 ?=>
       while true do {
@@ -124,61 +124,116 @@ object InteropModule {
     }
     throw new AssertionError("Unreachable")
   }
-  class Cell[T](value$50: T) {
+  def keepPair[F[_, _], A, B](value$50: F[A, B]): F[A, B] = {
+    return value$50
+  }
+  def alternate[H[_[_], _], F[_], A](first$51: InteropModule.Family[H, F, A], second$52: InteropModule.Family[H, F, A], n$53: Integer): InteropModule.Family[H, F, A] = {
+    var first$54: InteropModule.Family[[_[_], _] =>> ??, [_] =>> ??, ??] = first$51
+    var second$55: InteropModule.Family[[_[_], _] =>> ??, [_] =>> ??, ??] = second$52
+    var n$56: Integer = n$53
+    scala.util.boundary[Unit] { loopLabel$57 ?=>
+      while true do {
+        scala.util.boundary[Unit] { loopLabel$57$next ?=>
+          var scrut$58: Any = null
+          var tmp$59: Integer = null
+          scrut$58 = MlsRuntime.same(n$56, 0)
+          val match$60: Any = scrut$58
+          if MlsRuntime.same(match$60, true) then {
+            return first$54
+          }
+          else {
+            var first_tmp$61: InteropModule.Family[[_[_], _] =>> ??, [_] =>> ??, ??] = null
+            tmp$59 = MlsRuntime.subtract(n$56, 1).asInstanceOf[Integer]
+            first_tmp$61 = first$54
+            first$54 = second$55
+            second$55 = first_tmp$61
+            n$56 = tmp$59
+            scala.util.boundary.break(())(using loopLabel$57$next)
+          }
+        }
+      }
+    }
+    throw new AssertionError("Unreachable")
+  }
+  class Cell[T](value$62: T) {
     InteropModule.$init()
     var value: T = scala.compiletime.uninitialized
-    this.value = value$50
-    def put(x$51: T): T = {
-      this.value = x$51
+    this.value = value$62
+    def put(x$63: T): T = {
+      this.value = x$63
       return this.value
     }
   }
-  class Holder[T](cell$52: InteropModule.Cell[T]) {
+  class Holder[T](cell$64: InteropModule.Cell[T]) {
     InteropModule.$init()
     var cell: InteropModule.Cell[T] = scala.compiletime.uninitialized
-    this.cell = cell$52
-    def replaceCell(next$53: InteropModule.Cell[T]): InteropModule.Cell[T] = {
-      this.cell = next$53
-      return next$53
+    this.cell = cell$64
+    def replaceCell(next$65: InteropModule.Cell[T]): InteropModule.Cell[T] = {
+      this.cell = next$65
+      return next$65
     }
-    def keep[U](other$54: InteropModule.Cell[U]): InteropModule.Cell[U] = {
-      return other$54
+    def keep[U](other$66: InteropModule.Cell[U]): InteropModule.Cell[U] = {
+      return other$66
     }
   }
-  class Sink[T](box$55: InteropModule.Cell[InteropModule.Cell[T]]) {
+  class Sink[T](box$67: InteropModule.Cell[InteropModule.Cell[T]]) {
     InteropModule.$init()
     var box: InteropModule.Cell[InteropModule.Cell[T]] = scala.compiletime.uninitialized
-    this.box = box$55
-    def take(x$56: InteropModule.Cell[InteropModule.Cell[T]]): InteropModule.Cell[InteropModule.Cell[T]] = {
-      return x$56
+    this.box = box$67
+    def take(x$68: InteropModule.Cell[InteropModule.Cell[T]]): InteropModule.Cell[InteropModule.Cell[T]] = {
+      return x$68
     }
   }
-  class Carrier[F[_], A](item$57: F[A]) {
+  class Carrier[F[_], A](item$69: F[A]) {
     InteropModule.$init()
     var item: F[A] = scala.compiletime.uninitialized
-    this.item = item$57
+    this.item = item$69
+  }
+  class Family[H[_[_], _], F[_], A](item$70: H[F, A]) {
+    InteropModule.$init()
+    var item: H[F, A] = scala.compiletime.uninitialized
+    this.item = item$70
+  }
+  class Transform[F[-_, +_], A, B](value$71: F[A, B]) {
+    InteropModule.$init()
+    var value: F[A, B] = scala.compiletime.uninitialized
+    this.value = value$71
+  }
+  class Between[A, B <: A, C >: B <: A](value$72: C) {
+    InteropModule.$init()
+    var value: C = scala.compiletime.uninitialized
+    this.value = value$72
+  }
+  class Range[A, F[_ <: A, _ >: A]]() {
+    InteropModule.$init()
   }
   def $init(): Unit = ()
   val $result: Any = $entry()
   private def $entry(): Any = {
-    var localCell$58: Any = null
-    var count$59: Any = null
-    var replace$60: Any = null
-    var Holder$61: Any = null
-    var flags$62: Any = null
-    var keep$63: Any = null
-    var unpack$64: Any = null
-    var suffix$65: Any = null
-    var unwrap$66: Any = null
-    var deep$67: Any = null
-    var deepErased$68: Any = null
-    var cross$69: Any = null
-    var nested$70: Any = null
-    var Carrier$71: Any = null
-    var Sink$72: Any = null
-    var Cell$73: Any = null
-    var transfer$74: Any = null
-    var replaceLocal$75: Any = null
+    var localCell$73: Any = null
+    var count$74: Any = null
+    var replace$75: Any = null
+    var Holder$76: Any = null
+    var flags$77: Any = null
+    var keep$78: Any = null
+    var unpack$79: Any = null
+    var Between$80: Any = null
+    var Family$81: Any = null
+    var keepPair$82: Any = null
+    var deep$83: Any = null
+    var deepErased$84: Any = null
+    var cross$85: Any = null
+    var nested$86: Any = null
+    var Carrier$87: Any = null
+    var Range$88: Any = null
+    var suffix$89: Any = null
+    var Transform$90: Any = null
+    var alternate$91: Any = null
+    var unwrap$92: Any = null
+    var Sink$93: Any = null
+    var Cell$94: Any = null
+    var transfer$95: Any = null
+    var replaceLocal$96: Any = null
     return MlsRuntime.Unit.INSTANCE
   }
 }

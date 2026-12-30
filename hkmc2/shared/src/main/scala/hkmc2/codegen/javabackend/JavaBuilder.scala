@@ -18,10 +18,6 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
 
   private val scalaOutput = language != CompilationTarget.Java
   private def identifier(id: Str): Str = JavaNames.identifier(id, language)
-  private def binders(vs: Ls[VarSymbol]): Str =
-    language.typeArgs(vs.iterator.map: v =>
-      val id = identifier(v.nme)
-      if scalaOutput && types.parameterArity(v) == 1 then id + "[_]" else id)
 
   val exports = mutable.HashMap.empty[Symbol, Str]
 
@@ -71,10 +67,8 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
   private def localParams(raw: Str): Ls[TyParam] =
     classes.get(raw).flatMap(_.defn).fold(Nil: Ls[TyParam])(_.tparams)
 
-  // An erased constructor must accept an argument before producing the
-  // erasure witness. A bare ?? has the wrong kind in this position.
   private def localType(raw: Str): Str =
-    raw + language.typeArgs(localParams(raw).iterator.map(p => if p.arity == 0 then "??" else "[A] =>> ??"))
+    raw + language.typeArgs(localParams(raw).iterator.map(types.erasedArgument))
 
   private def declaration(id: Str, tpe: Str): Str =
     if scalaOutput then s"$id: ${typeName(tpe)}" else s"$tpe $id"
@@ -86,9 +80,10 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
   private def staticModifier(static: Bool): Str =
     if static && !scalaOutput then "static " else ""
 
-  private def methodHeader(mods: Str, params: Ls[VarSymbol], result: Str, id: Str, args: Str): Str =
-    if scalaOutput then s"${mods}def $id${binders(params)}($args): ${typeName(result)}"
-    else s"$mods${genericPrefix(params)}$result $id($args)"
+  private def methodHeader(mods: Str, params: Ls[VarSymbol], scope: Set[VarSymbol], result: Str, id: Str, args: Str): Str =
+    val binders = types.binders(params, scope)
+    if scalaOutput then s"${mods}def $id$binders($args): ${typeName(result)}"
+    else s"$mods$binders${if params.isEmpty then "" else " "}$result $id($args)"
 
   private val code = new StringBuilder
   private var depth = 0
@@ -227,7 +222,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
       if !prefix.isEmpty then reject(msg"${language.displayName} requires simple parent constructor arguments", cls.sym.toLoc)
       val base = p.irClsLikeDefn.getOrElse(reject(msg"${language.displayName} requires a compiled parent class", cls.sym.toLoc))
       body.arguments(args, classParams(base), cls.sym.toLoc).mkString("(", ", ", ")")
-    val declaration = s"${modifier}class $id${binders(vars)}"
+    val declaration = s"${modifier}class $id${types.binders(vars, bound)}"
     val classHeader = if scalaOutput then
       val ctorAccess = if hidden then s" private[$unit] " else ""
       s"$declaration$ctorAccess($header)$ext$baseArgs"
@@ -255,10 +250,8 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         val scope = bound ++ tparams
         val ret = types.slot(td.tsym.declaredResultType, td.resultSignature, scope)
         val args = new Body(S(cls.isym), ret).header(physical(td.tsym).flatMap(fixedParams), scope)
-        line(methodHeader(if scalaOutput then "" else "public abstract ", tparams, ret.signature, member(td.tsym), args) + ";")
+        line(methodHeader(if scalaOutput then "" else "public abstract ", tparams, scope, ret.signature, member(td.tsym), args) + ";")
       cls.methods.foreach(m => method(m, false, bound))
-
-  private def genericPrefix(vs: Ls[VarSymbol]): Str = if vs.isEmpty then "" else binders(vs) + " "
 
   private def physical(sym: TermSymbol): Ls[LoweredParamList] = sym.irFunDefn match
     case S(f) => f.params
@@ -276,7 +269,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
     val overrides = sym.defn.exists(Inheritance.hasModifier(_, Keyword.`override`))
     val mods = visibility(sym) + staticModifier(static) + (if scalaOutput && overrides then "override " else "")
     if overrides && !scalaOutput then line("@Override")
-    val signature = methodHeader(mods, tparams, ret.signature, member(sym), args)
+    val signature = methodHeader(mods, tparams, bound, ret.signature, member(sym), args)
     section(if scalaOutput then signature + " =" else signature):
       if scalaOutput then body.mutableParameters(ps, f.body)
       body.block(f.body)

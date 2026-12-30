@@ -83,13 +83,27 @@ fun deepErased(sink: Sink[Int], other: Any): Cell[Cell[Str]] =
   sink.take(other)
 
 // A Scala caller can instantiate the same method with different constructors.
-fun keep[F: Type -> Type, A](value: F[A]): F[A] = value
+fun keep[F: [Type] -> Type, A](value: F[A]): F[A] = value
 
-class Carrier[F: Type -> Type, A](val item: F[A])
-fun unpack[F: Type -> Type, A](c: Carrier[F, A]): F[A] = c.item
+class Carrier[F: [Type] -> Type, A](val item: F[A])
+fun unpack[F: [Type] -> Type, A](c: Carrier[F, A]): F[A] = c.item
 
 // List occurs as a constructor and as a fully applied result type.
 // The loop needs an erased SeqOps local for the changing suffix.
 fun suffix[A](values: SeqOps[A, List, List[A]], n: Int): SeqOps[A, List, List[A]] =
   if n === 0 then values
   else suffix(values.tail, n - 1)
+
+fun keepPair[F: [Type, Type] -> Type, A, B](value: F[A, B]): F[A, B] = value
+class Family[H: [[Type] -> Type, Type] -> Type, F: [Type] -> Type, A](val item: H[F, A])
+
+class Transform[F: [in Type, out Type] -> Type, A, B](val value: F[A, B])
+class Between[A, B extends A, C restricts B extends A](val value: C)
+
+class Range[A, F: [Type extends A, Type restricts A] -> Type]
+
+fun alternate[H: [[Type] -> Type, Type] -> Type, F: [Type] -> Type, A](
+  first: Family[H, F, A], second: Family[H, F, A], n: Int
+): Family[H, F, A] =
+  if n === 0 then first
+  else alternate(second, first, n - 1)

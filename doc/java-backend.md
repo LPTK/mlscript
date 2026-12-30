@@ -93,23 +93,37 @@ A value arriving as `Any` needs a runtime cast to the outer class.
 
 Missing public type arguments and type tests use `?`.
 
-Use `F: Type -> Type` in a class or function header to declare a unary
+Use `F: [Type] -> Type` in a class or function header to declare a unary
 type constructor. Plain parameters such as `A` have kind `Type`. The
 [Scala declarations](../hkmc2Bootstrap/src/main/mlscript/scala.mls)
 use this distinction for the collection constructor in `SeqOps`.
 
 ```mlscript
-open class SeqOps[A, CC: Type -> Type, C] extends IterableOnce[A]
-fun keep[F: Type -> Type, A](value: F[A]): F[A] = value
+open class SeqOps[A, CC: [Type] -> Type, C] extends IterableOnce[A]
+fun keep[F: [Type] -> Type, A](value: F[A]): F[A] = value
 ```
 
 Scala emits `def keep[F[_], A](value: F[A]): F[A]`. In a signature such
 as `SeqOps[A, List, List[A]]`, the second argument stays unapplied.
-An erased local has type `SeqOps[??, [A] =>> ??, ??]`. The type lambda
+An erased local has type `SeqOps[??, [_] =>> ??, ??]`. The type lambda
 accepts one argument and returns the erasure witness. Java approximates
 an abstract application `F[A]` by its erased type, usually `Object`.
-The annotation supplies the arity for code generation. MLscript does
-not perform general kind inference or checking.
+
+A constructor can take several arguments or other constructors. Its
+parameters can specify variance and bounds. For example, the Scala
+emitter translates the following declarations to `F[-_, +_]`,
+`H[_[_], _]` and `C >: B <: A` respectively.
+
+```mlscript
+class Transform[F: [in Type, out Type] -> Type]
+class Family[H: [[Type] -> Type, Type] -> Type]
+class Between[A, B extends A, C restricts B extends A]
+```
+
+A bound can refer to another parameter in the same list. The elaborator
+resolves the names in bounds and records the declared kinds. MLscript
+does not infer kinds or check that actual arguments satisfy the bounds.
+Scala checks the constraints it can express in the generated interface.
 
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)

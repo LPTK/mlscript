@@ -2162,19 +2162,10 @@ extends Importer:
         case _ => ()
       result
     case InfixApp(TyTup(tvs), Keywrd(Keyword.`->`), body) =>
-      val boundVars = mutable.HashMap.empty[Str, VarSymbol]
       def genSym(id: Tree.Ident) =
         val sym = VarSymbol(id, erasedType = N, mut = false)
-        sym.decl = S(TyParam(FldFlags.empty, N, sym, arity = 0)(id.toLoc)) // TODO vce
-        boundVars += id.name -> sym
+        sym.decl = S(TyParam(FldFlags.empty, N, sym, TypeKind.proper)(id.toLoc))
         sym
-      val syms = (tvs.collect:
-        case id: Tree.Ident => (genSym(id), N, N)
-        case InfixApp(id: Tree.Ident, Keywrd(Keyword.`extends`), ub) => (genSym(id), S(ub), N)
-        case InfixApp(id: Tree.Ident, Keywrd(Keyword.`restricts`), lb) => (genSym(id), N, S(lb))
-        case InfixApp(InfixApp(id: Tree.Ident, Keywrd(Keyword.`extends`), ub), Keywrd(Keyword.`restricts`), lb) =>
-          (genSym(id), S(ub), S(lb))
-      )
       val outer = (tvs.collect:
         case Outer(S(name: Tree.Ident)) => genSym(name)
         case Outer(N) => genSym(Tree.Ident("outer"))
@@ -2185,14 +2176,14 @@ extends Importer:
           N
         case Nil => N
       
-      if syms.length + outer.count(_ => true) =/= tvs.length then
+      val outerCtx = outer.fold(ctx)(s => ctx + (s.name -> s))
+      val syms = typeParameters(tvs.filterNot(_.isInstanceOf[Outer]), BinderSite.Forall)(using outerCtx)
+      if syms.length + outer.size =/= tvs.length then
         raise(ErrorReport(msg"Illegal forall annotation." -> tree.toLoc :: Nil))
         error
       else
-        given Ctx = ctx ++ boundVars
-        val bds = syms.map:
-          case (sym, ub, lb) =>
-            QuantVar(sym, ub.map(ub => subterm(ub, Tpe)), lb.map(lb => subterm(lb, Tpe)))
+        given Ctx = outerCtx ++ syms.iterator.map(p => p.sym.name -> p.sym)
+        val bds = syms.map(p => QuantVar(p.sym, p.kind.ub, p.kind.lb))
         Term.Forall(bds, outer, subterm(body, Tpe))
     case InfixApp(lhs, Keywrd(Keyword.`->`), Effectful(eff, rhs)) =>
       Term.FunTy(funTyParams(lhs), subterm(rhs, Tpe), S(subterm(eff, Tpe)))
@@ -3338,7 +3329,7 @@ extends Importer:
               
               log(dbg"Processing term definition $nme")
               val tps = td.typeParams.map: ts =>
-                ts.tys.flatMap(t => typeParameter(t, allowVariance = false).map(p => Param.simple(p.sym)))
+                typeParameters(ts.tys, BinderSite.Method).map(p => Param.simple(p.sym))
               val own = tps.iterator.flatten.map(_.sym).toList
               if newResolution then registerTypeParameters(tsym, own)
               var newCtx = headerCtx ++ own.iterator.map(p => p.name -> p)
@@ -3504,7 +3495,7 @@ extends Importer:
             case s: InnerSymbol => s
           .fold(ctx.nest(OuterCtx.NonReturnContext(S(td.symbol))))(ctx.nestInner(_))
         
-        val tps = td.typeParams.fold(Nil: Ls[TyParam])(_.tys.flatMap(typeParameter(_, allowVariance = true)))
+        val tps = td.typeParams.fold(Nil: Ls[TyParam])(ts => typeParameters(ts.tys, BinderSite.Class)(using newCtx))
         
         newCtx ++= tps.map(tp => tp.sym.name -> tp.sym) // TODO: correct ++?
         if newResolution && (k isnt Als) then registerTypeParameters(td.symbol, tps.map(_.sym))
@@ -4541,30 +4532,64 @@ extends Importer:
       else warnIfUnused(local.binding)
     result
   
-  private def typeParameter(tree: Tree, allowVariance: Bool): Opt[TyParam] =
-    val (variance, param) = tree match
-      case Modified(Keywrd(Keyword.`in`), inner) if allowVariance => (S(false), inner)
-      case Modified(Keywrd(Keyword.`out`), inner) if allowVariance => (S(true), inner)
-      case _ => (N, tree)
-    def bind(id: Ident, arity: Int): Opt[TyParam] =
-      val sym = VarSymbol(id, erasedType = N, mut = false)
-      val decl = TyParam(FldFlags.empty, variance, sym, arity)(tree.toLoc)
-      sym.decl = S(decl)
-      S(decl)
-    param match
-      case id: Ident => bind(id, 0)
-      case InfixApp(id: Ident, Keywrd(Keyword.`:`), kind) =>
-        // Type is a kind here. A value or class named Type in the enclosing
-        // scope must not change the arity of this binder.
-        kind.deparenthesized match
-          case Ident("Type") => bind(id, 0)
-          case InfixApp(Tup(Ident("Type") :: Nil), Keywrd(Keyword.`->`), Ident("Type")) => bind(id, 1)
+  private enum BinderSite:
+    case Class, Method, Forall, Kind
+
+  /** Elaborate one parameter list. Bind all its names before resolving bounds,
+    * so a bound can refer to the parameter itself or a later sibling. */
+  private def typeParameters(trees: Ls[Tree], site: BinderSite): Ctxl[Ls[TyParam]] =
+    val allowVariance = site == BinderSite.Class || site == BinderSite.Kind
+    case class Pending(decl: TyParam, kind: Opt[Tree], ub: Opt[Tree], lb: Opt[Tree])
+    def prepare(tree: Tree): Opt[Pending] =
+      val (variance, param) = tree match
+        case Modified(Keywrd(Keyword.`in`), inner) if allowVariance => (S(false), inner)
+        case Modified(Keywrd(Keyword.`out`), inner) if allowVariance => (S(true), inner)
+        case _ => (N, tree)
+      def split(t: Tree, ub: Opt[Tree], lb: Opt[Tree]): Opt[Pending] =
+        def bind(id: Ident, kind: Opt[Tree]) =
+          val sym = VarSymbol(id, erasedType = N, mut = false)
+          val decl = TyParam(FldFlags.empty, variance, sym, TypeKind.proper)(tree.toLoc)
+          sym.decl = S(decl)
+          S(Pending(decl, kind, ub, lb))
+        t.deparenthesized match
+          case InfixApp(lhs, kw @ Keywrd(Keyword.`extends`), rhs) =>
+            if ub.nonEmpty then raise(ErrorReport(msg"Duplicate upper bound." -> kw.toLoc :: Nil))
+            split(lhs, S(rhs), lb)
+          case InfixApp(lhs, kw @ Keywrd(Keyword.`restricts`), rhs) =>
+            if lb.nonEmpty then raise(ErrorReport(msg"Duplicate lower bound." -> kw.toLoc :: Nil))
+            split(lhs, ub, S(rhs))
+          case k if site == BinderSite.Kind => bind(new Ident("_").withLocOf(k), S(k))
+          case id: Ident => bind(id, N)
+          case InfixApp(id: Ident, Keywrd(Keyword.`:`), kind) => bind(id, S(kind))
           case _ =>
-            raise(ErrorReport(msg"Expected a kind of 'Type' or 'Type -> Type'." -> kind.toLoc :: Nil))
-            bind(id, 0)
-      case _ =>
-        raise(ErrorReport(msg"Unsupported type parameter shape: ${tree.describe}" -> tree.toLoc :: Nil))
-        N
+            if site != BinderSite.Forall then
+              raise(ErrorReport(msg"Unsupported type parameter shape: ${tree.describe}" -> tree.toLoc :: Nil))
+            N
+      split(param, N, N)
+    val prepared = trees.flatMap(prepare)
+    // Ordinary unbounded parameters need no additional resolution context.
+    lazy val scope = ctx ++ prepared.iterator.map(_.decl.sym).filterNot(_.name == "_").map(s => s.name -> s)
+    def bound(tree: Tree): Term =
+      val result = term(tree, Tpe)(using scope)
+      if newResolution then registerSignature(result)
+      result
+    prepared.map: p =>
+      val Pending(decl, kind, ub, lb) = p
+      val params = kind.fold(Nil: Ls[TyParam]): k =>
+        // Type denotes a kind here, independently of any class named Type.
+        k.deparenthesized match
+          case Ident("Type") => Nil
+          case InfixApp(TyTup(args), Keywrd(Keyword.`->`), rhs)
+              if args.nonEmpty && rhs.deparenthesized == Ident("Type") =>
+            typeParameters(args, BinderSite.Kind)(using scope)
+          case _ =>
+            raise(ErrorReport(msg"Expected 'Type' or a constructor kind such as '[Type] -> Type'." -> k.toLoc :: Nil))
+            Nil
+      if params.isEmpty && ub.isEmpty && lb.isEmpty then decl
+      else
+        val complete = decl.copy(kind = TypeKind(params, ub.map(bound), lb.map(bound)))(decl.toLoc)
+        decl.sym.decl = S(complete)
+        complete
   
   def importFrom(sts: Block, exports: Ls[BlockMemberSymbol]): Ctxl[(Blk, Ctx)] = rctx.resolving(raise, tl):
     given UnderCtx = UnderCtx.none

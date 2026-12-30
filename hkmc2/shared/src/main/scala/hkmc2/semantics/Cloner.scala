@@ -290,7 +290,12 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     lists.foreach(_.allParams.foreach(p => bindLocal(p.sym)))
 
   private def typeParameter(source: TyParam): TyParam =
-    val copy = source.copy(sym = source.sym.subst)(source.toLoc)
+    val kind = source.kind
+    val fresh = if kind eq TypeKind.proper then kind else
+      val scope = nested
+      kind.params.foreach(p => scope.bindLocal(p.sym))
+      TypeKind(kind.params.map(scope.typeParameter), kind.ub.map(term), kind.lb.map(term))
+    val copy = source.copy(sym = source.sym.subst, kind = fresh)(source.toLoc)
     copy.sym.decl = S(copy)
     copy
 
@@ -666,8 +671,13 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
       case Forall(tvs, outer, body) =>
         val scope = nested
         (tvs.map(_.sym) ::: outer.toList).foreach(scope.bindLocal)
-        Forall(tvs.map(tv => QuantVar(scope.mapVarSym(tv.sym), tv.ub.map(scope.term), tv.lb.map(scope.term))),
-          outer.map(scope.mapVarSym), scope.term(body))
+        val params = tvs.map: tv =>
+          tv.sym.decl match
+            case S(p: TyParam) =>
+              val copy = scope.typeParameter(p)
+              QuantVar(copy.sym, copy.kind.ub, copy.kind.lb)
+            case _ => QuantVar(scope.mapVarSym(tv.sym), tv.ub.map(scope.term), tv.lb.map(scope.term))
+        Forall(params, outer.map(scope.mapVarSym), scope.term(body))
       case Constrained(constraints, body) => Constrained(constraints.map(c =>
         located(c, c.copy(lhs = c.lhs.cloned, rhs = c.rhs.cloned))), body.cloned)
       case WildcardTy(in, out) => WildcardTy(in.map(_.cloned), out.map(_.cloned))

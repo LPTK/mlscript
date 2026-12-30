@@ -49,3 +49,17 @@ class ScalaInteropTest extends AnyFunSuite:
     val rest: scala.collection.SeqOps[String, List, List[String]] = suffix(xs, 1)
     val last: List[String] = rest.tail
     assert(last eq xs.tail.tail)
+
+  test("pass binary, nested and variant constructors through generated Scala signatures"):
+    val pair: (String, Int) = keepPair[Tuple2, String, Int](("answer", 42))
+    assert(pair._2 == 42)
+    val xs = List("one")
+    val family = new Family[Carrier, List, String](new Carrier(xs))
+    val other = new Family[Carrier, List, String](new Carrier(List("two")))
+    val nested: List[String] = alternate(other, family, 3).item.item
+    assert(nested eq xs)
+    val transform = new Transform[Function1, String, Int](_.length)
+    assert(transform.value("test") == 4)
+    val bounded = new Between[AnyRef, String, CharSequence]("value")
+    val result: CharSequence = bounded.value
+    assert(result == "value")

@@ -108,7 +108,7 @@ getItem(SubCell())
 :noInline
 :expect 42
 class Payload[A](val value: A)
-class Carrier[F: Type -> Type, A](val item: F[A])
+class Carrier[F: [Type] -> Type, A](val item: F[A])
 fun unpack(c: Carrier[Payload, Int]): Payload[Int] = c.item
 unpack(Carrier[Payload, Int](Payload(42))).value
 //│ = 42

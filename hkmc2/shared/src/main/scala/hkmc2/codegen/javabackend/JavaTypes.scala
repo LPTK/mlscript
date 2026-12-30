@@ -55,9 +55,31 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
     (using ctx: Ctx, state: State):
   private val b = ctx.builtins
 
-  def parameterArity(v: VarSymbol): Int = v.decl match
-    case S(p: TyParam) => p.arity
-    case _ => 0
+  private def kind(v: VarSymbol): TypeKind = v.decl match
+    case S(p: TyParam) => p.kind
+    case _ => TypeKind.proper
+
+  /** Render the type parameters visible to callers. The variance of a
+    * constructor's arguments constrains the constructors it accepts. */
+  def binders(vs: Ls[VarSymbol], scope: Set[VarSymbol]): Str =
+    def parameter(name: Str, k: TypeKind): Str =
+      val domain = language.typeArgs(k.params.iterator.map: p =>
+        val variance = p.vce.fold("")(if _ then "+" else "-")
+        variance + parameter("_", p.kind))
+      def bound(op: Str, t: Opt[Term]): Str =
+        t.flatMap(signature(_, scope, JavaType.any, k.params.length)).fold(""): b =>
+          op + (if k.params.isEmpty then typeName(b.signature) else b.signature)
+      name + domain + bound(" >: ", k.lb) + bound(" <: ", k.ub)
+    language.typeArgs(vs.iterator.map: v =>
+      val id = JavaNames.identifier(v.nme, language)
+      if language == CompilationTarget.Java then id else parameter(id, kind(v)))
+
+  // A constructor must accept its whole domain before producing the
+  // erasure witness. The unused arguments need only have the right kinds.
+  def erasedArgument(p: TyParam): Str =
+    def domain(k: TypeKind): Str =
+      language.typeArgs(k.params.iterator.map(q => "_" + domain(q.kind)))
+    if p.kind.params.isEmpty then "??" else domain(p.kind) + " =>> ??"
 
   def nominal(sym: Symbol): Opt[Str] =
     if sym == b.Int || sym == b.Int31 || sym == b.Int32 then S("Integer")
@@ -106,13 +128,15 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
           read(body, Nil, seen + res, expandAlias = false, arity = arity)
         case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res, expandAlias, arity)
         case TypeShape.Parameter(symbol = v) :: Nil if bound(v) =>
-          args match
-            case Nil if parameterArity(v) == arity => S(JavaType.parameter(v, language))
-            case arg :: Nil if language != CompilationTarget.Java && arity == 0 && parameterArity(v) == 1 =>
-              argument(arg, seen + res, expandAlias, 0).map: actual =>
-                val ctor = JavaType.parameter(v, language).through(receiver)
-                JavaType("Object", s"${ctor.signature}[${typeName(actual.signature)}]", Map.empty, N)
-            case _ => N
+          val params = kind(v).params
+          if args.isEmpty && params.sizeIs == arity then S(JavaType.parameter(v, language))
+          else if language != CompilationTarget.Java && arity == 0 && args.nonEmpty && args.length == params.length then
+            val actuals = params.lazyZip(args).flatMap: (p, arg) =>
+              argument(arg, seen + res, expandAlias, p.arity).map(argumentName(p, _))
+            Opt.when(actuals.length == params.length):
+              val ctor = JavaType.parameter(v, language).through(receiver)
+              JavaType("Object", ctor.signature + language.typeArgs(actuals.iterator), Map.empty, N)
+          else N
         case TypeShape.Nominal(cls) :: Nil if arity != 0 =>
           if args.isEmpty && cls.tparams.sizeIs == arity then nameOf(cls.sym).map(JavaType.plain) else N
         // Generated and declared classes have the source's generic arity. A built-in such

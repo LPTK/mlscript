@@ -1471,11 +1471,18 @@ final case class Spd(k: SpreadKind, term: Term, droppable: Bool) extends Elem:
   def showDbg(using DebugPrinter): Str = dropStr + k.str + term.showDbg
   def children: Vector[Located] = Vector.single(term)
 
-/** A type binder. A proper type has arity zero, and a constructor such
-  * as `F: Type -> Type` takes one type argument to produce a proper type.
-  * The declaration carries this information even if the body never uses F. */
-final case class TyParam(flags: FldFlags, vce: Opt[Bool], sym: VarSymbol, arity: Int)(val toLoc: Opt[Loc]) extends Declaration:
+/** The domain and bounds of a type parameter. A proper type has no
+  * parameters. The domain of a constructor such as `F: [[Type] -> Type, Type] -> Type`
+  * contains two parameters, the first of which is itself a constructor. */
+final case class TypeKind(params: Ls[TyParam], ub: Opt[Term], lb: Opt[Term])
+object TypeKind:
+  val proper = TypeKind(Nil, N, N)
+
+/** A type binder with its declared variance and kind, including unused parameters. */
+final case class TyParam(flags: FldFlags, vce: Opt[Bool], sym: VarSymbol, kind: TypeKind)(val toLoc: Opt[Loc]) extends Declaration:
   
+  def arity: Int = kind.params.length
+
   def showDbg(using DebugPrinter): Str =
     vce.fold("")(if _ then "out " else "in ") + "‹" + flags.show + "›" + sym.showDbg
 
