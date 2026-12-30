@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 
 // Predef exposes meta in both the browser and Node. Load Node's builtins
 // only when quotation code actually needs filesystem paths or file IO.

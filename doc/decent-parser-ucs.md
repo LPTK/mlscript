@@ -1,6 +1,6 @@
 # UCS and library migration
 
-The JVM compiler selects the [descent parser](decent-parser.md) for
+The JVM and Scala.js compilers select the [descent parser](decent-parser.md) for
 `#lang(0.4.x)`. A source file or worksheet block can select an earlier
 version, even when its importer uses the new grammar. The
 [version tests](../hkmc2/shared/src/test/mlscript/slop/descent/Versions.mls)
@@ -8,9 +8,12 @@ exercise this in both directions.
 
 ## The 0.4.x migration
 
-The compilation suites select `0.4.x` for **183 of 215** inputs. The rest
-include the Scala.js smoke test and shared runtime sources, quasiquotation,
-older language examples and the pre-0.4 half of a cross-version import.
+The compilation suites select `0.4.x` for **196 of 215** inputs, including
+the shared runtime sources and the parser fixture compiled by the
+[Scala.js smoke test](../hkmc2/js/src/test/support/compile-smoke.mjs).
+That test also compiles a `0.4.x` module importing a `0.3.x` module. Each
+uses the comma after `of` differently. Earlier versions cover quasiquotation,
+older language examples and the pre-0.4 half of that import.
 
 The main [worksheet preset](../hkmc2/shared/src/test/mlscript/.mls) and
 the independent Java, type-checking and syntax presets select `0.4.x`.
@@ -30,7 +33,7 @@ generated parser. The count excludes shared imports, so importing a
 | --- | ---: |
 | Only the generated parser | 1,057 |
 | Both parsers in different blocks | 6 |
-| Only the Scala parser | 248 |
+| Only the handwritten parser | 248 |
 | No input blocks | 6 |
 | Total | 1,317 |
 
@@ -56,7 +59,7 @@ This run followed the [initial readiness survey](decent-parser-readiness.md).
 At `add0c3d5a1` I ran the compilation and diff-test runners in a temporary
 copy of the test tree, selecting `DecentParser` for worksheet blocks, compilation
 units and imports. I compared the emitted JavaScript with a separate build
-using the Scala parser, and compared the rewritten worksheets with the
+using the handwritten parser, and compared the rewritten worksheets with the
 checked-in ones. The comparison uses the same sources for both parsers.
 The regular `hkmc2AllTests/test` run passed with the repository's usual parser
 choices and the CI limit of one SBT test task at a time.

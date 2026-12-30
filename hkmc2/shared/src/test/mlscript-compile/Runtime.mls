@@ -1,4 +1,4 @@
-#lang(0.3.x)
+#lang(0.4.x)
 // Wasm uses the symbols of this JS library to generate its separate system module.
 #config(target: JS)
 import "./RuntimeJS.mjs"

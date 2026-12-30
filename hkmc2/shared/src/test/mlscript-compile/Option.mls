@@ -1,6 +1,6 @@
 
 
-#lang(0.3.x)
+#lang(0.4.x)
 
 type Option[A] = Option.{ Some[A] | None }
 
