@@ -108,3 +108,8 @@ fun check(x) = if x is Nonzero as y then y else 0
 //│ ╙──      	             ^^^
 //│ Parsed:
 //│ 	App(Sel(Annotated(Ident(pkg),Error()),Ident(trace)),Tup(List(BoolLit(true))))
+
+:expect [true, false]
+pattern Positive = x where { class Check(v) with { fun ok = v > 0 }, Check(x).ok }
+[1 is Positive, 0 is Positive]
+//│ = [true, false]

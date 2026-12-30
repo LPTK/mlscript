@@ -221,7 +221,7 @@ public final class GrammarModule {
     GrammarModule.Grammar.bare.binary("where", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.infix());
     GrammarModule.Grammar.bare.binary("extends", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.infix());
     GrammarModule.Grammar.bare.binary("restricts", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.infix());
-    GrammarModule.Grammar.bare.binary("with", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.infix());
+    GrammarModule.Grammar.bare.binary("with", GrammarModule.Grammar.suite, hkmc2.syntax.descent.Build.infix());
     GrammarModule.Grammar.bare.binary("#", GrammarModule.Grammar.identifier, hkmc2.syntax.descent.Build.infix());
     GrammarModule.Grammar.bare.binary("\\", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.infix());
     GrammarModule.Grammar.bare.binary("=>", GrammarModule.Grammar.term, hkmc2.syntax.descent.Build.arrow());
