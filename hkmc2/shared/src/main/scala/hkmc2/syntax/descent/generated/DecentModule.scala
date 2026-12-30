@@ -11,7 +11,7 @@ object DecentModule {
     private[DecentModule] def take(): scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc] = {
       var head$2: scala.Tuple2[??, ??] = null
       head$2 = this.rest.head
-      this.rest = this.rest.tail.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
+      this.rest = this.rest.tail
       return head$2
     }
     private[DecentModule] def boundary(): java.lang.Boolean = {
@@ -47,7 +47,7 @@ object DecentModule {
         return false
       }
       else {
-        tmp$9 = inner$7.appendedAll(this.rest.tail.asInstanceOf[scala.collection.IterableOnce[??]])
+        tmp$9 = inner$7.appendedAll(this.rest.tail)
         this.rest = tmp$9.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
         return true
       }
@@ -77,7 +77,7 @@ object DecentModule {
               val match$29: Any = scrut$20
               if MlsRuntime.same(match$29, true) then {
                 sep$21 = this.take()
-                scrut$22 = sep$21._1.asInstanceOf[hkmc2.syntax.Stroken]
+                scrut$22 = sep$21._1
                 val match$30: Any = scrut$22
                 if match$30.isInstanceOf[hkmc2.syntax.COMMA.type] then {
                   scrut$23 = this.rest.isEmpty
@@ -239,8 +239,8 @@ object DecentModule {
         return this.context.unexpected(tmp$63)
       }
       else {
-        first$62 = this.read(choice$60.get.asInstanceOf[hkmc2.syntax.descent.Production], (scala.Option.empty: scala.Option[??]))
-        tmp$64 = choice$60.get.asInstanceOf[hkmc2.syntax.descent.Production].after(grammar$58)
+        first$62 = this.read(choice$60.get, (scala.Option.empty: scala.Option[??]))
+        tmp$64 = (choice$60.get: hkmc2.syntax.descent.Production).after(grammar$58)
         return this.climb(first$62, tmp$64, power$59)
       }
     }
@@ -289,10 +289,10 @@ object DecentModule {
               val match$104: Any = scrut$90
               if MlsRuntime.same(match$104, false) then {
                 at$72 = this.aligned()
-                t$73 = at$72.head.asInstanceOf[scala.Tuple2[?, ?]]._1.asInstanceOf[hkmc2.syntax.Stroken]
+                t$73 = (at$72.head: scala.Tuple2[??, ??])._1
                 group$74 = this.context.continuation(t$73, GrammarModule.Grammar.bare)
                 choice$75 = grammar$67.nextAfter(acc$69, at$72)
-                scrut$76 = grammar$67.follows(acc$69, at$72.head.asInstanceOf[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]])
+                scrut$76 = grammar$67.follows(acc$69, at$72.head)
                 val match$105: Any = scrut$76
                 if MlsRuntime.same(match$105, false) then {
                   more$70 = false
@@ -323,14 +323,14 @@ object DecentModule {
                             scrut$80 = this.context.multiple(group$74)
                             val match$112: Any = scrut$80
                             if MlsRuntime.same(match$112, false) then {
-                              tmp$98 = group$74.appendedAll(at$72.tail.asInstanceOf[scala.collection.IterableOnce[??]])
+                              tmp$98 = group$74.appendedAll(at$72.tail)
                               this.rest = tmp$98.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
                               scala.util.boundary.break(())(using $03c3$0024x$110)
                             }
                             else {
                             }
                           }
-                          this.rest = at$72.tail.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
+                          this.rest = at$72.tail
                           lines$81 = this.context.separateLines(group$74)
                           tmp$93 = MlsRuntime.same(grammar$67, GrammarModule.Grammar.branch)
                           val match$113: Any = tmp$93
@@ -377,7 +377,7 @@ object DecentModule {
                     scala.util.boundary[Unit] { $03c3$0024x$116 ?=>
                       val match$117: Any = scrut$84
                       if MlsRuntime.same(match$117, true) then {
-                        tmp$100 = choice$75.get.asInstanceOf[hkmc2.syntax.descent.Production].leftPower(t$73)
+                        tmp$100 = (choice$75.get: hkmc2.syntax.descent.Production).leftPower(t$73)
                         scrut$86 = (tmp$100 > power$68)
                         val match$118: Any = scrut$86
                         if MlsRuntime.same(match$118, true) then {
@@ -386,7 +386,7 @@ object DecentModule {
                           if MlsRuntime.same(match$119, true) then {
                             this.rest = at$72
                             tmp$101 = new scala.Some(acc$69)
-                            tmp$102 = this.read(choice$75.get.asInstanceOf[hkmc2.syntax.descent.Production], tmp$101.asInstanceOf[scala.Option[hkmc2.syntax.Tree]])
+                            tmp$102 = this.read(choice$75.get, (tmp$101: scala.Option[??]))
                             acc$69 = tmp$102
                             scala.util.boundary.break(())(using $03c3$0024x$116)
                           }
@@ -403,7 +403,7 @@ object DecentModule {
                         scrut$89 = this.extendsAt(acc$69, inner$87, grammar$67, power$68)
                         val match$121: Any = scrut$89
                         if MlsRuntime.same(match$121, true) then {
-                          tmp$99 = this.context.join(inner$87, grammar$67, at$72.tail.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]])
+                          tmp$99 = this.context.join(inner$87, grammar$67, at$72.tail)
                           this.rest = tmp$99
                         }
                         else {
@@ -490,7 +490,7 @@ object DecentModule {
                   }
                   val match$154: Any = tmp$140
                   if MlsRuntime.same(match$154, true) then {
-                    tmp$142 = GrammarModule.Grammar.branch.next(at$132._1.asInstanceOf[hkmc2.syntax.Stroken])
+                    tmp$142 = GrammarModule.Grammar.branch.next(at$132._1)
                     scrut$135 = tmp$142.isDefined
                     val match$155: Any = scrut$135
                     if MlsRuntime.same(match$155, true) then {
@@ -520,12 +520,12 @@ object DecentModule {
                     scala.util.boundary.break(())(using lbl$130$next)
                   }
                   else {
-                    tmp$145 = choice$133.get.asInstanceOf[hkmc2.syntax.descent.Production].leftPower(at$132._1.asInstanceOf[hkmc2.syntax.Stroken])
+                    tmp$145 = (choice$133.get: hkmc2.syntax.descent.Production).leftPower(at$132._1)
                     scrut$136 = (tmp$145 > power$125)
                     val match$159: Any = scrut$136
                     if MlsRuntime.same(match$159, true) then {
                       tmp$146 = new scala.Some(acc$127)
-                      next$137 = this.read(choice$133.get.asInstanceOf[hkmc2.syntax.descent.Production], tmp$146.asInstanceOf[scala.Option[hkmc2.syntax.Tree]])
+                      next$137 = this.read(choice$133.get, (tmp$146: scala.Option[??]))
                       tmp$147 = this.climb(next$137, grammar$124, power$125)
                       acc$127 = tmp$147
                       scala.util.boundary.break(())(using lbl$130$next)
@@ -571,7 +571,7 @@ object DecentModule {
           }
         }
       }
-      tmp$129 = this.rest.appendedAll(saved$126.asInstanceOf[scala.collection.IterableOnce[??]])
+      tmp$129 = this.rest.appendedAll(saved$126)
       this.rest = tmp$129.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
       return acc$127
     }
@@ -584,7 +584,7 @@ object DecentModule {
         scrut$165 = this.rest.head._1
         val match$167: Any = scrut$165
         if match$167.isInstanceOf[hkmc2.syntax.NEWLINE.type] then {
-          return this.rest.tail.asInstanceOf[scala.collection.immutable.List[scala.Tuple2[hkmc2.syntax.Stroken, hkmc2.Loc]]]
+          return this.rest.tail
         }
         else {
           return this.rest
@@ -602,7 +602,7 @@ object DecentModule {
       scrut$169 = this.rest.head._1
       val match$173: Any = scrut$169
       if match$173.isInstanceOf[hkmc2.syntax.NEWLINE.type] then {
-        t$170 = this.rest.tail.asInstanceOf[scala.collection.immutable.List[?]].head.asInstanceOf[scala.Tuple2[?, ?]]._1.asInstanceOf[hkmc2.syntax.Stroken]
+        t$170 = this.rest.tail.head._1
         tmp$171 = grammar$168.start(t$170)
         val match$174: Any = tmp$171.isEmpty
         if MlsRuntime.same(match$174, true) then {
@@ -627,7 +627,7 @@ object DecentModule {
       scrut$181 = choice$180.isDefined
       val match$183: Any = scrut$181
       if MlsRuntime.same(match$183, true) then {
-        tmp$182 = choice$180.get.asInstanceOf[hkmc2.syntax.descent.Production].leftPower(t$179)
+        tmp$182 = (choice$180.get: hkmc2.syntax.descent.Production).leftPower(t$179)
         return (tmp$182 > power$178)
       }
       else {
@@ -645,7 +645,7 @@ object DecentModule {
       scrut$187 = rule$184.inside.isDefined
       val match$192: Any = scrut$187
       if MlsRuntime.same(match$192, true) then {
-        tmp$190 = this.context.contents(head$186._1.asInstanceOf[hkmc2.syntax.Stroken])
+        tmp$190 = this.context.contents(head$186._1)
         tmp$191 = this.items(tmp$190, rule$184.inside.get, false, true, 0)
       }
       else {
@@ -668,7 +668,7 @@ object DecentModule {
             val match$202: Any = scrut$194
             if MlsRuntime.same(match$202, true) then {
               step$195 = rule$184.step(i$189.asInstanceOf[Integer])
-              p$196 = rule$184.rightPower(head$186._1.asInstanceOf[hkmc2.syntax.Stroken], step$195)
+              p$196 = rule$184.rightPower(head$186._1, step$195)
               scrut$197 = step$195.marker.isDefined
               val match$203: Any = scrut$197
               if MlsRuntime.same(match$203, true) then {
@@ -729,7 +729,7 @@ object DecentModule {
         scrut$215 = this.rest.head._1
         val match$219: Any = scrut$215
         if match$219.isInstanceOf[hkmc2.syntax.NEWLINE.type] then {
-          tmp$217 = grammar$210.start(this.rest.tail.asInstanceOf[scala.collection.immutable.List[?]].head.asInstanceOf[scala.Tuple2[?, ?]]._1.asInstanceOf[hkmc2.syntax.Stroken])
+          tmp$217 = grammar$210.start(this.rest.tail.head._1)
           scrut$214 = tmp$217.isDefined
           val match$220: Any = scrut$214
           if MlsRuntime.same(match$220, true) then {
@@ -763,7 +763,7 @@ object DecentModule {
       scala.util.boundary[Unit] { $03c3$0024x$234 ?=>
         val match$235: Any = scrut$228
         if MlsRuntime.same(match$235, false) then {
-          scrut$230 = step$222.accepts(at$227.head.asInstanceOf[scala.Tuple2[?, ?]]._1.asInstanceOf[hkmc2.syntax.Stroken])
+          scrut$230 = step$222.accepts((at$227.head: scala.Tuple2[??, ??])._1)
           val match$236: Any = scrut$230
           if MlsRuntime.same(match$236, true) then {
             this.rest = at$227

@@ -17,17 +17,17 @@ object InteropModule {
   }
   def nested(c$6: InteropModule.Cell[InteropModule.Cell[Integer]], x$7: InteropModule.Cell[String]): InteropModule.Cell[?] = {
     (c$6: InteropModule.Cell[??]).value = x$7
-    return (c$6: InteropModule.Cell[??]).put(x$7).asInstanceOf[InteropModule.Cell[?]]
+    return (c$6: InteropModule.Cell[??]).put(x$7)
   }
   def localCell(c$8: InteropModule.Cell[InteropModule.Cell[Integer]], x$9: Integer): InteropModule.Cell[?] = {
     var local$10: InteropModule.Cell[??] = null
     local$10 = new InteropModule.Cell(x$9)
     (c$8: InteropModule.Cell[??]).value = local$10
-    return (c$8: InteropModule.Cell[??]).put(local$10).asInstanceOf[InteropModule.Cell[?]]
+    return (c$8: InteropModule.Cell[??]).put(local$10)
   }
   def transfer(holder$11: InteropModule.Holder[Integer], other$12: InteropModule.Cell[String]): InteropModule.Cell[?] = {
-    (holder$11: InteropModule.Holder[??]).cell = (other$12: InteropModule.Cell[??])
-    return (holder$11: InteropModule.Holder[??]).replaceCell((other$12: InteropModule.Cell[??]))
+    (holder$11: InteropModule.Holder[??]).cell = other$12
+    return (holder$11: InteropModule.Holder[??]).replaceCell(other$12)
   }
   def count(n$13: Integer, acc$14: Integer): Integer = {
     var n$15: Integer = n$13
@@ -65,7 +65,7 @@ object InteropModule {
     next$25 = new InteropModule.Cell(second$23)
     tmp$27 = holder$24.keep(next$25)
     holder$24.cell = tmp$27
-    return (holder$24.replaceCell((holder$24.cell: InteropModule.Cell[??])): InteropModule.Cell[??])
+    return holder$24.replaceCell(holder$24.cell)
   }
   def cross(left$28: Integer, right$29: String): java.lang.Boolean = {
     var a$30: InteropModule.Cell[??] = null
@@ -115,7 +115,7 @@ object InteropModule {
           }
           else {
             tmp$48 = MlsRuntime.subtract(n$45, 1).asInstanceOf[Integer]
-            values$44 = values$44.tail.asInstanceOf[scala.collection.SeqOps[?, ?, ?]]
+            values$44 = values$44.tail
             n$45 = tmp$48
             scala.util.boundary.break(())(using loopLabel$46$next)
           }
