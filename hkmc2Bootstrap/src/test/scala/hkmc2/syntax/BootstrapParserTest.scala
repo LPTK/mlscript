@@ -21,7 +21,7 @@ class BootstrapParserTest extends AnyFunSuite:
       given State = new State
       val diagnostics = collection.mutable.ListBuffer.empty[Diagnostic]
       given Raise = d => diagnostics += d
-      val tokens = new Lexer(origin, dbg = false).bracketedTokens
+      val tokens = new Lexer(origin, dbg = false, bangSelectors = factory.bangSelectors).bracketedTokens
       val rules = new ParseRules
       val p = factory.create(origin, tokens, rules, summon[Raise])
       val trees = p.parseAll(p.block(allowNewlines = true))

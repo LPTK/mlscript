@@ -380,7 +380,7 @@ abstract class MLsDiffMaker extends DiffMaker:
     val fph = new FastParseHelpers(block)
     val origin = Origin(file, 0, fph)
     
-    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet)
+    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet, bangSelectors = syntax.Parser.Default.bangSelectors)
     
     // Stupid hack to ignore diff-test directives like `:ignore`
     def dropCrap(ts: Ls[syntax.Stroken -> Loc]): Ls[syntax.Stroken -> Loc] = ts match
@@ -432,12 +432,12 @@ abstract class MLsDiffMaker extends DiffMaker:
   
   given tl: TraceLogger = commandLogger(debug)
   
-  /** Parse one worksheet block. A suite can exercise a different frontend
-    * while keeping the same lexer, diagnostics and later compiler phases. */
-  protected def parseBlock(origin: Origin, tokens: syntax.Parser.LTL)(using Raise): Ls[syntax.Tree] =
-    val parser = new syntax.Parser(origin, tokens, syntax.ParseRules(), raise, dbg = dbgParsing.isSet):
-      def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
-    parser.parseAll(parser.block(allowNewlines = true))
+  /** The frontend for worksheet blocks controls tokenization and parsing.
+    * Suites share diagnostics and later compiler phases. */
+  protected lazy val blockFrontend: syntax.Parser.Frontend = new syntax.Parser.Factory:
+    def create(origin: Origin, tokens: syntax.Parser.LTL, rules: syntax.ParseRules, report: Raise)(using State) =
+      new syntax.Parser(origin, tokens, rules, report, dbg = dbgParsing.isSet):
+        def doPrintDbg(msg: => Str): Unit = if dbg then output(msg)
   
   def processOrigin(origin: Origin)(using Raise): Unit =
     val oldCtx = curCtx
@@ -445,14 +445,14 @@ abstract class MLsDiffMaker extends DiffMaker:
     val baseConfig = configModify(mkConfig)
     given Config = baseConfig
     
-    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet):
+    val lexer = new syntax.Lexer(origin, dbg = dbgParsing.isSet, bangSelectors = blockFrontend.bangSelectors):
       override protected def doPrintDbg(msg: Str): Unit = output(msg)
     val tokens = lexer.bracketedTokens
     
     if showParse.isSet || dbgParsing.isSet then
       output(syntax.Lexer.printTokens(tokens))
     
-    val res = parseBlock(origin, tokens)
+    val res = blockFrontend.parse(origin, tokens, raise)
     val phaseConfig = Config.elaborationConfig(res, file.up)
     debugContext.configure(phaseConfig.debug)
     

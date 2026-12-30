@@ -47,12 +47,14 @@ fun use(b: Box[Int]) = read(b)
 //│ 	Annotated(Ident(trace),TermDef(Fun,App(Ident(use),Tup(List(InfixApp(Ident(b),Keywrd(keyword ':'),App(Ident(Box),TyTup(List(Ident(Int)))))))),Some(App(Ident(read),Tup(List(Ident(b)))))))
 
 let xs = mut [1, 2]
-set xs.[0] = xs![1]
+set xs.[0] = xs.[1]
 xs.(key)
+r.("constructor").("name")
 //│ Parsed:
 //│ 	LetLike(Keywrd(keyword 'let'),Ident(xs),Some(Modified(Keywrd(keyword 'mut'),Tup(List(IntLit(1), IntLit(2))))),None)
-//│ 	LetLike(Keywrd(keyword 'set'),DynAccess(Ident(xs),Bra(Square,IntLit(0)),false),Some(DynAccess(Ident(xs),Bra(Square,IntLit(1)),true)),None)
+//│ 	LetLike(Keywrd(keyword 'set'),DynAccess(Ident(xs),Bra(Square,IntLit(0)),false),Some(DynAccess(Ident(xs),Bra(Square,IntLit(1)),false)),None)
 //│ 	DynAccess(Ident(xs),Bra(Round,Ident(key)),true)
+//│ 	DynAccess(DynAccess(Ident(r),Bra(Round,StrLit(constructor)),true),Bra(Round,StrLit(name)),true)
 
 let =x
 let r = { :x, value: 42 }
@@ -88,3 +90,27 @@ new! C(x)
 //│ 	PrefixOpApp(Ident(-),IntLit(42))
 //│ 	App(Ident(+),Tup(List(Ident(x), Ident(y))))
 //│ 	App(App(Ident(++),TyTup(List(Ident(Int)))),Tup(List(Ident(xs), Ident(ys))))
+
+:pe
+r!field
+//│ ╔══[PARSE ERROR] Expected a comma or newline before operator
+//│ ║  l.+1: 	r!field
+//│ ╙──      	 ^
+//│ Parsed:
+//│ 	Ident(r)
+
+:pe
+r!(key)
+//│ ╔══[PARSE ERROR] Expected a comma or newline before operator
+//│ ║  l.+1: 	r!(key)
+//│ ╙──      	 ^
+//│ Parsed:
+//│ 	Ident(r)
+
+:pe
+xs![i]
+//│ ╔══[PARSE ERROR] Expected a comma or newline before operator
+//│ ║  l.+1: 	xs![i]
+//│ ╙──      	  ^
+//│ Parsed:
+//│ 	Ident(xs)

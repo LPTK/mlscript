@@ -16,11 +16,13 @@ enum Terminal:
 
 object Terminal:
   def of(token: Stroken): Opt[Terminal] = token match
-    case IDENT(name, _) if Keyword.all.contains(name) => N
+    // The shared keyword table leaves ! available as a symbolic operator.
+    // Reserve it here so a pending clause can consume it after a result.
+    case IDENT(name, _) if name == "!" || Keyword.all.contains(name) => N
     case IDENT(_, true) => S(Operator)
     case IDENT(_, false) | ESC_IDENT(_) => S(Name)
     case LITVAL(_) => S(Literal)
-    case SELECT(_, _) => S(Selection)
+    case SELECT(_, false) => S(Selection)
     case BRACKETS(k, _) => S(Group(k))
     case PERIOD => S(Period)
     case SUSPENSION(_) => S(Spread)

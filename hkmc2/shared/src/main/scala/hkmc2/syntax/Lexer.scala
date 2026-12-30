@@ -10,7 +10,7 @@ import Diagnostic.Source.{Lexing, Parsing}
 import Lexer._
 import Tree.{IntLit, DecLit, StrLit}
 
-class Lexer(origin: Origin, dbg: Bool)(using raise: Raise):
+class Lexer(origin: Origin, dbg: Bool, bangSelectors: Bool)(using raise: Raise):
 
   protected def doPrintDbg(msg: Str): Unit = println(msg)
   
@@ -408,7 +408,7 @@ class Lexer(origin: Origin, dbg: Bool)(using raise: Raise):
       case _ if isOpChar(c) =>
         val (n, j) = takeWhile(i)(isOpChar)
         if n === "." && j >= length then go(j, PERIOD) // * There is no other character to parse after `.`
-        else if (n === "." || n === "!") && j < length
+        else if (n === "." || bangSelectors && n === "!") && j < length
         then
           inline def mkSelect(str: Str) = SELECT(str, n === "!")
           val nc = bytes(j)

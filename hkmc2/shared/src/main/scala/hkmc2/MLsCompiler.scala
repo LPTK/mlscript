@@ -14,7 +14,7 @@ class ParserSetup(file: io.Path, outputHandler: DebugOutputHandler)
   val fph = new FastParseHelpers(block)
   val origin = Origin(file, 0, fph)
   
-  val lexer = new syntax.Lexer(origin, dbg = false)
+  val lexer = new syntax.Lexer(origin, dbg = false, bangSelectors = CompilerCtx.get.parserFactory.bangSelectors)
   val tokens = lexer.bracketedTokens
   
   val result = CompilerCtx.get.parserFactory.parse(origin, tokens, raise)

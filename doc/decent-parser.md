@@ -137,6 +137,14 @@ name is an operator, an argument or a new item. Indented continuations form
 one expression. Use explicit branches for alternatives that would reuse a
 left operand in several independent operator splits.
 
+## Selection and indexing
+
+Use `r.field` for a named member, `r.(key)` for a computed key and `xs.[i]`
+for array indexing. An explicit `(xs as dyn).[i]` lets the runtime index an
+unknown receiver after its own bounds check. This frontend asks the lexer
+to keep `!` separate from a following name. Only the default grammar family
+accepts the `r!field`, `r!(key)` and `xs![i]` spellings.
+
 ## Patterns
 
 A pattern uses the ordinary expression operators. A pattern definition or a

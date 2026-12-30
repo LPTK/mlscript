@@ -18,5 +18,4 @@ class SlopDiffTestRunner
     if !path.startsWith(state.testDir / "descent") then super.createDiffMaker(path, prelude, predef, name)
     else new MainDiffMaker(state.workingDir.toString, path, prelude, predef, name):
       def cctx = SlopDiffTestState.cctx
-      override protected def parseBlock(origin: Origin, tokens: syntax.Parser.LTL)(using Raise) =
-        syntax.descent.DecentParser.parse(origin, tokens, raise)
+      override protected lazy val blockFrontend = syntax.descent.DecentParser

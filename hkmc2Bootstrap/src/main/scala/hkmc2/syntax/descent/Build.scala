@@ -52,15 +52,13 @@ object Build:
   val refinement = action(p => Reft(p.left, Block(p.items).withLoc(S(p.loc))))
   val select = action: p =>
     p.token match
-      case SELECT(s, dyn) =>
-        val field = new Ident(s).withLoc(S(p.loc))
-        if dyn then DynAccess(p.left, field, true) else Sel(p.left, field)
+      case SELECT(s, false) => Sel(p.left, new Ident(s).withLoc(S(p.loc)))
       case _ => lastWords("Expected a selection terminal")
   val access = action: p =>
     p.arg(0) match
       case b: Block => ImportIn(p.left, b)
       case indices @ Tup(index :: Nil) =>
-        DynAccess(p.left, Bra(Square, index).withLocOf(indices), p.token != PERIOD)
+        DynAccess(p.left, Bra(Square, index).withLocOf(indices), false)
       case field => DynAccess(p.left, field, true)
 
   val unary = action(p => p.opt(0).fold[Tree](id(p))(rhs => PrefixOpApp(id(p), rhs)))

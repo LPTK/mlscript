@@ -12,6 +12,8 @@ import mlscript.generated.DecentModule.Decent
   * The resulting trees use the calling compilation unit's elaboration state.
   */
 object DecentParser extends Parser.Frontend:
+  def bangSelectors: Bool = false
+
   def parse(origin: Origin, tokens: LTL, report: Raise)(using State): Ls[Tree] =
     val context = new Context(report)
     new Decent(context).program(context.layout(tokens))

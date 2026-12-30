@@ -75,7 +75,6 @@ module Grammar {
   bare.group(Curly, application, statement, Build.refinement)
   bare.token(Syntax.selection, selection, end, Build.select)
   bare.token(Syntax.period, selection, field.at(bottom), Build.access)
-  bare.infix("!", selection, field.at(bottom), Build.access)
   bare.infix("?", selection, end, Build.optional)
   bare.infix("?:", Syntax.leftPower(":"), term.at(Syntax.rightPower(":")), Build.optionalType)
   bare.infix("of", application, value, Build.arguments)

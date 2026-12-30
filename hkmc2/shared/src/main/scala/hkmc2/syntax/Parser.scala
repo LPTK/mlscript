@@ -52,11 +52,15 @@ object Parser:
   /** Parse a whole compilation unit from the lexer's balanced tokens. Each
     * implementation owns its grammar, recursive calls and error recovery. */
   trait Frontend:
+    /** Whether the lexer should combine `!field` into a dynamic selector.
+      * Grammars that use `!` as a delimiter need both tokens and their locations. */
+    def bangSelectors: Bool
     def parse(origin: Origin, tokens: LTL, report: Raise)(using State): Ls[Tree]
 
   /** Builds parsers for a compilation session. Every source uses its own elaboration
     * state, including the prelude and the units loaded by nested imports. */
   trait Factory extends Frontend:
+    final def bangSelectors: Bool = true
     def create(origin: Origin, tokens: LTL, rules: ParseRules, report: Raise)(using State): Parser
     def parse(origin: Origin, tokens: LTL, report: Raise)(using State): Ls[Tree] =
       val parser = create(origin, tokens, new ParseRules, report)
