@@ -76,19 +76,20 @@ function start(first) {
 // agree. Keep grouped terminals separate to show their inner item kind.
 function choices(kind, continuation) {
   const groups = new Map()
-  for (const { first, left, tail } of kind.rules) {
+  for (const { first, left, tail, delimited } of kind.rules) {
     if (Boolean(left) !== continuation) continue
-    const key = JSON.stringify([left, tail, Array.isArray(first) && first])
-    if (!groups.has(key)) groups.set(key, { firsts: [], left, tail })
+    const key = JSON.stringify([left, tail, delimited, Array.isArray(first) && first])
+    if (!groups.has(key)) groups.set(key, { firsts: [], left, tail, delimited })
     groups.get(key).firsts.push(first)
   }
   if (!groups.size) return ""
   const role = continuation ? "continue" : "start"
-  const rows = Array.from(groups.values(), ({ firsts, left, tail }) => {
+  const rows = Array.from(groups.values(), ({ firsts, left, tail, delimited }) => {
     const alternatives = firsts.map(start)
     const head = alternatives.length === 1 ? alternatives[0] : rr.Choice(0, ...alternatives)
     const guard = left ? [rr.Comment(`${left} > p`)] : []
-    return rr.Sequence(...guard, head, ...tail.map(step))
+    const end = delimited ? [rr.Comment("end operand")] : []
+    return rr.Sequence(...guard, head, ...tail.map(step), ...end)
   })
   const choice = rows.length === 1 ? rows[0] : rr.Choice(0, ...rows)
   return `<h3>${continuation ? "Continue" : "Start"}</h3>${diagram(kind.name + "-" + role, choice)}`

@@ -19,6 +19,7 @@ module Grammar {
   val patternBody: Kind = syntax.derive("pattern", term)
   val branch: Kind = syntax.derive("branch", patternBody)
   val operand: Kind = syntax.derive("operand", patternBody)
+  val argument: Kind = syntax.derive("argument", term)
   val source: Kind = syntax.derive("source", term)
   val identifier: Kind = syntax.define("identifier")
   val symbol: Kind = syntax.derive("symbol", identifier)
@@ -81,7 +82,11 @@ module Grammar {
   bare.token(Syntax.period, selection, field.at(bottom), Build.access)
   bare.infix("?", selection, end, Build.optional)
   bare.infix("?:", Syntax.leftPower(":"), term.at(Syntax.rightPower(":")), Build.optionalType)
-  bare.infix("of", application, value, Build.arguments)
+  // A delimited argument list ends at its closing bracket. The next
+  // continuation belongs to the call, as it does after f(a, b).
+  argument.delimited(Curly, branch, Build.block)
+  argument.delimited(Indent, branch, Build.block)
+  bare.infix("of", application, argument.at(bottom), Build.arguments)
   bare.token(Syntax.operator, 0, end.opt(bare, bottom), Build.unary)
   bare.token(Syntax.operator, 1, operand.at(bottom), Build.operator)
 

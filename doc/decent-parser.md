@@ -130,8 +130,9 @@ if n ===
 ```
 
 This prototype deliberately leaves out unrestricted whitespace juxtaposition.
-Use `f(x)` for a call and `f(x, y)` for several arguments. For a multiline
-call, put the arguments inside the parentheses or put a group after `of`.
+Use `f(x)` for a call and `f(x, y)` for several arguments. After `of`,
+braces or indentation delimit a list of arguments. Write `f of { a, b }`
+for `f(a, b)`. The comma in `f of a, b` separates `f(a)` from its sibling `b`.
 These forms identify the argument boundary without guessing whether the next
 name is an operator, an argument or a new item. Indented continuations form
 one expression. Use explicit branches for alternatives that would reuse a

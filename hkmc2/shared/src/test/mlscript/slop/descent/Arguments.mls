@@ -1,0 +1,35 @@
+:.
+:js
+
+:expect 42
+fun add(a, b) = a + b
+add of { 18, 3 } * 2
+//│ = 42
+
+:expect 42
+add of
+  10
+  32
+//│ = 42
+
+:expect [10, 32]
+fun same(x) = x
+[same of 10, 32]
+//│ = [10, 32]
+
+:expect 42
+fun read(r: {value: Int}) = r.value
+read of ({value: 42})
+//│ = 42
+
+:parseOnly
+f of a, b
+f of { a, b }
+f of
+  a
+  b
+//│ Parsed:
+//│ 	App(Ident(f),Tup(List(Ident(a))))
+//│ 	Ident(b)
+//│ 	App(Ident(f),Tup(List(Ident(a), Ident(b))))
+//│ 	App(Ident(f),Tup(List(Ident(a), Ident(b))))
