@@ -1,0 +1,23 @@
+:.
+:js
+
+import "../../../mlscript-compile/TreeTracer.mls"
+
+// A trace can have no exit text, including when the thunk disables tracing.
+:expect 0
+let tracer = new TreeTracer.TreeTracer()
+set tracer.enabled = true
+tracer.enter("a", "b")
+tracer.print("here", 42)
+tracer.leave("done")
+tracer.trace("start", _ => "unused", () =>
+  set tracer.enabled = false
+  42
+)
+tracer.steps
+//│ > ┍ ab
+//│ > ├ here [Ln 42]
+//│ > ┕ done
+//│ > ┍ start
+//│ = 0
+//│ tracer = TreeTracer
