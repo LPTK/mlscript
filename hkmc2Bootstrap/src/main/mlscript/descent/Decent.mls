@@ -58,11 +58,14 @@ class Decent(context: Context) {
   private fun climb(first: Tree, grammar: Kind, power: Int): Tree =
     let acc = first
     let more = true
-    while more and rest.isEmpty is false and grammar.follows(acc, rest.head) do
+    while more and rest.isEmpty is false do
       let at = aligned
       let t = at.head._1
       let choice = grammar.next(t)
-      if choice.isDefined and choice.get.leftPower(t) > power and continues(grammar) then
+      // The newline itself can touch the preceding token. Check the position
+      // of the proposed continuation, including across aligned lines.
+      if grammar.follows(acc, at.head) is false then set more = false
+      else if choice.isDefined and choice.get.leftPower(t) > power and continues(grammar) then
         set rest = at
         set acc = read(choice.get, new Some(acc))
       else

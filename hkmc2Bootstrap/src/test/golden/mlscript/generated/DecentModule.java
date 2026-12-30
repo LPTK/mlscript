@@ -151,9 +151,9 @@ public final class DecentModule {
         scala.Option choice$47 = null;
         Boolean scrut$48 = null;
         Boolean scrut$49 = null;
-        Object scrut$50 = null;
-        scala.collection.immutable.List inner$51 = null;
-        Boolean scrut$52 = null;
+        Boolean scrut$50 = null;
+        Object scrut$51 = null;
+        scala.collection.immutable.List inner$52 = null;
         Boolean scrut$53 = null;
         Boolean scrut$54 = null;
         Boolean scrut$55 = null;
@@ -166,22 +166,26 @@ public final class DecentModule {
           scrut$55 = this.rest.isEmpty();
           Object match$61 = scrut$55;
           if (MlsRuntime.same(match$61, false)) {
-            scrut$54 = grammar$40.follows(acc$42, this.rest.head());
-            Object match$62 = scrut$54;
-            if (MlsRuntime.same(match$62, true)) {
-              at$45 = this.aligned();
-              t$46 = ((hkmc2.syntax.Stroken) (((scala.Tuple2) (at$45.head()))._1()));
-              choice$47 = grammar$40.next(t$46);
-              scrut$48 = choice$47.isDefined();
+            at$45 = this.aligned();
+            t$46 = ((hkmc2.syntax.Stroken) (((scala.Tuple2) (at$45.head()))._1()));
+            choice$47 = grammar$40.next(t$46);
+            scrut$48 = grammar$40.follows(acc$42, ((scala.Tuple2) (at$45.head())));
+            Object match$62 = scrut$48;
+            if (MlsRuntime.same(match$62, false)) {
+              more$43 = false;
+              continue lbl$44;
+            }
+            else {
+              scrut$49 = choice$47.isDefined();
               $03c3$0024x$63: {
-                Object match$64 = scrut$48;
+                Object match$64 = scrut$49;
                 if (MlsRuntime.same(match$64, true)) {
                   tmp$57 = ((hkmc2.syntax.descent.Production) (choice$47.get())).leftPower(t$46);
-                  scrut$50 = (tmp$57 > power$41);
-                  Object match$65 = scrut$50;
+                  scrut$51 = (tmp$57 > power$41);
+                  Object match$65 = scrut$51;
                   if (MlsRuntime.same(match$65, true)) {
-                    scrut$49 = this.continues(grammar$40);
-                    Object match$66 = scrut$49;
+                    scrut$50 = this.continues(grammar$40);
+                    Object match$66 = scrut$50;
                     if (MlsRuntime.same(match$66, true)) {
                       this.rest = at$45;
                       tmp$58 = new scala.Some(acc$42);
@@ -195,14 +199,14 @@ public final class DecentModule {
                   else {
                   }
                 }
-                inner$51 = this.context.indented(t$46);
-                scrut$52 = inner$51.isEmpty();
-                Object match$67 = scrut$52;
+                inner$52 = this.context.indented(t$46);
+                scrut$53 = inner$52.isEmpty();
+                Object match$67 = scrut$53;
                 if (MlsRuntime.same(match$67, false)) {
-                  scrut$53 = this.extendsAt(inner$51, grammar$40, power$41);
-                  Object match$68 = scrut$53;
+                  scrut$54 = this.extendsAt(inner$52, grammar$40, power$41);
+                  Object match$68 = scrut$54;
                   if (MlsRuntime.same(match$68, true)) {
-                    tmp$56 = this.context.join(inner$51, grammar$40, ((scala.collection.immutable.List) (at$45.tail())));
+                    tmp$56 = this.context.join(inner$52, grammar$40, ((scala.collection.immutable.List) (at$45.tail())));
                     this.rest = tmp$56;
                   }
                   else {
@@ -214,8 +218,6 @@ public final class DecentModule {
                 }
               }
               continue lbl$44;
-            }
-            else {
             }
           }
           else {

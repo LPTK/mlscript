@@ -95,3 +95,16 @@ pattern Nonzero = ~(0) => 42
 fun check(x) = if x is Nonzero as y then y else 0
 [check(0), check(1)]
 //│ = [0, 42]
+
+:parseOnly
+:pe
+@pkg
+.trace(true) fun f(x) = x
+//│ ╔══[PARSE ERROR] Expected statement after operator
+//│ ║  l.+1: 	@pkg
+//│ ╙──      	 ^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'fun' keyword
+//│ ║  l.+2: 	.trace(true) fun f(x) = x
+//│ ╙──      	             ^^^
+//│ Parsed:
+//│ 	App(Sel(Annotated(Ident(pkg),Error()),Ident(trace)),Tup(List(BoolLit(true))))
