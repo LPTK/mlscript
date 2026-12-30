@@ -19,6 +19,8 @@ module Grammar {
   val patternBody: Kind = syntax.derive("pattern", term)
   val branch: Kind = syntax.derive("branch", patternBody)
   val interlude: Kind = syntax.define("interlude")
+  val consequent: Kind = syntax.define("consequent")
+  val complete: Kind = syntax.define("complete")
   val operand: Kind = syntax.derive("operand", patternBody)
   val argument: Kind = syntax.derive("argument", term)
   val source: Kind = syntax.derive("source", term)
@@ -86,8 +88,8 @@ module Grammar {
   bare.infix("?:", Syntax.leftPower(":"), term.at(Syntax.rightPower(":")), Build.optionalType)
   // A delimited argument list ends at its closing bracket. The next
   // continuation belongs to the call, as it does after f(a, b).
-  argument.delimited(Curly, branch, Build.block)
-  argument.delimited(Indent, branch, Build.block)
+  argument.delimited(Curly, branch, complete, Build.block)
+  argument.delimited(Indent, branch, complete, Build.block)
   bare.infix("of", application, argument.at(bottom), Build.arguments)
   bare.token(Syntax.operator, 0, end.opt(bare, bottom), Build.unary)
   bare.token(Syntax.operator, 1, operand.at(bottom), Build.operator)
@@ -129,11 +131,17 @@ module Grammar {
   // A split is a term with branch continuations. A predicate or symbolic
   // operator can take a group of alternatives as its operand. A default
   // is a branch in a list and an optional clause after a single split.
-  branch.binary("then", term, Build.infix)
-  branch.binary("do", term, Build.infix)
+  private fun conclusions(kind: Kind) =
+    kind.binary("then", term, Build.infix)
+    kind.binary("do", term, Build.infix)
+    ()
+  conclusions(branch)
+  conclusions(consequent)
   branch.prefix("else", value, Build.prefix)
-  branch.group(Indent, 0, branch, Build.block)
-  branch.group(Curly, 0, branch, Build.block)
+  // A whole block can supply the condition before 'then' or 'do'.
+  // Other continuations operate on the result of the conditional.
+  branch.delimited(Indent, branch, consequent, Build.block)
+  branch.delimited(Curly, branch, consequent, Build.block)
   operand.group(Indent, 0, branch, Build.block)
   operand.group(Curly, 0, branch, Build.block)
   val split: Tail = branch.at(bottom).maybe("else", term, bottom)

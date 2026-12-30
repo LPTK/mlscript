@@ -95,19 +95,19 @@ function start(first) {
 // agree. Keep grouped terminals separate to show their inner item kind.
 function choices(kind, continuation) {
   const groups = new Map()
-  for (const { first, left, tail, delimited } of kind.rules) {
+  for (const { first, left, tail, resume } of kind.rules) {
     if (Boolean(left) !== continuation) continue
-    const key = JSON.stringify([left, tail, delimited, Array.isArray(first) && first])
-    if (!groups.has(key)) groups.set(key, { firsts: [], left, tail, delimited })
+    const key = JSON.stringify([left, tail, resume, Array.isArray(first) && first])
+    if (!groups.has(key)) groups.set(key, { firsts: [], left, tail, resume })
     groups.get(key).firsts.push(first)
   }
   if (!groups.size) return ""
   const role = continuation ? "continue" : "start"
-  const rows = Array.from(groups.values(), ({ firsts, left, tail, delimited }) => {
+  const rows = Array.from(groups.values(), ({ firsts, left, tail, resume }) => {
     const alternatives = firsts.map(start)
     const head = alternatives.length === 1 ? alternatives[0] : rr.Choice(0, ...alternatives)
     const guard = left ? [rr.Comment(`${left} > p`)] : []
-    const end = delimited ? [rr.Comment("end operand")] : []
+    const end = resume ? [rr.Comment("continue as"), ref(resume)] : []
     return rr.Sequence(...guard, head, ...tail.map(step), ...end)
   })
   const choice = rows.length === 1 ? rows[0] : rr.Choice(0, ...rows)
@@ -129,10 +129,11 @@ function section(kind) {
     }
     return owner && rr.NonTerminal(role, { href: `#${owner.name}-${role}` })
   }
+  const prefix = link("start")
   const continuation = link("continue")
-  const loop = continuation
-    ? diagram(kind.name + "-rule", link("start"), rr.ZeroOrMore(continuation))
-    : ""
+  const loop = prefix && continuation
+    ? diagram(kind.name + "-rule", prefix, rr.ZeroOrMore(continuation))
+    : prefix || continuation ? "" : "<p>End the operand and return to the caller.</p>"
   return `<section id="${kind.name}"><h2>${kind.name}<small>(p)</small></h2>${parent}${spacing}
     ${loop}${start}${next}</section>`
 }

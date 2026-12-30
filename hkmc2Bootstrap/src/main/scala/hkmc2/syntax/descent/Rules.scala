@@ -50,7 +50,8 @@ final class Tail(val steps: Vector[Step]):
 /** Every production consumes its terminal before entering a reference. Left
   * recursion lives exclusively in the continuation table and consumes its
   * terminal before the next iteration, even if every operand is optional. */
-final case class Production(terminal: Terminal, left: Int, inside: Opt[Kind], tail: Tail, build: Action, delimited: Bool):
+final case class Production(terminal: Terminal, left: Int, inside: Opt[Kind], tail: Tail, build: Action, resume: Opt[Kind]):
+  def after(current: Kind): Kind = resume.getOrElse(current)
   def size: Int = tail.steps.length
   def step(index: Int): Step = tail.steps(index)
   def leftPower(t: Stroken): Int = (terminal, t) match
@@ -77,29 +78,29 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   def at(power: Int): Tail = Syntax.end.ref(this, power)
 
   def prefix(word: Str, tail: Tail, build: Action): Unit =
-    insert(Production(Terminal.Word(word), 0, N, tail, build, delimited = false))
+    insert(Production(Terminal.Word(word), 0, N, tail, build, resume = N))
 
   def infix(word: Str, left: Int, tail: Tail, build: Action): Unit =
     require(left > 0)
-    insert(Production(Terminal.Word(word), left, N, tail, build, delimited = false))
+    insert(Production(Terminal.Word(word), left, N, tail, build, resume = N))
 
   def binary(word: Str, rhs: Kind, build: Action): Unit =
     val keyword = Keyword.all(word)
     infix(word, keyword.assumeLeftPrec, rhs.at(keyword.assumeRightPrec), build)
 
   def token(terminal: Terminal, left: Int, tail: Tail, build: Action): Unit =
-    insert(Production(terminal, left, N, tail, build, delimited = false))
+    insert(Production(terminal, left, N, tail, build, resume = N))
 
   def group(bracket: BracketKind, left: Int, inside: Kind, build: Action): Unit =
-    insert(Production(Terminal.Group(bracket), left, S(inside), Syntax.end, build, delimited = false))
+    insert(Production(Terminal.Group(bracket), left, S(inside), Syntax.end, build, resume = N))
 
-  /** A delimited group completes its operand. Its caller gets the first
-    * opportunity to consume any continuation after the closing bracket. */
-  def delimited(bracket: BracketKind, inside: Kind, build: Action): Unit =
-    insert(Production(Terminal.Group(bracket), 0, S(inside), Syntax.end, build, delimited = true))
+  /** After the closing bracket only continuations of the supplied kind
+    * can extend this operand. An empty kind returns directly to the caller. */
+  def delimited(bracket: BracketKind, inside: Kind, resume: Kind, build: Action): Unit =
+    insert(Production(Terminal.Group(bracket), 0, S(inside), Syntax.end, build, S(resume)))
 
   def groupPrefix(bracket: BracketKind, inside: Kind, tail: Tail, build: Action): Unit =
-    insert(Production(Terminal.Group(bracket), 0, S(inside), tail, build, delimited = false))
+    insert(Production(Terminal.Group(bracket), 0, S(inside), tail, build, resume = N))
 
   private def lookup(token: Stroken, prefix: Bool): Opt[Production] =
     val table = if prefix then starts else extensions

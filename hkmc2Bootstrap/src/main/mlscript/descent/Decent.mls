@@ -61,7 +61,7 @@ class Decent(context: Context) {
     if choice.isEmpty then context.unexpected(take())
     else
       let first = read(choice.get, Option.empty())
-      if choice.get.delimited then first else climb(first, grammar, power)
+      climb(first, choice.get.after(grammar), power)
 
   // A direct left reference becomes a loop. Only the right operand and
   // nested groups recurse, even for a long chain of applications.

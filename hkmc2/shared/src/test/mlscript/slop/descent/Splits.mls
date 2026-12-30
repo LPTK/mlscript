@@ -114,3 +114,21 @@ fun inspect(xs) = if xs
   else 2
 [inspect([1, 0]), inspect([0, 2]), inspect([0, 0])]
 //│ = [0, 1, 2]
+
+:expect [4, 2, 3, 5]
+[
+  if {true then 1, else 0} + 3
+  if {true then {x: 2}, else 0}.x
+  if {true then id, else id}(3)
+  if {false then 0} else 5
+]
+//│ = [4, 2, 3, 5]
+
+:expect 42
+let n = 0
+if {true} do set n += 1
+if {false}
+  then 0
+  else n + 41
+//│ = 42
+//│ n = 1

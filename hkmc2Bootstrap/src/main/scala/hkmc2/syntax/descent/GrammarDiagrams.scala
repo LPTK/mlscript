@@ -29,7 +29,7 @@ object GrammarDiagrams:
       val power = if operator then quote("R") else step.power.toString
       s"""{"marker":${step.marker.fold("null")(quote)},"optional":${step.optional},"kind":${quote(step.kind.name)},"power":$power}"""
     )
-    s"""{"first":$first,"left":$left,"delimited":${p.delimited},"tail":$tail}"""
+    s"""{"first":$first,"left":$left,"resume":${p.resume.fold("null")(kind => quote(kind.name))},"tail":$tail}"""
 
   def main(args: Array[Str]): Unit =
     val project = os.pwd / "hkmc2Bootstrap"
