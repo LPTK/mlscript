@@ -33,3 +33,69 @@ f of
 //│ 	Ident(b)
 //│ 	App(Ident(f),Tup(List(Ident(a), Ident(b))))
 //│ 	App(Ident(f),Tup(List(Ident(a), Ident(b))))
+
+// List separators can alternate, including across a trailing comma.
+// Check the arguments in the enclosing tuple too.
+fun scores(a, b, c, d, e, f) = [a, b, c, d, e, f]
+
+:expect ["Simon", [35, 27, 40, 1, 34, 21]]
+["Simon", scores of { 35, 27, 40, 1, 34, 21 }]
+//│ = ["Simon", [35, 27, 40, 1, 34, 21]]
+
+:expect ["Simon", [35, 27, 40, 1, 34, 21]]
+["Simon", scores of {
+  35, 27
+  40, 1,
+  34
+  21
+}]
+//│ = ["Simon", [35, 27, 40, 1, 34, 21]]
+
+:expect ["Simon", [35, 27, 40, 1, 34, 21]]
+["Simon", scores of
+  35, 27
+  40, 1,
+  34
+  21
+]
+//│ = ["Simon", [35, 27, 40, 1, 34, 21]]
+
+:expect [35, 27, 40, 1, 34, 21]
+scores of { 35, 27,
+  40, 1
+  34, 21 }
+//│ = [35, 27, 40, 1, 34, 21]
+
+:expect [35, 27, 40, 1, 34, 21]
+scores of { 35, 27
+  40, 1
+  34, 21 }
+//│ = [35, 27, 40, 1, 34, 21]
+
+:expect [35, 27, 40, 1, 34, 21]
+scores of
+  35, 27,
+    40, 1
+  34, 21
+//│ = [35, 27, 40, 1, 34, 21]
+
+// A continuation or a requested operand takes priority over a new sibling.
+:expect [3, 4, 5, 6, 7, 8]
+scores of {
+  1
+    + 2
+  4, 5
+  6, 7,
+  8
+}
+//│ = [3, 4, 5, 6, 7, 8]
+
+:expect [3, 4, 5, 6, 7, 8]
+scores of {
+  1 +
+    2
+  4, 5,
+  6, 7
+  8
+}
+//│ = [3, 4, 5, 6, 7, 8]
