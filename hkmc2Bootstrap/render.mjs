@@ -56,8 +56,27 @@ function ref(name, power = 0) {
   return rr.NonTerminal(power ? `${name}(${power})` : name, { href: "#" + name })
 }
 
+function separator() {
+  return rr.Choice(0, rr.Terminal(","), rr.Terminal("newline"))
+}
+
 function items(name) {
-  return rr.ZeroOrMore(ref(name), rr.Choice(0, rr.Terminal(","), rr.Terminal("newline")))
+  return rr.ZeroOrMore(ref(name), separator())
+}
+
+// Grouping belongs to the interpreter. Link each arm to the same
+// continuation and prefix tables that supply its terminals.
+function extensions(open, close, split) {
+  const arm = () => rr.Sequence(
+    rr.NonTerminal("term continuation", { href: "#bare-continue" }),
+    rr.ZeroOrMore(rr.NonTerminal("continuation", { href: split ? "#branch" : "#bare-continue" }))
+  )
+  const next = split ? rr.Choice(0, arm(), ref("interlude")) : arm()
+  return rr.Sequence(rr.Terminal(open), arm(), rr.ZeroOrMore(rr.Sequence(separator(), next)), rr.Terminal(close))
+}
+
+function groups(id, split) {
+  return diagram(id, rr.Choice(0, extensions("{", "}", split), extensions("INDENT", "DEDENT", split)))
 }
 
 function step({ marker, kind, power, optional }) {
@@ -139,7 +158,7 @@ a { color: #096652 }
 p { margin-top: .4rem; max-width: 78ch }
 </style>
 <h1>MLscript grammar</h1>
-<nav><a href="#program">program</a>${nav.join("")}</nav>
+<nav><a href="#program">program</a><a href="#groups">groups</a>${nav.join("")}</nav>
 <section id="program"><h2>program</h2>
 ${diagram("statements", items("statement"))}
 <p>Read one start, then repeat continuations while the left power exceeds <i>p</i>.
@@ -148,5 +167,15 @@ Symbolic operators supply their own left and right powers <i>L</i> and <i>R</i>.
 <p>Commas separate items. A newline begins a sibling unless a pending clause matches,
 a required operand starts there, or only a continuation fits. A deeper group can supply
 an operand or continue the preceding expression.</p></section>
+<section id="groups"><h2>Continuation groups</h2>
+<p>The first operator or selection chooses the left operand by its binding power.
+A single hanging line continues at the current power. Braces end the group explicitly.</p>
+<h3>Expression chain</h3>
+${groups("chain", false)}
+<p>Each arm extends the result of the preceding arm.</p>
+<h3>Conditional split</h3>
+${groups("split", true)}
+<p>The tests share one evaluation of the left operand. An interlude stands on its own.
+The branch rule adds the possible endings of a test to the term continuations.</p></section>
 ${grammar.map(section).join("")}</html>`
 writeFileSync(join(out, "index.html"), html)
