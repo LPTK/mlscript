@@ -35,6 +35,10 @@ private object JavaNames:
 private final case class JavaType(raw: Str, signature: Str, arguments: Map[VarSymbol, JavaType], parameter: Opt[VarSymbol]):
   def valueType: Str = if raw == "Object" then signature else raw
 
+  /** Class parameters consumed by this declaration, including occurrences inside type arguments. */
+  def parameters: Iterator[VarSymbol] =
+    if arguments.isEmpty then parameter.iterator else arguments.valuesIterator.flatMap(_.parameters)
+
   // Substitute by binder identity. A shadowing method parameter with the
   // same spelling as a class parameter has a different symbol.
   def through(receiver: JavaType): JavaType =
@@ -76,9 +80,13 @@ private final class JavaTypes(language: JavaCompiler.Language, nameOf: Symbol =>
         case TypeShape.Nominal(cls) :: Nil if args.nonEmpty && cls.tparams.length == args.length =>
           nameOf(cls.sym).map: name =>
             val params = args.map:
-              // Substitute before rendering each application. For a field of type
-              // Box[T], the result must spell the receiver's T in the caller's scope.
-              case TypeArgumentResolution.Type(arg) => read(arg, Nil, seen + res, expandAlias).map(_.through(receiver))
+              case TypeArgumentResolution.Type(arg) =>
+                read(arg, Nil, seen + res, expandAlias).flatMap: t =>
+                  // A member such as Node[A].next: Node[Pair[A, A]] can double
+                  // a compound argument at every selection. Only propagate atoms
+                  // inside applications. A direct read of A keeps its full type.
+                  val actual = t.through(receiver)
+                  Opt.when(t.parameter.isEmpty || actual.arguments.isEmpty)(actual)
               case _ => N
             val bindings = cls.tparams.lazyZip(params).flatMap((p, arg) => arg.map(p.sym -> _)).toMap
             val argsText = language.typeArgs(params.iterator.map(_.fold("?")(arg => typeName(arg.signature))))
@@ -113,6 +121,15 @@ private final class JavaTypes(language: JavaCompiler.Language, nameOf: Symbol =>
     * may have specialized a slot or lifted it out of the source binder's scope. */
   def slot(tpe: Opt[ErasedValueType], sign: Opt[Term], bound: Set[VarSymbol]): JavaType =
     checkedSlot(tpe, sign, bound, JavaType.any)
+
+  /** The parameter of a field setter or method on an erased Scala receiver.
+    * A parameter of type Box[T] on Owner[Any] must accept Box[Any]. */
+  def input(tpe: Opt[ErasedValueType], sign: Opt[Term], writes: Set[VarSymbol]): Str =
+    if language == JavaCompiler.Language.Java then raw(tpe)
+    else if writes.isEmpty then slot(tpe, sign, Set.empty).signature
+    else
+      val erased = JavaType.any.copy(arguments = writes.iterator.map(_ -> JavaType.any).toMap)
+      checkedSlot(tpe, sign, writes, erased).through(erased).signature
 
   private def checkedSlot(tpe: Opt[ErasedValueType], sign: Opt[Term], bound: Set[VarSymbol], receiver: JavaType): JavaType =
     val erased = raw(tpe)

@@ -7,7 +7,11 @@ class Cell[T](mut val value: T) {
     value
 }
 
-class Holder[T](val cell: Cell[T])
+class Holder[T](mut val cell: Cell[T]) {
+  fun replaceCell(next: Cell[T]): Cell[T] =
+    set cell = next
+    next
+}
 
 fun unwrap[A](holder: Holder[A]): Cell[A] = holder.cell
 
@@ -18,6 +22,22 @@ fun replace[T](first: T, second: T): Cell[T] =
   set local.value = second
   local.put(second)
   local
+
+// A raw write must also work when two nested cells have the same
+// erased class but different or unknown type arguments.
+fun nested(c: Cell[Cell[Int]], x: Cell[Str]) =
+  set c.value = x
+  c.put(x)
+
+fun localCell(c: Cell[Cell[Int]], x: Int) =
+  let local = Cell(x)
+  set c.value = local
+  c.put(local)
+
+// The receiver parameter occurs inside another class in both inputs.
+fun transfer(holder: Holder[Int], other: Cell[Str]) =
+  set holder.cell = other
+  holder.replaceCell(other)
 
 fun count(n: Int, acc: Int): Int =
   if n === 0 then acc

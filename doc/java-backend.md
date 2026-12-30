@@ -67,9 +67,18 @@ val box = new ExampleModule.Box("hello")
 val value: String = ExampleModule.unbox(box)
 ```
 
-An erased local has a type such as `Box[?]`. Reading its element yields an
-unknown type. To write an erased value, the generator uses a `Box[Any]` view
-at that operation. Public signatures keep the representable type arguments.
+Public signatures keep the representable type arguments. An erased local
+of a generated class uses `Box[Any]`. The body can read and write that box
+without casting it at each operation. Passing it back through an invariant
+`Box[T]` interface can require a cast. For external classes, the generator
+uses `?` because a parameter can have bounds or require a type constructor.
+
+A field write and a call that consumes a class parameter follow the same
+rule. If the receiver's declared type cannot accept the operand directly,
+the emitter uses an erased receiver at the call site. For a method taking
+`Box[T]`, this can also require a `Box[Any]` view of the operand. These
+unchecked casts preserve the object and do not validate its type arguments.
+
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)
 exercise these boundaries in `hkmc2Bootstrap/test`. To update the compiler's

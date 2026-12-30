@@ -52,8 +52,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
     reject(msg"The Java backend has no binding for '${sym.nme}'", sym.toLoc)
   private val types = new JavaTypes(language, lookup, typeName)
 
-  // Scala has no bare use of a generic class. Keep type parameters on
-  // public declarations and use existential arguments at erased reads.
+  // Wildcards are valid for type tests and unknown API arguments.
   private def typeName(raw: Str): Str =
     if !scalaOutput then raw
     else raw match
@@ -63,6 +62,16 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         case S(cls) if cls.asObj.isDefined && cls.defn.exists(Inheritance.isExternal) => raw + ".type"
         case S(cls) => raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "?")))
         case _ => raw
+
+  // Generated classes have unbounded, first-order parameters. Erase them
+  // to Any once at the local binding, so reads and writes use the same
+  // type. External classes can have bounds or higher-kinded parameters.
+  private def localType(raw: Str): Str =
+    if !scalaOutput then raw
+    else classes.get(raw) match
+      case S(cls) if !cls.defn.exists(Inheritance.isExternal) =>
+        raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "Any")))
+      case _ => raw
 
   private def declaration(id: Str, tpe: Str): Str =
     if scalaOutput then s"$id: ${typeName(tpe)}" else s"$tpe $id"
@@ -157,7 +166,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       if !scalaOutput then line(s"private $unit() {}")
       globals.toVector.sortBy(_.uid).foreach:
         case v: LocalVarSymbol =>
-          line((if scalaOutput then "" else "public static ") + storage(identifier(v.nme), types.raw(v.erasedType)))
+          line((if scalaOutput then "" else "public static ") + storage(identifier(v.nme), localType(types.raw(v.erasedType))))
         case _ => ()
       members(unit)
       // Static entry points may be called directly by Java. Force dependencies to
@@ -213,7 +222,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         reject(msg"Java requires a direct parent constructor call", cls.sym.toLoc)
       if !prefix.isEmpty then reject(msg"Java requires simple parent constructor arguments", cls.sym.toLoc)
       val base = p.irClsLikeDefn.getOrElse(reject(msg"Java requires a compiled parent class", cls.sym.toLoc))
-      body.arguments(args, classParams(base), cls.sym.toLoc).mkString("(", ", ", ")")
+      body.arguments(args, classParams(base), cls.sym.toLoc, Set.empty).mkString("(", ", ", ")")
     val declaration = s"${modifier}class $id${binders(vars)}"
     val classHeader = if scalaOutput then
       val ctorAccess = if hidden then s" private[$unit] " else ""
@@ -340,8 +349,10 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
           val arg = local(p.sym)
           val id = fresh(identifier(p.sym.nme))
           locals(p.sym) = id
+          val tpe = localType(types.raw(p.sym.erasedType))
+          val init = convert(arg, parameters(p.sym).signature, tpe)
           parameters.remove(p.sym)
-          line(s"var ${declaration(id, types.raw(p.sym.erasedType))} = $arg")
+          line(s"var ${declaration(id, tpe)} = $init")
 
     // Use the declarations visible to javac. MIR can infer a narrower result
     // for a call or field read through an erased type parameter.
@@ -361,7 +372,10 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         tpe
       case Value.This(sym) if receiver.contains(sym) => selfType
       case Value.SimpleRef(v: LocalVarSymbol) =>
-        parameters.getOrElse(v, JavaType.plain(types.raw(v.erasedType)))
+        parameters.getOrElse(v, {
+          val raw = types.raw(v.erasedType)
+          JavaType(raw, localType(raw), Map.empty, N)
+        })
       case _ => referenceType(path)
 
     private def referenceType(path: Path): JavaType = path.targetSymbol match
@@ -371,35 +385,44 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
     // An erased operand can be passed to a T slot via the raw owner.
     // Casting it to the concrete argument of T would impose an extra runtime
     // check at the write. A raw method invocation also erases its result.
-    private def needsErasure(actual: Result, target: JavaType): Bool =
-      val from = javaType(actual)
-      val to = target.valueType
-      !fits(from, to) && !subtype(from, to)
-
     private def rawCall(fun: Path, sym: TermSymbol, argss: NELs[Ls[Arg]]): Set[VarSymbol] =
       val base = fun match
         case Select(q, _) => pathType(q)
         case _ => selfType
       val bound = ownerParams(sym)
-      if bound.isEmpty || !scalaOutput && base.arguments.isEmpty then Set.empty
+      if bound.isEmpty || !scalaOutput && base.signature == base.raw && base.arguments.isEmpty then Set.empty
       else
+        // A cast changes the receiver for every argument in the same call.
+        // Include all consumed parameters when any argument needs erasure.
         val writes = Set.newBuilder[VarSymbol]
+        var erase = false
         physical(sym).lazyZip(argss).foreach: (ps, args) =>
-          // Omitted optional parameters have no corresponding argument.
-          ps.params.lazyZip(args).foreach: (p, a) =>
+          val padded = OptionalParams.pad(fixedParams(ps), args).getOrElse:
+            reject(msg"Missing required argument for Java call", fun.toLoc)
+          ps.params.lazyZip(padded).foreach: (p, a) =>
             val tpe = types.slot(p.sym.erasedType, p.sign, bound)
-            eraseWrite(tpe, base, a.value).foreach(writes += _)
-        writes.result()
+            writes ++= tpe.parameters
+            if eraseWrite(tpe, base, a.value) then erase = true
+        if erase then writes.result() else Set.empty
 
     private def ownerParams(sym: TermSymbol): Set[VarSymbol] =
       fieldOwner(sym).flatMap(_.defn) match
         case S(cls) if cls.tparams.nonEmpty => cls.tparams.iterator.map(_.sym).toSet
         case _ => Set.empty
 
-    private def eraseWrite(tpe: JavaType, base: JavaType, actual: Result): Opt[VarSymbol] =
-      tpe.parameter.filter: param =>
-        if base.arguments.contains(param) then needsErasure(actual, tpe.through(base))
-        else scalaOutput
+    // A field and a method parameter consume their input in the same way.
+    // A direct T can use a simple declaration lookup. For nested inputs
+    // such as Box[T], use the erased interface without expanding T.
+    private def eraseWrite(tpe: JavaType, base: JavaType, actual: Result): Bool =
+      if !tpe.parameters.hasNext then false
+      else
+        val from = resultType(actual)
+        if (base eq selfType) && from == tpe then false
+        else tpe.parameter.flatMap(base.arguments.get) match
+          case S(arg) if arg.arguments.isEmpty && arg.parameter.isEmpty && arg.raw == arg.signature =>
+            !fits(from.valueType, arg.raw) && !subtype(from.valueType, arg.raw)
+          case S(arg) if arg.parameter.nonEmpty => from.parameter != arg.parameter
+          case _ => scalaOutput || base.signature != base.raw || base.arguments.nonEmpty
 
     private def javaType(r: Result): Str = resultType(r).valueType
 
@@ -430,13 +453,13 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         case _ => "Object"
       case _ => "Object"
 
-    // A wildcard receiver can be read safely. A method accepting the
-    // receiver's type parameter needs an erased view with a writable slot.
-    // Keep the other arguments existential. In particular, a collection's
-    // type constructor parameter cannot be instantiated with Any.
+    // An external collection can have higher-kinded parameters. Use
+    // wildcards for the positions that the operation does not write.
     private def erasedOwner(cls: BaseTypeSymbol, writes: Set[VarSymbol]): Str =
       val params = cls.defn.iterator.flatMap(_.tparams.iterator)
-      name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
+      if cls.defn.exists(Inheritance.isExternal) then
+        name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
+      else localType(name(cls))
 
     private def slot(r: Result, tpe: Str): Str = r match
       // A cast to List[A] already checks List at runtime. Avoid emitting
@@ -447,7 +470,13 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         adaptToSlot(r, r.toLoc)(result(r))(
           (value, _) =>
             val from = resultType(r)
-            if scalaOutput && (from.signature == tpe || typeName(from.raw) == tpe) then value
+            // Scala can infer a fresh constructor's type arguments from
+            // the expected type. No existing value needs a checked cast.
+            val freshLocal = scalaOutput && localType(from.raw) == tpe && (r match
+              case _: Instantiate => true
+              case Call(fun, _) => fun.classSymbol.nonEmpty
+              case _ => false)
+            if scalaOutput && (freshLocal || from.signature == tpe || typeName(from.raw) == tpe) then value
             else convert(value, from.valueType, tpe),
           effect => effect.fold("null")(x => convert(s"MlsRuntime.discard($x)", "Object", tpe)))
 
@@ -476,7 +505,9 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
             sym.defn.exists(d => Inheritance.isExternal(d) && d.physicalParams.nonEmpty) &&
             qual.exists(q => javaType(q) != ownerType && subtype(javaType(q), ownerType))
           val base =
-            if scalaOutput && erase.nonEmpty then s"${qual.fold(self(cls))(result)}.asInstanceOf[${erasedOwner(cls, erase)}]"
+            if scalaOutput && erase.nonEmpty then
+              val writable = erasedOwner(cls, erase)
+              qual.fold(s"${self(cls)}.asInstanceOf[$writable]")(slot(_, writable))
             else if !scalaOutput && (erase.nonEmpty || bridge) then s"(($ownerType) (${qual.fold(self(cls))(result)}))"
             else qual.fold(self(cls))(slot(_, ownerType))
           base + "." + member(sym)
@@ -508,15 +539,13 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       if arg.spread.nonEmpty then reject(msg"Spread arguments are not supported by the Java backend", arg.value.toLoc)
       result(arg.value)
 
-    def arguments(args: Ls[Arg], ps: Ls[Param], loc: Opt[Loc]): Ls[Str] =
+    def arguments(args: Ls[Arg], ps: Ls[Param], loc: Opt[Loc], writes: Set[VarSymbol]): Ls[Str] =
       if args.exists(_.spread.nonEmpty) then reject(msg"Java calls require fixed argument lists", loc)
       if args.length > ps.length then reject(msg"Too many arguments for Java call", loc)
       val padded = OptionalParams.pad(ps, args).getOrElse:
         reject(msg"Missing required argument for Java call", loc)
       ps.lazyZip(padded).map: (p, a) =>
-        val target = if scalaOutput then types.slot(p.sym.erasedType, p.sign, Set.empty).signature
-          else types.raw(p.sym.erasedType)
-        slot(a.value, target)
+        slot(a.value, types.input(p.sym.erasedType, p.sign, writes))
 
     private def construct(cls: BaseTypeSymbol, args: Ls[Arg], loc: Opt[Loc]): Str =
       val params = cls.irClsLikeDefn match
@@ -525,7 +554,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
           case S(cd: ClassDef) if Inheritance.isExternal(cd) =>
             (cd.paramsOpt.toList ::: cd.auxParams).flatMap(ps => fixedParams(LoweredParamList.callingConvention(ps)))
           case _ => reject(msg"Java cannot construct '${cls.nme}'", loc)
-      s"new ${name(cls)}(${arguments(args, params, loc).mkString(", ")})"
+      s"new ${name(cls)}(${arguments(args, params, loc, Set.empty).mkString(", ")})"
 
     private def operator(op: Str, args: Ls[Arg], loc: Opt[Loc]): Str =
       if args.exists(_.spread.nonEmpty) then reject(msg"Operators require fixed arguments", loc)
@@ -577,7 +606,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
           // must never fill an omitted optional slot in the first list.
           val lists = physical(sym)
           if lists.length != argss.length then reject(msg"Java requires a fully applied method", loc)
-          val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc))
+          val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc, erase))
           // Scala host methods, including extensions, expose the original
           // argument lists. JVM calls use their flattened bytecode signature.
           if scalaOutput && sym.defn.exists(Inheritance.isExternal) then
@@ -676,7 +705,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
             val tpe = sym match
               case v: LocalVarSymbol => types.raw(v.erasedType)
               case _ => "Object"
-            if scalaOutput then line(s"var ${declaration(local(sym), tpe)} = null")
+            if scalaOutput then line(s"var ${declaration(local(sym), localType(tpe))} = null")
             else line(s"$tpe ${local(sym)} = null;")
         block(body)
       case Label(label, loop, body, rest) =>
@@ -727,15 +756,17 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         line(s"MlsRuntime.discard(${result(rhs)});")
         block(rest)
       case Assign(v: LocalVarSymbol, rhs, rest) =>
-        line(s"${variable(v)} = ${slot(rhs, types.raw(v.erasedType))};")
+        line(s"${variable(v)} = ${slot(rhs, localType(types.raw(v.erasedType)))};")
         block(rest)
       case a @ AssignField(lhs, id, rhs, rest) =>
         a.symbol match
           case S(f: TermSymbol) =>
             val base = pathType(lhs)
-            val decl = types.slot(f.erasedType, types.fieldSignature(f), ownerParams(f))
-            val erase = eraseWrite(decl, base, rhs).toSet
-            val tpe = if scalaOutput && erase.isEmpty then types.member(f, base).signature else decl.raw
+            val sign = types.fieldSignature(f)
+            val decl = types.slot(f.erasedType, sign, ownerParams(f))
+            val erase = if eraseWrite(decl, base, rhs) then decl.parameters.toSet else Set.empty[VarSymbol]
+            val tpe = if scalaOutput && erase.isEmpty then types.member(f, base).signature
+              else types.input(f.erasedType, sign, erase)
             line(s"${access(f, S(lhs), erase)} = ${slot(rhs, tpe)};")
           case _ => reject(msg"Java requires a resolved field for '${id.name}'", id.toLoc)
         block(rest)
