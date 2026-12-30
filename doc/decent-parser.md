@@ -179,3 +179,5 @@ exercise resumption, early exit and a nested call to an outer handler.
 
 The grammar is experimental and omits quasiquotation. A successful parse
 alone does not guarantee the same tree or semantics as the default parser.
+The [readiness report](decent-parser-readiness.md) compares both frontends
+on the compilation and diff-test suites and identifies source migrations.
