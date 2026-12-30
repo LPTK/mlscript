@@ -99,3 +99,19 @@ scores of {
   8
 }
 //│ = [3, 4, 5, 6, 7, 8]
+
+// A prefix operator can start a sibling. Indent it to continue the argument.
+:expect [[1, 2], [3, 4]]
+fun pair(x, y) = [x, y]
+[
+  (pair of {
+    + 1
+    + 2
+  })
+  (pair of
+    1
+      + 2
+    4
+  )
+]
+//│ = [[1, 2], [3, 4]]
