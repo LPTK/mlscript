@@ -82,7 +82,7 @@ let classify = case
 :parseOnly
 :pe
 x is @compile(1 | 2)
-//│ ╔══[PARSE ERROR] Expected term after operator
+//│ ╔══[PARSE ERROR] Expected operand after operator
 //│ ║  l.+1: 	x is @compile(1 | 2)
 //│ ╙──      	      ^
 //│ Parsed:
@@ -113,3 +113,11 @@ fun check(x) = if x is Nonzero as y then y else 0
 pattern Positive = x where { class Check(v) with { fun ok = v > 0 }, Check(x).ok }
 [1 is Positive, 0 is Positive]
 //│ = [true, false]
+
+:expect ["low", "high", "other"]
+fun classify(x) = if x is @compile
+  (0 ..< 10) then "low"
+  (10 ..< 20) then "high"
+  else "other"
+[classify(9), classify(10), classify(20)]
+//│ = ["low", "high", "other"]

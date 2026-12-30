@@ -168,6 +168,8 @@ module Grammar {
   bare.prefix("not", term.at(Syntax.rightPower("not")), Build.prefix)
   bare.prefix("=>", value, Build.prefix)
   bare.prefix("@", path.at(bottom).ref(term, Syntax.annotationPower), Build.annotation)
+  // An annotation on a split operand can cover a whole list of alternatives.
+  operand.prefix("@", path.at(bottom).ref(operand, Syntax.annotationPower), Build.annotation)
 
   // Only an item can define a name. An '=' at the end of a signature
   // therefore belongs to the declaration that requested that signature.
