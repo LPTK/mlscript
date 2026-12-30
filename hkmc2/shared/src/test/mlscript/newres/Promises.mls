@@ -39,7 +39,7 @@ makePromise().answer
 //│ ║        	^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Value of type 'Promise' does not contain member 'answer'
 //│ ║  l.+1: 	fun makePromise() = @annotations.async {answer: 42}
-//│ ║        	                    ^^^^^^^^^^^^^^^^^^
+//│ ║        	                     ^^^^^^^^^^^^^^^^^
 //│ ╙── This async annotation wraps the body's result in a promise.
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
@@ -53,7 +53,7 @@ asyncFunction().answer
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Value of type 'Promise' does not contain member 'answer'
 //│ ║  l.+1: 	@annotations.async
-//│ ║        	^^^^^^^^^^^^^^^^^^
+//│ ║        	 ^^^^^^^^^^^^^^^^^
 //│ ╙── This async annotation wraps the body's result in a promise.
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
@@ -89,7 +89,7 @@ typed(43).answer
 //│ ║        	^^^^^^^^^^^^^^^^
 //│ ╟── Value of type 'Promise' does not contain member 'answer'
 //│ ║  l.XX: 	@annotations.async
-//│ ║        	^^^^^^^^^^^^^^^^^^
+//│ ║        	 ^^^^^^^^^^^^^^^^^
 //│ ╙── This async annotation wraps the body's result in a promise.
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
@@ -110,7 +110,7 @@ returnedClosure()()
 //│ ║        	^^^^^^^^^^^^^^^^^^^
 //│ ╟── Value of type 'Promise' cannot be called like a function.
 //│ ║  l.+1: 	@annotations.async
-//│ ║        	^^^^^^^^^^^^^^^^^^
+//│ ║        	 ^^^^^^^^^^^^^^^^^
 //│ ╙── This async annotation wraps the body's result in a promise.
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
@@ -252,7 +252,7 @@ AsyncLibrary.inferred().answer
 //│ ╟── Value of type 'Promise' does not contain member 'answer'
 //│ ║  in ../../mlscript-compile/AsyncLibrary.mls
 //│ ║  l.XX: 	  @annotations.async
-//│ ║        	  ^^^^^^^^^^^^^^^^^^
+//│ ║        	   ^^^^^^^^^^^^^^^^^
 //│ ╙── This async annotation wraps the body's result in a promise.
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
@@ -280,7 +280,7 @@ val plainValue = {answer: 60}
 plainValue.answer
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@annotations.async
-//│ ╙──      	^^^^^^^^^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^^^^^^^^^
 //│ = 60
 //│ plainValue = {answer: 60}
 

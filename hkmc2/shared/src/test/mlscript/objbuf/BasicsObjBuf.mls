@@ -50,7 +50,7 @@ class A2(x) with
 class B0(x)
 //│ ╔══[COMPILATION ERROR] Buffered classes must not have a main parameter list; use `constructor(...)` syntax instead.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	class B0(x)
 //│ ╙──      	^^^^^^^^^^^
 
@@ -60,12 +60,12 @@ class B0(x)
 class B1(x)
 //│ ╔══[COMPILATION ERROR] Only one of bufferable annotation is allowed.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	@buffered
 //│ ╙──      	^^^^^^^^^
 //│ ╔══[COMPILATION ERROR] Buffered classes must not have a main parameter list; use `constructor(...)` syntax instead.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	@buffered
 //│ ║        	^^^^^^^^^
 //│ ║  l.+3: 	class B1(x)
@@ -77,12 +77,12 @@ class B1(x)
 class B2(x)
 //│ ╔══[COMPILATION ERROR] Only one of bufferable annotation is allowed.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	@bufferable
 //│ ╙──      	^^^^^^^^^^^
 //│ ╔══[COMPILATION ERROR] Buffered classes must not have a main parameter list; use `constructor(...)` syntax instead.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	@bufferable
 //│ ║        	^^^^^^^^^^^
 //│ ║  l.+3: 	class B2(x)
@@ -93,14 +93,14 @@ class B2(x)
 module B3
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@bufferable
-//│ ╙──      	^^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^^
 
 :w
 @bufferable
 object B3
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@bufferable
-//│ ╙──      	^^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^^
 
 
 :breakme // TODO: disallow direct instantiation of @buffered classes
@@ -179,7 +179,7 @@ class A with
 public data class LocatedBuffer(x)
 //│ ╔══[COMPILATION ERROR] Buffered classes must not have a main parameter list; use `constructor(...)` syntax instead.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	@untyped
 //│ ║        	^^^^^^^^
 //│ ║  l.+3: 	public data class LocatedBuffer(x)
@@ -191,7 +191,7 @@ public data class LocatedBuffer(x)
 class NextLocatedBuffer(x)
 //│ ╔══[COMPILATION ERROR] Buffered classes must not have a main parameter list; use `constructor(...)` syntax instead.
 //│ ║  l.+1: 	@buffered
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ║  l.+2: 	class NextLocatedBuffer(x)
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^
 

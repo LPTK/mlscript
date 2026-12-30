@@ -10,7 +10,7 @@ import "../../../mlscript-compile/Option.mls"
 open Stack.{ * }
 open Option.{ Some, None }
 
-fun list(...elements) = elements Iter.toStack()
+fun list(...elements) = elements |. Iter.toStack()
 
 // This is a helper function to print the addition of two numbers.
 fun (++) addWithPrint(x, y) =

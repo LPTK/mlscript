@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 
 // * Operator continuations on a new line include the whole previous expression as LHS operand
 

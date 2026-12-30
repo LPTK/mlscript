@@ -6,8 +6,8 @@
 
 // Works (same line)
 if true then
-    5
-  else 1
+  5
+else 1
 //│ = 5
 
 // Previously broken (then on next line)

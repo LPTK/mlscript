@@ -24,10 +24,7 @@ id""
 //│ ╔══[LEXICAL ERROR] unexpected identifier escape
 //│ ║  l.+1: 	id""
 //│ ╙──      	^
-//│ ╔══[PARSE ERROR] Expected an expression; found error instead
-//│ ║  l.+1: 	id""
-//│ ╙──      	^^^^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Unexpected error at the start of an expression
 //│ ║  l.+1: 	id""
 //│ ╙──      	^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
@@ -105,10 +102,7 @@ id"
 //│ ╔══[LEXICAL ERROR] unclosed quotation mark
 //│ ║  l.+1: 	id"
 //│ ╙──      	   ^
-//│ ╔══[PARSE ERROR] Expected an expression; found error instead
-//│ ║  l.+1: 	id"
-//│ ╙──      	^^^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Unexpected error at the start of an expression
 //│ ║  l.+1: 	id"
 //│ ╙──      	^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
@@ -119,10 +113,7 @@ id"unterminated
 //│ ╔══[LEXICAL ERROR] unclosed quotation mark
 //│ ║  l.+1: 	id"unterminated
 //│ ╙──      	               ^
-//│ ╔══[PARSE ERROR] Expected an expression; found error instead
-//│ ║  l.+1: 	id"unterminated
-//│ ╙──      	^^^^^^^^^^^^^^^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Unexpected error at the start of an expression
 //│ ║  l.+1: 	id"unterminated
 //│ ╙──      	^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
@@ -136,10 +127,7 @@ id"trailing escape\
 //│ ╔══[LEXICAL ERROR] unclosed quotation mark
 //│ ║  l.+1: 	id"trailing escape\
 //│ ╙──      	                   ^
-//│ ╔══[PARSE ERROR] Expected an expression; found error instead
-//│ ║  l.+1: 	id"trailing escape\
-//│ ╙──      	^^^^^^^^^^^^^^^^^^^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Unexpected error at the start of an expression
 //│ ║  l.+1: 	id"trailing escape\
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
@@ -153,13 +141,11 @@ let afterUnterminated = 1
 //│ ║        	               ^
 //│ ║  l.+2: 	let afterUnterminated = 1
 //│ ╙──
-//│ ╔══[PARSE ERROR] Expected an expression; found error instead
-//│ ║  l.+1: 	id"unterminated
-//│ ╙──      	^^^^^^^^^^^^^^^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Unexpected error at the start of an expression
 //│ ║  l.+1: 	id"unterminated
 //│ ╙──      	^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ afterUnterminated = undefined
 
 
 
@@ -202,7 +188,7 @@ Keywords.id""
 //│ ╔══[LEXICAL ERROR] unexpected identifier escape
 //│ ║  l.+1: 	Keywords.id""
 //│ ╙──      	         ^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Expected a comma or newline before error
 //│ ║  l.+1: 	Keywords.id""
 //│ ╙──      	        ^^^^^
 //│ = class Keywords { if: 1 }
@@ -212,7 +198,7 @@ Keywords.id"unterminated
 //│ ╔══[LEXICAL ERROR] unclosed quotation mark
 //│ ║  l.+1: 	Keywords.id"unterminated
 //│ ╙──      	                        ^
-//│ ╔══[PARSE ERROR] Expected end of input; found error instead
+//│ ╔══[PARSE ERROR] Expected a comma or newline before error
 //│ ║  l.+1: 	Keywords.id"unterminated
 //│ ╙──      	        ^^^^^^^^^^^^^^^^
 //│ = class Keywords { if: 1 }

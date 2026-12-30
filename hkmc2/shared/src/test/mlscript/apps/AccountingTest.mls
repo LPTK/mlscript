@@ -18,7 +18,7 @@ val l2 = acc.mkLine("L2", proj, 1_000_000, true)
 
 :...
 //│ ————————————————————————————————————————————————————————————————————————————————
-acc.process of "out/apps/AccountingTest.md", report => ...
+acc.process("out/apps/AccountingTest.md", report => ...
 
 
 report.snapShot of "Initial"
@@ -43,6 +43,7 @@ report.snapShot of "Y3"
 
 l1.mustBeEmpty()
 l2.mustBeEmpty()
+)
 
 
 //│ > Report written to out/apps/AccountingTest.md

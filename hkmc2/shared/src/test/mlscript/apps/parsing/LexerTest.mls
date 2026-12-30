@@ -13,9 +13,9 @@ open Stack.{ * }
 
 fun printLexed(text) = print of
   lex(text, noWhitespace: false)
-    Iter.fromStack()
-    Iter.mapping of Token.display
-    Iter.joined of "\n"
+    |. Iter.fromStack()
+    |. Iter.mapping of Token.display
+    |. Iter.joined of "\n"
 
 printLexed of "0 1  0xDEADCAFE 0b1101 0o755     3.1415926535"
 //│ > integer "0" at 1:1-1:2

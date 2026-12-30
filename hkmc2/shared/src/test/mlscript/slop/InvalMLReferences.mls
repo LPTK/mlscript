@@ -1,6 +1,8 @@
 :.
 :!js
 
+#lang(0.3.x)
+
 :e
 region r in 1
 //│ ╔══[COMPILATION ERROR] InvalML region and reference operations require legacy resolution.

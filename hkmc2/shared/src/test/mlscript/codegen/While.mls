@@ -165,7 +165,8 @@ if x
   else 42
 //│ Normalized:
 //│ >  ‹if|while›
-//│ >    x is true and
+//│ >    let tmp:scrut = x⁰
+//│ >    tmp:scrut is true and
 //│ >      y is true then 0
 //│ >      else 1
 //│ >    else 42
@@ -179,7 +180,8 @@ if x
   else 42
 //│ Normalized:
 //│ >  ‹if|while›
-//│ >    x is true and
+//│ >    let tmp:scrut = x⁰
+//│ >    tmp:scrut is true and
 //│ >      y is true then 0
 //│ >      else 1
 //│ >    else 42
@@ -327,17 +329,13 @@ while i < arr.length do
 // ——— FIXME: ———
 
 
-:fixme
-while print("Hello World"); false
+:expect 1
+fun test() = while print("Hello World"); false
   then ???
-  else 1
-//│ ╔══[PARSE ERROR] Unexpected 'then' keyword here
-//│ ║  l.+2: 	  then ???
-//│ ╙──      	  ^^^^
-//│ ╔══[COMPILATION ERROR] Unrecognized term split (false literal)
-//│ ║  l.+1: 	while print("Hello World"); false
-//│ ╙──      	                            ^^^^^
+  else return 1
+test()
 //│ > Hello World
+//│ = 1
 
 :expect 1
 fun f = while { print("Hello World"), false }

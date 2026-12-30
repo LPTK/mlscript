@@ -35,7 +35,7 @@ example of """
 """
 //│ > 
 
-Rules.getRuleByKind("counting").display print()
+Rules.getRuleByKind("counting").display |. print()
 //│ > <counting> ::= 
 //│ >   | <counting> "incr"
 //│ >   | "base"
@@ -46,7 +46,7 @@ example of """count base"""
 example of """count base incr incr"""
 //│ > «result (succ (succ zero))»
 
-Rules.getRuleByKind("term").display print()
+Rules.getRuleByKind("term").display |. print()
 //│ > <prefix rules for expressions> ::= 
 //│ >   | "let" ["rec"] <let-bindings> ["in" <term>]
 //│ >   | "fun" <term> "->" <term>

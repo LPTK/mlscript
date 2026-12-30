@@ -314,6 +314,6 @@ pattern Named =
 @refocus pattern NamedRun = Named >> NamedRun | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern NamedRun = Named >> NamedRun | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Cell` pattern.

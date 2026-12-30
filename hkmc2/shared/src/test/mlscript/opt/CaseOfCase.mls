@@ -22,9 +22,16 @@ fun fromStr(s) = if s is
 
 // Optimizes by distributing the branches of the second match over the first
 :soir
-fun foo(x) = x toStr() fromStr()
+fun foo(x) = x |. toStr() |. fromStr()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
-//│ define foo⁰ as fun foo¹(x) { match x true => return true else return false end }; end
+//│ define foo⁰ as fun foo¹(x) {
+//│   let args, inlinedVal, args1;
+//│   set args = mut [];
+//│   set inlinedVal = toStr⁰(x, ...args);
+//│   set args1 = mut [];
+//│   return fromStr⁰(inlinedVal, ...args1)
+//│ };
+//│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :expect true
@@ -34,17 +41,16 @@ foo(true)
 
 // Optimizes by distributing the branches of the successive matches over the first
 :soir
-fun foo(x) = x fromStr() toStr() fromStr()
+fun foo(x) = x |. fromStr() |. toStr() |. fromStr()
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define foo² as fun foo³(x) {
-//│   match x
-//│     "ok" =>
-//│       return true
-//│     "nope" =>
-//│       return false
-//│     else
-//│       throw new globalThis⁰.Error⁰("match error")
-//│   end
+//│   let args, inlinedVal, args1, inlinedVal1, args2;
+//│   set args = mut [];
+//│   set inlinedVal = fromStr⁰(x, ...args);
+//│   set args1 = mut [];
+//│   set inlinedVal1 = toStr⁰(inlinedVal, ...args1);
+//│   set args2 = mut [];
+//│   return fromStr⁰(inlinedVal1, ...args2)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -63,25 +69,20 @@ fun map[A, B](opt: Option[A], f: A -> B): Option[B] = if opt is
 
 // Optimizes similarly
 :soir
-fun test(x) = x map(=> _ + 1) map(=> _ * 2)
+fun test(x) = x |. map(=> _ + 1) |. map(=> _ * 2)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define test⁰ as fun test¹(x) {
-//│   let opt, inlinedVal, arg$Some$0$, arg$Some$0$1;
-//│   set opt = (x as! Object⁰);
-//│   match opt
-//│     Some⁰ =>
-//│       let inlinedVal1, inlinedVal2;
-//│       set arg$Some$0$1 = opt.value⁰;
-//│       set inlinedVal1 = +⁰(arg$Some$0$1, 1);
-//│       set inlinedVal = Option⁰.Some¹(inlinedVal1);
-//│       set arg$Some$0$ = inlinedVal.value⁰;
-//│       set inlinedVal2 = *⁰(arg$Some$0$, 2);
-//│       return Option⁰.Some¹(inlinedVal2)
-//│     None⁰ =>
-//│       return Option⁰.None⁰
-//│     else
-//│       throw new globalThis⁰.Error⁰("match error")
-//│   end
+//│   let lambda, lambda1, args, inlinedVal, args1;
+//│   define lambda as fun lambda⁰(_0) {
+//│     return +⁰(_0, 1)
+//│   };
+//│   set args = mut [lambda⁰];
+//│   set inlinedVal = map⁰(x, ...args);
+//│   define lambda1 as fun lambda¹(_0) {
+//│     return *⁰(_0, 2)
+//│   };
+//│   set args1 = mut [lambda¹];
+//│   return map⁰(inlinedVal, ...args1)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -93,28 +94,25 @@ fun test(x) = x map(=> _ + 1) map(=> _ * 2)
 
 // Optimizes similarly
 :soir
-fun test(x) = x map(=> _ + 1) map(=> _ * 2) map(=> "Result: " + _)
+fun test(x) = x |. map(=> _ + 1) |. map(=> _ * 2) |. map(=> "Result: " + _)
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define test² as fun test³(x) {
-//│   let opt, inlinedVal, inlinedVal1, arg$Some$0$, arg$Some$0$1, arg$Some$0$2;
-//│   set opt = (x as! Object⁰);
-//│   match opt
-//│     Some⁰ =>
-//│       let inlinedVal2, inlinedVal3, inlinedVal4;
-//│       set arg$Some$0$2 = opt.value⁰;
-//│       set inlinedVal2 = +⁰(arg$Some$0$2, 1);
-//│       set inlinedVal = Option⁰.Some¹(inlinedVal2);
-//│       set arg$Some$0$1 = inlinedVal.value⁰;
-//│       set inlinedVal3 = *⁰(arg$Some$0$1, 2);
-//│       set inlinedVal1 = Option⁰.Some¹(inlinedVal3);
-//│       set arg$Some$0$ = inlinedVal1.value⁰;
-//│       set inlinedVal4 = +⁰("Result: ", arg$Some$0$);
-//│       return Option⁰.Some¹(inlinedVal4)
-//│     None⁰ =>
-//│       return Option⁰.None⁰
-//│     else
-//│       throw new globalThis⁰.Error⁰("match error")
-//│   end
+//│   let lambda, lambda1, lambda2, args, inlinedVal, args1, inlinedVal1, args2;
+//│   define lambda as fun lambda²(_0) {
+//│     return +⁰(_0, 1)
+//│   };
+//│   set args = mut [lambda²];
+//│   set inlinedVal = map⁰(x, ...args);
+//│   define lambda1 as fun lambda³(_0) {
+//│     return *⁰(_0, 2)
+//│   };
+//│   set args1 = mut [lambda³];
+//│   set inlinedVal1 = map⁰(inlinedVal, ...args1);
+//│   define lambda2 as fun lambda⁴(_0) {
+//│     return +⁰("Result: ", _0)
+//│   };
+//│   set args2 = mut [lambda⁴];
+//│   return map⁰(inlinedVal1, ...args2)
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -126,20 +124,20 @@ fun test(x) = x map(=> _ + 1) map(=> _ * 2) map(=> "Result: " + _)
 
 // Optimizes similarly
 :soir
-fun test(x) = if x map(=> _ + 1) is
+fun test(x) = if x |. map(=> _ + 1) is
   Some(0) then []
   Some(x) then [x]
   None then null
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ define test⁴ as fun test⁵(x) {
-//│   let arg$Some$0$, opt, inlinedVal, arg$Some$0$1;
-//│   set opt = (x as! Object⁰);
-//│   match opt
+//│   let arg$Some$0$, lambda, args, inlinedVal;
+//│   define lambda as fun lambda⁵(_0) {
+//│     return +⁰(_0, 1)
+//│   };
+//│   set args = mut [lambda⁵];
+//│   set inlinedVal = map⁰(x, ...args);
+//│   match inlinedVal
 //│     Some⁰ =>
-//│       let inlinedVal1;
-//│       set arg$Some$0$1 = opt.value⁰;
-//│       set inlinedVal1 = +⁰(arg$Some$0$1, 1);
-//│       set inlinedVal = Option⁰.Some¹(inlinedVal1);
 //│       set arg$Some$0$ = inlinedVal.value⁰;
 //│       match arg$Some$0$
 //│         0 =>
@@ -176,7 +174,7 @@ x => if multiProducer(x) is
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private
-//│ define lambda as fun lambda⁰(x) {
+//│ define lambda as fun lambda⁶(x) {
 //│   match x
 //│     "" =>
 //│       return Predef⁰.print⁰("Z")
@@ -188,7 +186,7 @@ x => if multiProducer(x) is
 //│       throw new globalThis⁰.Error⁰("match error")
 //│   end
 //│ };
-//│ return lambda⁰
+//│ return lambda⁶
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
@@ -249,7 +247,7 @@ x => if partlyKnownProducer(x) is
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private
-//│ define lambda as fun lambda¹(x) {
+//│ define lambda as fun lambda⁷(x) {
 //│   let x1, inlinedVal;
 //│   set x1 = (x as! Str⁰);
 //│   match x1
@@ -271,7 +269,7 @@ x => if partlyKnownProducer(x) is
 //│       throw new globalThis⁰.Error⁰("match error")
 //│   end
 //│ };
-//│ return lambda¹
+//│ return lambda⁷
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
@@ -286,7 +284,7 @@ x => if multiProducer(x) is
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private
-//│ define lambda as fun lambda²(x) {
+//│ define lambda as fun lambda⁸(x) {
 //│   let inlinedVal;
 //│   match x
 //│     "" =>
@@ -309,7 +307,7 @@ x => if multiProducer(x) is
 //│       throw new globalThis⁰.Error⁰("match error")
 //│   end
 //│ };
-//│ return lambda²
+//│ return lambda⁸
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
@@ -323,7 +321,7 @@ x => if partlyKnownProducer(x) is
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private
-//│ define lambda as fun lambda³(x) {
+//│ define lambda as fun lambda⁹(x) {
 //│   let x1, inlinedVal;
 //│   set x1 = (x as! Str⁰);
 //│   match x1
@@ -345,7 +343,7 @@ x => if partlyKnownProducer(x) is
 //│       return Predef⁰.print⁰("Hello", "hello", "hello", "hello", "hello", "hello", "hello", "hello", "hello", "hello")
 //│   end
 //│ };
-//│ return lambda³
+//│ return lambda⁹
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
@@ -360,7 +358,7 @@ x => if partlyKnownProducer(x) is
 //│ ——————————————| Optimized IR |——————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private
-//│ define lambda as fun lambda⁴(x) {
+//│ define lambda as fun lambda¹⁰(x) {
 //│   let x1, inlinedVal;
 //│   set x1 = (x as! Str⁰);
 //│   match x1
@@ -382,6 +380,6 @@ x => if partlyKnownProducer(x) is
 //│       throw new globalThis⁰.Error⁰("match error")
 //│   end
 //│ };
-//│ return lambda⁴
+//│ return lambda¹⁰
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun

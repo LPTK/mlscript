@@ -15,9 +15,9 @@ foo(1){x => x}
 
 foo(1)
   x => x
-//│ ╔══[COMPILATION ERROR] Illegal juxtaposition right-hand side (infix operator '=>').
+//│ ╔══[PARSE ERROR] Expected a comma or newline before indented block
 //│ ║  l.+2: 	  x => x
-//│ ╙──      	  ^^^^^^
+//│ ╙──      	^^
 
 foo(1) { x => x }
 //│ ╔══[COMPILATION ERROR] Unsupported refinement in this position.
@@ -25,9 +25,15 @@ foo(1) { x => x }
 //│ ╙──      	^^^^^^^^^^^^^^^^^
 
 foo(1) with x => x
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'with' here
+//│ ╔══[PARSE ERROR] Unexpected identifier at the start of an expression
 //│ ║  l.+1: 	foo(1) with x => x
-//│ ╙──      	^^^^^^^^^^^^^^^^^^
+//│ ╙──      	            ^
+//│ ╔══[COMPILATION ERROR] Expected a valid parameter, found infix operator 'with'
+//│ ║  l.+1: 	foo(1) with x => x
+//│ ╙──      	^^^^^^^^^^^^^
+//│ ╔══[COMPILATION ERROR] Name not found: x
+//│ ║  l.+1: 	foo(1) with x => x
+//│ ╙──      	                 ^
 
 
 

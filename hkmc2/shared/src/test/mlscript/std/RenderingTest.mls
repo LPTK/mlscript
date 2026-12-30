@@ -56,7 +56,7 @@ render(new Foo)
 //│ = "Foo"
 
 
-interleave(0) of 1, 2, 3
+interleave(0)(1, 2, 3)
 //│ = [1, 0, 2, 0, 3]
 
 let arg = [1, 2]
@@ -68,7 +68,7 @@ map(render)(...arg)
 fold(+)("[", ...interleave("|")(...map(render)(...arg)), "]")
 //│ = "[1|2]"
 
-interleave(", ") of 1, 2
+interleave(", ")(1, 2)
 //│ = [1, ", ", 2]
 
 

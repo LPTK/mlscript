@@ -41,8 +41,12 @@ fun f(x, y, z) = if x
                  then y
                  else z
 
+:pe
 fun f(x, y, z) = if x then y
   else z
+//│ ╔══[PARSE ERROR] Expected a comma or newline before indented block
+//│ ║  l.+2: 	  else z
+//│ ╙──      	^^
 
 fun f(x, y, z) = if
   x then y
@@ -58,9 +62,16 @@ fun f(x, y, z) =
   if x then y
   else z
 
+:pe
 fun f(x, y, z) =
   if x then y
     else z
+//│ ╔══[PARSE ERROR] Unexpected 'else' keyword at the start of an expression
+//│ ║  l.+3: 	    else z
+//│ ╙──      	    ^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+3: 	    else z
+//│ ╙──      	         ^
 
 fun f(x, y, z) =
   if x
@@ -76,7 +87,7 @@ fun f(x, y, z) =
 fun f(x, y, z) =
   if
     x then y else z
-//│ ╔══[PARSE ERROR] Unexpected 'else' keyword here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'else' keyword
 //│ ║  l.+3: 	    x then y else z
 //│ ╙──      	             ^^^^
 
@@ -95,7 +106,8 @@ else
 //│ > 1
 
 
-(if true then
+(
+  if true then
     5
   else 1
 ) + 3
@@ -114,7 +126,7 @@ else
   then
     5 else 1
 ) + 3
-//│ ╔══[PARSE ERROR] Unexpected 'else' keyword here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'else' keyword
 //│ ║  l.+3: 	    5 else 1
 //│ ╙──      	      ^^^^
 //│ = 8

@@ -65,4 +65,4 @@ fun missing() = let =unknown in unknown
 fun invalid(x) = let =x = 1 in x
 //│ ╔══[COMPILATION ERROR] Unsupported let binding shape
 //│ ║  l.+1: 	fun invalid(x) = let =x = 1 in x
-//│ ╙──      	                      ^^^^^
+//│ ╙──      	                     ^^^^^^

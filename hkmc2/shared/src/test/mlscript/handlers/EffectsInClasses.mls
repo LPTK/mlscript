@@ -3,6 +3,8 @@
 :effectHandlers
 :lift
 
+#lang(0.3.x)
+
 
 abstract class Effect with
   fun perform(arg: Str): Str

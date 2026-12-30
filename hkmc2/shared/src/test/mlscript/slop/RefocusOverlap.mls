@@ -38,7 +38,7 @@ Written.lift(Entry({key: 0}))
 @refocus pattern Retry = Reduce >> Retry | Node([0])
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Retry = Reduce >> Retry | Node([0])
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A term this pattern can still rewrite
 //│ ║  l.+1: 	@refocus pattern Retry = Reduce >> Retry | Node([0])
 //│ ║        	                         ^^^^^^

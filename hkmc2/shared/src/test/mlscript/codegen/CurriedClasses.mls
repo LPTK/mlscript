@@ -78,7 +78,7 @@ new A(...[4])(...[5]).y
 
 
 // * Reflect the raw JavaScript class behind the curried constructor.
-let a = A!class
+let a = A.("class")
 //│ a = class A
 
 // * Dynamic instantiation of a raw JS class is not eta-expanded.

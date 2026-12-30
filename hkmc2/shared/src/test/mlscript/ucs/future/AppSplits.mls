@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 // AppSplits.mls
 // =============
 // Experimenting with conditional splits on function applications.

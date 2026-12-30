@@ -91,4 +91,4 @@ deep(10000)
 @refocus pattern Swap(pattern P, pattern Q) = Step(P) >> Swap(Q, P) | _
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a fixed-point pattern definition.
 //│ ║  l.+1: 	@refocus pattern Swap(pattern P, pattern Q) = Step(P) >> Swap(Q, P) | _
-//│ ╙──      	^^^^^^^^
+//│ ╙──      	 ^^^^^^^

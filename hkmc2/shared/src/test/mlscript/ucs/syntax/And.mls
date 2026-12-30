@@ -37,17 +37,19 @@ if x
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
 //│ IfLike:
 //│   kw = Keywrd of keyword 'if'
-//│   split = Block of Ls of
-//│     InfixApp:
-//│       lhs = InfixApp:
-//│         lhs = Ident of "x"
-//│         kw = Keywrd of keyword 'and'
-//│         rhs = Ident of "y"
-//│       kw = Keywrd of keyword 'then'
-//│       rhs = Ident of "z"
-//│     PrefixApp:
-//│       kw = Keywrd of keyword 'else'
-//│       rhs = Ident of "d"
+//│   split = OpSplit:
+//│     lhs = Ident of "x"
+//│     ops_rhss = Ls of
+//│       InfixApp:
+//│         lhs = InfixApp:
+//│           lhs = SplitPoint
+//│           kw = Keywrd of keyword 'and'
+//│           rhs = Ident of "y"
+//│         kw = Keywrd of keyword 'then'
+//│         rhs = Ident of "z"
+//│       PrefixApp:
+//│         kw = Keywrd of keyword 'else'
+//│         rhs = Ident of "d"
 
 if x is
   A and y then z
@@ -133,11 +135,17 @@ if x is
     and v is
     B then z
   B then C
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found new line instead
+//│ ╔══[PARSE ERROR] Expected operand after 'is' keyword
 //│ ║  l.+3: 	    and v is
 //│ ║        	            ^
 //│ ║  l.+4: 	    B then z
 //│ ╙──      	^^^^
+//│ ╔══[PARSE ERROR] Expected an operator or branch clause here
+//│ ║  l.+4: 	    B then z
+//│ ╙──      	    ^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'then' keyword
+//│ ║  l.+4: 	    B then z
+//│ ╙──      	      ^^^^
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
 //│ IfLike:
 //│   kw = Keywrd of keyword 'if'
@@ -145,22 +153,22 @@ if x is
 //│     lhs = Ident of "x"
 //│     kw = Keywrd of keyword 'is'
 //│     rhs = Block of Ls of
-//│       InfixApp:
+//│       OpSplit:
 //│         lhs = App:
 //│           lhs = Ident of "A"
 //│           rhs = Tup of Ls of
 //│             Ident of "u"
 //│             Ident of "v"
 //│             Ident of "w"
-//│         kw = Keywrd of keyword 'and'
-//│         rhs = InfixApp:
-//│           lhs = Ident of "v"
-//│           kw = Keywrd of keyword 'is'
-//│           rhs = Error
-//│       InfixApp:
-//│         lhs = Ident of "B"
-//│         kw = Keywrd of keyword 'then'
-//│         rhs = Ident of "z"
+//│         ops_rhss = Ls of
+//│           InfixApp:
+//│             lhs = SplitPoint
+//│             kw = Keywrd of keyword 'and'
+//│             rhs = InfixApp:
+//│               lhs = Ident of "v"
+//│               kw = Keywrd of keyword 'is'
+//│               rhs = Error
+//│           Error
 //│       InfixApp:
 //│         lhs = Ident of "B"
 //│         kw = Keywrd of keyword 'then'
@@ -178,27 +186,31 @@ if x is
 //│     lhs = Ident of "x"
 //│     kw = Keywrd of keyword 'is'
 //│     rhs = Block of Ls of
-//│       InfixApp:
-//│         lhs = InfixApp:
-//│           lhs = InfixApp:
-//│             lhs = App:
-//│               lhs = Ident of "A"
-//│               rhs = Tup of Ls of
-//│                 Ident of "u"
-//│                 Ident of "v"
-//│                 Ident of "w"
+//│       OpSplit:
+//│         lhs = App:
+//│           lhs = Ident of "A"
+//│           rhs = Tup of Ls of
+//│             Ident of "u"
+//│             Ident of "v"
+//│             Ident of "w"
+//│         ops_rhss = Ls of
+//│           InfixApp:
+//│             lhs = SplitPoint
 //│             kw = Keywrd of keyword 'and'
 //│             rhs = InfixApp:
 //│               lhs = Ident of "v"
 //│               kw = Keywrd of keyword 'is'
 //│               rhs = Ident of "B"
-//│           kw = Keywrd of keyword 'and'
-//│           rhs = InfixApp:
-//│             lhs = Ident of "w"
-//│             kw = Keywrd of keyword 'is'
-//│             rhs = Ident of "B"
-//│         kw = Keywrd of keyword 'then'
-//│         rhs = Ident of "z"
+//│           InfixApp:
+//│             lhs = InfixApp:
+//│               lhs = SplitPoint
+//│               kw = Keywrd of keyword 'and'
+//│               rhs = InfixApp:
+//│                 lhs = Ident of "w"
+//│                 kw = Keywrd of keyword 'is'
+//│                 rhs = Ident of "B"
+//│             kw = Keywrd of keyword 'then'
+//│             rhs = Ident of "z"
 //│       InfixApp:
 //│         lhs = Ident of "B"
 //│         kw = Keywrd of keyword 'then'
@@ -216,30 +228,34 @@ if x is
 //│     lhs = Ident of "x"
 //│     kw = Keywrd of keyword 'is'
 //│     rhs = Block of Ls of
-//│       InfixApp:
-//│         lhs = InfixApp:
-//│           lhs = App:
-//│             lhs = Ident of "A"
-//│             rhs = Tup of Ls of
-//│               Ident of "u"
-//│               Ident of "v"
-//│               Ident of "w"
-//│           kw = Keywrd of keyword 'and'
-//│           rhs = InfixApp:
-//│             lhs = Ident of "v"
-//│             kw = Keywrd of keyword 'is'
-//│             rhs = Ident of "B"
-//│         kw = Keywrd of keyword 'then'
-//│         rhs = InfixApp:
-//│           lhs = InfixApp:
-//│             lhs = Ident of "z"
-//│             kw = Keywrd of keyword 'and'
-//│             rhs = InfixApp:
-//│               lhs = Ident of "w"
-//│               kw = Keywrd of keyword 'is'
-//│               rhs = Ident of "B"
-//│           kw = Keywrd of keyword 'then'
-//│           rhs = Ident of "z"
+//│       OpSplit:
+//│         lhs = App:
+//│           lhs = Ident of "A"
+//│           rhs = Tup of Ls of
+//│             Ident of "u"
+//│             Ident of "v"
+//│             Ident of "w"
+//│         ops_rhss = Ls of
+//│           InfixApp:
+//│             lhs = InfixApp:
+//│               lhs = SplitPoint
+//│               kw = Keywrd of keyword 'and'
+//│               rhs = InfixApp:
+//│                 lhs = Ident of "v"
+//│                 kw = Keywrd of keyword 'is'
+//│                 rhs = Ident of "B"
+//│             kw = Keywrd of keyword 'then'
+//│             rhs = Ident of "z"
+//│           InfixApp:
+//│             lhs = InfixApp:
+//│               lhs = SplitPoint
+//│               kw = Keywrd of keyword 'and'
+//│               rhs = InfixApp:
+//│                 lhs = Ident of "w"
+//│                 kw = Keywrd of keyword 'is'
+//│                 rhs = Ident of "B"
+//│             kw = Keywrd of keyword 'then'
+//│             rhs = Ident of "z"
 //│       InfixApp:
 //│         lhs = Ident of "B"
 //│         kw = Keywrd of keyword 'then'

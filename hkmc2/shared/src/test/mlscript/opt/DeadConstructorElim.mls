@@ -332,7 +332,7 @@ s(new O)
 :soir
 :noInline
 private fun t(y) =
-  let unused = [y.z, 1, y.x, y!z]
+  let unused = [y.z, 1, y.x, y.("z")]
   2
 t(new O)
 //│ dead-constructor-elim > >>> dead-constructor-elim results >>>

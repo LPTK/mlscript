@@ -30,24 +30,12 @@ fun foo(expr1) =
   Error(b) then b
   Ok(a) then...
   a
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found new line instead
-//│ ║  l.+2: 	  if expr1 is
-//│ ║        	             ^
-//│ ║  l.+3: 	  Error(b) then b
-//│ ╙──      	^^
-//│ ╔══[COMPILATION ERROR] Unrecognized pattern split (‹erroneous syntax›).
-//│ ║  l.+2: 	  if expr1 is
-//│ ║        	             ^
-//│ ║  l.+3: 	  Error(b) then b
-//│ ╙──      	^^
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
-//│ ║  l.+3: 	  Error(b) then b
-//│ ╙──      	  ^^^^^^^^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'then' keyword
 //│ ║  l.+4: 	  Ok(a) then...
-//│ ║        	  ^^^^^^^^^^^^^
-//│ ║  l.+5: 	  a
-//│ ╙──      	^^^
+//│ ╙──      	        ^^^^
+//│ ╔══[COMPILATION ERROR] Name not found: a
+//│ ║  l.+4: 	  Ok(a) then...
+//│ ╙──      	     ^
 
 fun foo(expr1) =
   if expr1
@@ -61,14 +49,15 @@ fun foo(expr1) =
   is Error(b) then b
   is Ok(a) then...
   a
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found 'is' keyword instead
-//│ ║  l.+3: 	  is Error(b) then b
-//│ ╙──      	  ^^
-//│ ╔══[PARSE ERROR] Unexpected identifier here
-//│ ║  l.+3: 	  is Error(b) then b
-//│ ╙──      	     ^^^^^
-//│ ╔══[COMPILATION ERROR] Unrecognized term split (identifier)
+//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
 //│ ║  l.+2: 	  if expr1
-//│ ╙──      	     ^^^^^
+//│ ║        	     ^^^^^
+//│ ║  l.+3: 	  is Error(b) then b
+//│ ║        	^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.+4: 	  is Ok(a) then...
+//│ ╙──      	^^^^^^^^^^
+//│ ╔══[COMPILATION ERROR] Name not found: a
+//│ ║  l.+5: 	  a
+//│ ╙──      	  ^
 
 

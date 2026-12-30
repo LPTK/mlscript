@@ -55,7 +55,7 @@ read([{other: 1}], 2)
 //│ ╙── Use '![...]' for a dynamic access.
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	private fun read[A](xs, tag: A) = xs.[0].missing
-//│ ║        	                                    ^^^^^^^^^^^^
+//│ ║        	                                  ^^^^^^^^^^^^^^
 //│ ╟── Record literal does not contain member 'missing'
 //│ ║  l.+3: 	read([{other: 1}], 2)
 //│ ╙──      	       ^^^^^^^^

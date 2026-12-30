@@ -1,6 +1,8 @@
 :qq
 :.
 
+#lang(0.3.x, strictResolution: true, eagerResolution: true)
+
 // Quotation constructs syntax; it does not return the quoted integer.
 :expect Lit(42)
 let syntaxValue = `42

@@ -10,7 +10,7 @@ fun writeField(start, box: dyn) =
     set box.value = 2
   else
     set state = 1
-    set box!value = 3
+    set box.("value") = 3
   if state is 1 do return 'stale
   state
 

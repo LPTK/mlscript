@@ -22,8 +22,8 @@ pattern HomogeneousCoordinate = ((:x, :y, w: ~0 as w)) => ({x: x / w, y: y / w})
 
 fun flatten(xyw) = if xyw is HomogeneousCoordinate as xy then xy
 
-flatten of x: 0, y: 0, w: 1
+flatten(x: 0, y: 0, w: 1)
 //│ = {x: 0, y: 0}
 
-flatten of x: 4, y: 4, w: 2
+flatten(x: 4, y: 4, w: 2)
 //│ = {x: 2, y: 2}

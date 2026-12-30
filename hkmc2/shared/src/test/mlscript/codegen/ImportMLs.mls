@@ -7,32 +7,23 @@ import "../../mlscript-compile/Option.mls"
 
 open Option.{ isDefined }
 
-Option.None isDefined()
+Option.None |. isDefined()
 //│ = false
 
-Option.Some(1) isDefined()
+Option.Some(1) |. isDefined()
 //│ = true
 
 
-:w
-open Option
-  Some, None
-  isDefined
-//│ ╔══[WARNING] Selective 'open' without a dot is deprecated; add '.' after this path.
-//│ ║  l.+1: 	open Option
-//│ ╙──      	     ^^^^^^
+open Option.{ Some, None, isDefined }
 
 :sjs
-None isDefined()
+None |. isDefined()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let x1;
-//│ x1 = Option.None;
-//│ if (x1 instanceof Option.Some.class) {
-//│   return true
-//│ } else if (x1 instanceof Option.None.class) {
-//│   return false
-//│ }
-//│ throw globalThis.Object.freeze(new globalThis.Error("match error"));
+//│ let receiver1, f2, args2;
+//│ receiver1 = Option.None;
+//│ f2 = Option.isDefined;
+//│ args2 = [];
+//│ return runtime.safeCall(f2(receiver1, ...args2))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = false
 
@@ -42,41 +33,38 @@ case Some(x) then x
 case { Some(x) then x }
 //│ = fun
 
-Some(1) isDefined()
+Some(1) |. isDefined()
 //│ = true
 
 Some(1)
-  isDefined()
+  |. isDefined()
 //│ = true
 
 :sjs
-(new Some(1)) isDefined()
+(new Some(1)) |. isDefined()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let tmp3;
+//│ let tmp3, f5, args5;
 //│ tmp3 = globalThis.Object.freeze(new Option.Some.class(1));
-//│ if (tmp3 instanceof Option.Some.class) {
-//│   return true
-//│ } else if (tmp3 instanceof Option.None.class) {
-//│   return false
-//│ }
-//│ throw globalThis.Object.freeze(new globalThis.Error("match error"));
+//│ f5 = Option.isDefined;
+//│ args5 = [];
+//│ return runtime.safeCall(f5(tmp3, ...args5))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = true
 
-new Some(1) isDefined()
+new Some(1) |. isDefined()
 //│ = true
 
 new Some(1)
-  isDefined()
+  |. isDefined()
 //│ = true
 
 
 open Option.{ Some, None, isDefined }
 
-(new Some(1)) isDefined()
+(new Some(1)) |. isDefined()
 //│ = true
 
-None isDefined()
+None |. isDefined()
 //│ = false
 
 None == Option.None

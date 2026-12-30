@@ -99,7 +99,7 @@ declare fun declaredGetter: Int
 @tailcall declaredGetter
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@tailcall declaredGetter
-//│ ║        	^^^^^^^^^
+//│ ║        	 ^^^^^^^^
 //│ ╟── This annotation is not supported on member reference terms.
 //│ ║  l.+1: 	@tailcall declaredGetter
 //│ ╙──      	          ^^^^^^^^^^^^^^

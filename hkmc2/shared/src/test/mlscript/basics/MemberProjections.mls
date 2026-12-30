@@ -19,10 +19,10 @@ foo.n(1)
 //│ = 124
 
 
-foo M.Foo::m()
+foo |. M.Foo::m()
 //│ = 124
 
-foo M.Foo::n(2)
+foo |. M.Foo::n(2)
 //│ = 125
 
 M.Foo::n(foo, 2)
@@ -48,18 +48,18 @@ M.Foo:: n(foo, 2)
 :sjs
 let m = M.Foo::m
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let m, m1; m1 = function m(self5, ...args5) { return self5.m(...args5) }; m = m1;
+//│ let m, m1; m1 = function m(self3, ...args5) { return self3.m(...args5) }; m = m1;
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ m = fun m
 
 m(foo)
 //│ = 124
 
-foo m()
+foo |. m()
 //│ = 124
 
 
-M.{foo Foo::m()}
+M.{foo |. Foo::m()}
 //│ = 124
 
 M.{foo.Foo#m()}
@@ -67,7 +67,7 @@ M.{foo.Foo#m()}
 
 do
   open M.{ * }
-  print of foo M.Foo::m()
+  print of foo |. M.Foo::m()
 //│ > 124
 
 do
@@ -132,11 +132,11 @@ Foo::n(foo, 2)
 //│ ║  l.+1: 	Foo::n(foo, 2)
 //│ ╙──      	^^^
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
-//│ let lambda2;
-//│ lambda2 = (undefined, function (self7, ...args7) {
+//│ let lambda6;
+//│ lambda6 = (undefined, function (self3, ...args8) {
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ });
-//│ return runtime.safeCall(lambda2(foo, 2))
+//│ return runtime.safeCall(lambda6(foo, 2))
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 

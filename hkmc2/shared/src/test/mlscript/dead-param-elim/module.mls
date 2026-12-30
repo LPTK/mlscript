@@ -66,7 +66,7 @@ module M with
   data class Foo(x) with
     private fun m() = this.x + 1
     private fun n(y) = this.x + y
-    fun test(f) = f M.Foo::n(2)
+    fun test(f) = M.Foo::n(f, 2)
   let foo = M.Foo(123)
   print(foo.test(foo))
 //│ dead-param-elim > >>> dead-param-elim results >>>

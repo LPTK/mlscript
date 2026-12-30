@@ -98,20 +98,22 @@ if x +
 //│                 kw = Keywrd of keyword 'then'
 //│                 rhs = IntLit of 9
 
-:pe
 if
   x
   is
     A then "A"
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found 'is' keyword instead
-//│ ║  l.+3: 	  is
-//│ ╙──      	  ^^
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
 //│ IfLike:
 //│   kw = Keywrd of keyword 'if'
 //│   split = Block of Ls of
-//│     Ident of "x"
-//│     Error
+//│     InfixApp:
+//│       lhs = Ident of "x"
+//│       kw = Keywrd of keyword 'is'
+//│       rhs = Block of Ls of
+//│         InfixApp:
+//│           lhs = Ident of "A"
+//│           kw = Keywrd of keyword 'then'
+//│           rhs = StrLit of "A"
 
 x
   + 1
@@ -127,21 +129,16 @@ x
   + 2
   + 3
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
-//│ OpSplit:
-//│   lhs = Ident of "x"
-//│   ops_rhss = Ls of
-//│     OpApp:
-//│       lhs = SplitPoint
+//│ OpApp:
+//│   lhs = OpApp:
+//│     lhs = OpApp:
+//│       lhs = Ident of "x"
 //│       op = Ident of "+"
 //│       rhss = Ls of
 //│         IntLit of 1
-//│     OpApp:
-//│       lhs = SplitPoint
-//│       op = Ident of "+"
-//│       rhss = Ls of
-//│         IntLit of 2
-//│     OpApp:
-//│       lhs = SplitPoint
-//│       op = Ident of "+"
-//│       rhss = Ls of
-//│         IntLit of 3
+//│     op = Ident of "+"
+//│     rhss = Ls of
+//│       IntLit of 2
+//│   op = Ident of "+"
+//│   rhss = Ls of
+//│     IntLit of 3

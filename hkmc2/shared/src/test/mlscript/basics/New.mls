@@ -55,10 +55,27 @@ new
 new
   Foo
     ()
-//│ ╔══[COMPILATION ERROR] Illegal juxtaposition right-hand side (unit).
+//│ ╔══[COMPILATION ERROR] Resolution error in object instantiation
+//│ ║  l.+1: 	new
+//│ ║        	^^^
+//│ ║  l.+2: 	  Foo
+//│ ║        	^^^^^
 //│ ║  l.+3: 	    ()
-//│ ╙──      	    ^^
-//│ = Foo
+//│ ║        	^^^^^^
+//│ ╟── Invalid class expression: application
+//│ ║  l.+2: 	  Foo
+//│ ║        	  ^^^
+//│ ║  l.+3: 	    ()
+//│ ╙──      	^^^^^^
+//│ ╔══[COMPILATION ERROR] Resolution error in application
+//│ ║  l.+2: 	  Foo
+//│ ║        	  ^^^
+//│ ║  l.+3: 	    ()
+//│ ║        	^^^^^^
+//│ ╟── Class 'Foo' must be instantiated with 'new'.
+//│ ║  l.XX: 	class Foo
+//│ ╙──      	^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 :re
@@ -77,12 +94,9 @@ new
 //│ ╙──      	  ^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
-:e
+:expect Foo
 new Foo
   ()
-//│ ╔══[COMPILATION ERROR] Illegal juxtaposition right-hand side (unit).
-//│ ║  l.+2: 	  ()
-//│ ╙──      	  ^^
 //│ = Foo
 
 

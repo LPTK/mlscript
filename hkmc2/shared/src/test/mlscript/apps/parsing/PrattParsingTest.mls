@@ -10,11 +10,11 @@ open Lexer.{ lex }
 open PrattParsing.{ parse }
 
 fun example(input) =
-  let tokens = lex of input, noWhitespace: false
+  let tokens = lex(input, noWhitespace: false)
   print of "Tokens: " + TokenHelpers.panorama(tokens)
   let expr = parse of tokens
   print of "Parsed: " + expr.toString()
-  print of "Pretty-printed: " + expr Expr.prettyPrint()
+  print of "Pretty-printed: " + (expr |. Expr.prettyPrint())
 
 example of "x + y - 3 * (a / b) ** 2"
 //│ > Tokens: ┃x│␠│+│␠│y│␠│-│␠│3│␠│*│␠│(│a│␠│/│␠│b│)│␠│**│␠│2┃

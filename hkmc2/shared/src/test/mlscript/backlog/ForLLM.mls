@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 // Instruction for agent: for each test case you solve, move it to its own test file outside of the `backlog` folder
 
 

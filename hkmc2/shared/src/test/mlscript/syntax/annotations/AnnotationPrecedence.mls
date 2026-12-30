@@ -40,15 +40,12 @@ foo(0)
 :pe // parses as `@annotations.compile(A(0) as y) ‹missing annot body›`
 :e
 fun foo(x) = if x is (@annotations.compile(A(0) as y)) then y
-//│ ╔══[PARSE ERROR] Expected start of expression in this position
+//│ ╔══[PARSE ERROR] Expected term after operator
 //│ ║  l.+1: 	fun foo(x) = if x is (@annotations.compile(A(0) as y)) then y
-//│ ║        	                                                     ^
-//│ ╟── found a lone annotation instead
-//│ ║  l.+1: 	fun foo(x) = if x is (@annotations.compile(A(0) as y)) then y
-//│ ╙──      	                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	                       ^
 //│ ╔══[COMPILATION ERROR] Unrecognized pattern (‹erroneous syntax›).
 //│ ║  l.+1: 	fun foo(x) = if x is (@annotations.compile(A(0) as y)) then y
-//│ ╙──      	                                                     ^
+//│ ╙──      	                       ^
 //│ ╔══[COMPILATION ERROR] Name not found: y
 //│ ║  l.+1: 	fun foo(x) = if x is (@annotations.compile(A(0) as y)) then y
 //│ ╙──      	                                                            ^
@@ -73,11 +70,11 @@ type Test
 @Test 1
 //│ ╔══[COMPILATION ERROR] Resolution error in member reference
 //│ ║  l.+1: 	@Test 1
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╙── Expected a term; got type alias 'Test'
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@Test 1
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╟── This annotation is not supported on integer literal terms.
 //│ ║  l.+1: 	@Test 1
 //│ ╙──      	      ^
@@ -88,11 +85,11 @@ type Test
 @Test 2 + 1
 //│ ╔══[COMPILATION ERROR] Resolution error in member reference
 //│ ║  l.+1: 	@Test 2 + 1
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╙── Expected a term; got type alias 'Test'
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@Test 2 + 1
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╟── This annotation is not supported on application terms.
 //│ ║  l.+1: 	@Test 2 + 1
 //│ ╙──      	      ^^^^^
@@ -103,11 +100,11 @@ type Test
 @Test 2 as Int
 //│ ╔══[COMPILATION ERROR] Resolution error in member reference
 //│ ║  l.+1: 	@Test 2 as Int
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╙── Expected a term; got type alias 'Test'
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@Test 2 as Int
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╟── This annotation is not supported on type ascription terms.
 //│ ║  l.+1: 	@Test 2 as Int
 //│ ╙──      	      ^^^^^^^^
@@ -118,11 +115,11 @@ type Test
 @Test id(2) as Int
 //│ ╔══[COMPILATION ERROR] Resolution error in member reference
 //│ ║  l.+1: 	@Test id(2) as Int
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╙── Expected a term; got type alias 'Test'
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@Test id(2) as Int
-//│ ║        	^^^^^
+//│ ║        	 ^^^^
 //│ ╟── This annotation is not supported on type ascription terms.
 //│ ║  l.+1: 	@Test id(2) as Int
 //│ ╙──      	      ^^^^^^^^^^^^
@@ -131,23 +128,17 @@ type Test
 :pe
 :re
 (@Test)
-//│ ╔══[PARSE ERROR] Expected start of expression in this position
+//│ ╔══[PARSE ERROR] Expected statement after operator
 //│ ║  l.+1: 	(@Test)
-//│ ║        	      ^
-//│ ╟── found a lone annotation instead
-//│ ║  l.+1: 	(@Test)
-//│ ╙──      	 ^^^^^
+//│ ╙──      	  ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :pe
 :re
 print(@Test)
-//│ ╔══[PARSE ERROR] Expected start of expression in this position
+//│ ╔══[PARSE ERROR] Expected statement after operator
 //│ ║  l.+1: 	print(@Test)
-//│ ║        	           ^
-//│ ╟── found a lone annotation instead
-//│ ║  l.+1: 	print(@Test)
-//│ ╙──      	      ^^^^^
+//│ ╙──      	       ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 

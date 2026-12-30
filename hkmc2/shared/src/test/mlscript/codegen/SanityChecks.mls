@@ -195,7 +195,7 @@ if unchecked(M.A(1)).y is
 // :ssjs
 :re
 unchecked(M.A(1)).y
-  console.log()
+  |. console.log()
 //│ ═══[RUNTIME ERROR] Error: Access to required field 'y' yielded 'undefined'
 
 
@@ -203,7 +203,7 @@ unchecked(M.A(1)).y
 // :ssjs
 :noSanityCheck
 unchecked(M.A(1)).y
-  console.log()
+  |. console.log()
 //│ > undefined
 
 :noSanityCheck

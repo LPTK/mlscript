@@ -451,7 +451,7 @@ f :: -1
 let x = 1
 //│ x = 1
 
-mkStr of "A", x is Str
+mkStr("A", x is Str)
 //│ // Standard Error:
 //│ Assertion failed
 //│ 

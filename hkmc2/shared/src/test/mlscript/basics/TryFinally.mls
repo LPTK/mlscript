@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 
 try 42 finally print("done")
 //│ > done

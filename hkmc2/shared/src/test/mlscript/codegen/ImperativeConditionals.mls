@@ -12,7 +12,7 @@ if x < 0 do set x = 0
 fun f(x) =
   if x < 0 return 0
   Math.sqrt(x)
-//│ ╔══[PARSE ERROR] Unexpected 'return' keyword here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'return' keyword
 //│ ║  l.+2: 	  if x < 0 return 0
 //│ ╙──      	           ^^^^^^
 //│ ╔══[COMPILATION ERROR] Unrecognized term split (integer literal)
@@ -25,9 +25,12 @@ fun hasZeroElement(xs) =
     Cons(0, tl) return true
     Cons(hd, tl) do set xs = tl
     Nil return false
-//│ ╔══[PARSE ERROR] Unexpected 'return' keyword here
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'return' keyword
 //│ ║  l.+3: 	    Cons(0, tl) return true
 //│ ╙──      	                ^^^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'return' keyword
+//│ ║  l.+5: 	    Nil return false
+//│ ╙──      	        ^^^^^^
 //│ ╔══[COMPILATION ERROR] Unrecognized pattern split (integer literal).
 //│ ║  l.+3: 	    Cons(0, tl) return true
 //│ ╙──      	         ^
@@ -40,5 +43,24 @@ fun hasZeroElement(xs) =
 //│ ╟── This branch is unreachable.
 //│ ║  l.+3: 	    Cons(0, tl) return true
 //│ ╙──      	            ^^
+//│ ╔══[COMPILATION ERROR] Unrecognized pattern split (identifier).
+//│ ║  l.+5: 	    Nil return false
+//│ ╙──      	    ^^^
+//│ ╔══[WARNING] This catch-all clause makes the following branches unreachable.
+//│ ║  l.+3: 	    Cons(0, tl) return true
+//│ ║        	         ^
+//│ ╟── This branch is unreachable.
+//│ ║  l.+2: 	  while xs is
+//│ ║        	        ^^^^^
+//│ ║  l.+3: 	    Cons(0, tl) return true
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║  l.+4: 	    Cons(hd, tl) do set xs = tl
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── This branch is unreachable.
+//│ ║  l.+5: 	    Nil return false
+//│ ╙──      	    ^^^
+//│ ╔══[COMPILATION ERROR] Name not found: Cons
+//│ ║  l.+4: 	    Cons(hd, tl) do set xs = tl
+//│ ╙──      	    ^^^^
 
 

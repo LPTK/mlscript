@@ -2,6 +2,8 @@
 :js
 :qq
 
+#lang(0.3.x)
+
 :silent
 import "../../mlscript-compile/Term.mls"
 

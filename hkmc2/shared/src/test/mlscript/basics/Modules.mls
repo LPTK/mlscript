@@ -6,15 +6,18 @@ module Foo
 
 :pe
 module Foo with
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found end of input instead
+//│ ╔══[PARSE ERROR] Expected suite after 'with' keyword
 //│ ║  l.+1: 	module Foo with
 //│ ╙──      	               ^
 
-:e
+:pe
 module Foo with val x = 1
-//│ ╔══[COMPILATION ERROR] Illegal body of module definition (should be a block; found term definition).
+//│ ╔══[PARSE ERROR] Unexpected 'val' keyword at the start of an expression
 //│ ║  l.+1: 	module Foo with val x = 1
-//│ ╙──      	                ^^^^^^^^^
+//│ ╙──      	                ^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	module Foo with val x = 1
+//│ ╙──      	                    ^
 
 :e
 Foo.x

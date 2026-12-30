@@ -4,15 +4,15 @@
 // `class` can name an ordinary record field on a receiver with a structural interface.
 
 :expect 3
-fun read(box: {class: Int}) = box.class
-read({class: 3})
+fun read(box: {id"class": Int}) = box.class
+read({id"class": 3})
 //│ = 3
 
 :expect 4
-fun increment(box: {mut class: Int}) =
+fun increment(box: {mut id"class": Int}) =
   set box.class = box.class + 1
   box.class
-increment({mut class: 3})
+increment({mut id"class": 3})
 //│ = 4
 
 // Escaped selections on a dynamic receiver use the same field lookup.
@@ -20,7 +20,7 @@ increment({mut class: 3})
 fun update(box: dyn) =
   set box.id"class" = box.id"cl\u0061ss" + 1
   box.id"class"
-update({mut class: 4})
+update({mut id"class": 4})
 //│ = 5
 
 

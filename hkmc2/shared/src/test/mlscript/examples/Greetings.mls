@@ -1,5 +1,7 @@
 :.
 
+#lang(0.3.x)
+
 
 fun greet(name: Str, greeting?: Str) =
   (if greeting is null then "Hello, " else greeting + ", ") + name

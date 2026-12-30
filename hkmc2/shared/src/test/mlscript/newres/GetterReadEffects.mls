@@ -52,7 +52,7 @@ fun test() =
   Object.defineProperty(box, "value", (get: () =>
     set calls += 1
     42))
-  box!value
+  box.("value")
   calls
 test()
 //│ = 1

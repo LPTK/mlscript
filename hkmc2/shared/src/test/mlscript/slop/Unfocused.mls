@@ -97,7 +97,7 @@ fun earlyChecked(x) = if x is @compile Checked as result then result
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+2: 	@refocus pattern Checked = Count >> Checked | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 
@@ -175,22 +175,22 @@ if Box(0) is @compile Ordinary as result then result
 @refocus @unfocused pattern Both = Count >> Both | _
 //│ ╔══[COMPILATION ERROR] `@refocus` and `@unfocused` cannot be used together.
 //│ ║  l.+1: 	@refocus @unfocused pattern Both = Count >> Both | _
-//│ ╙──      	^^^^^^^^
+//│ ╙──      	 ^^^^^^^
 
 :e
 @unfocused @naiveMatching pattern Neither = Count >> Neither | _
 //│ ╔══[COMPILATION ERROR] `@unfocused` and `@naiveMatching` cannot be used together.
 //│ ║  l.+1: 	@unfocused @naiveMatching pattern Neither = Count >> Neither | _
-//│ ╙──      	^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^
 
 :e
 fun misplaced(x) = x is @unfocused Counting
 //│ ╔══[COMPILATION ERROR] Place `@unfocused` on the pattern definition.
 //│ ║  l.+1: 	fun misplaced(x) = x is @unfocused Counting
-//│ ╙──      	                        ^^^^^^^^^^
+//│ ╙──      	                         ^^^^^^^^^
 
 :w
 @unfocused fun other(x) = x
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@unfocused fun other(x) = x
-//│ ╙──      	^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^

@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 
 // Empty braces denote a fresh record; Unit is written `()`.
 

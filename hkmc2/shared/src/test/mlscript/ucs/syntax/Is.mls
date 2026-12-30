@@ -12,6 +12,6 @@ x
   is A
   is B
 //│ Parsed:
-//│ 	OpSplit(Ident(x),List(InfixApp(SplitPoint(),Keywrd(keyword 'is'),Ident(A)), InfixApp(SplitPoint(),Keywrd(keyword 'is'),Ident(B))))
+//│ 	InfixApp(InfixApp(Ident(x),Keywrd(keyword 'is'),Ident(A)),Keywrd(keyword 'is'),Ident(B))
 
 

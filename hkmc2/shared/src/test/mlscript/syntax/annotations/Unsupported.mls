@@ -2,6 +2,8 @@
 :js
 // The annotations for the following expressions are not supported for now.
 
+#lang(0.3.x)
+
 object debug
 
 import "../../../mlscript-compile/StrOps.mls"

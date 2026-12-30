@@ -8,7 +8,7 @@
 class Expr
   constructor Lit(n: Int)
   constructor Add(lhs: Expr, rhs: Expr)
-//│ ╔══[PARSE ERROR] Expected end of input; found indented block instead
+//│ ╔══[PARSE ERROR] Expected a comma or newline before indented block
 //│ ║  l.+2: 	  constructor Lit(n: Int)
 //│ ╙──      	^^
 
@@ -32,9 +32,12 @@ type Expr = Lit | Add
 enum Expr =
   | Lit(n: Int)
   | Add(lhs: Expr, rhs: Expr)
-//│ ╔══[COMPILATION ERROR] Unrecognized definitional assignment left-hand side: juxtaposition
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
 //│ ║  l.+1: 	enum Expr =
-//│ ╙──      	^^^^^^^^^
+//│ ╙──      	     ^^^^
+//│ ╔══[COMPILATION ERROR] Name not found: enum
+//│ ║  l.+1: 	enum Expr =
+//│ ╙──      	^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 

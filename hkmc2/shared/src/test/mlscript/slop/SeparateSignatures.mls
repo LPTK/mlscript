@@ -1,5 +1,7 @@
 :.
 
+#lang(0.3.x)
+
 // A signature written apart from its definition must precede it.
 // A bodiless declaration written after its definition is reported and ignored.
 

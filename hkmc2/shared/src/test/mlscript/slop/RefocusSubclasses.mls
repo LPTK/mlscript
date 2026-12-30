@@ -45,7 +45,7 @@ let derived = Derived(0)
 @refocus pattern CheckedSearches = Search >> CheckedSearches | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern CheckedSearches = Search >> CheckedSearches | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Derived` pattern.
 
@@ -76,5 +76,5 @@ let wrapped = Wrapped(5)
 @refocus pattern CheckedWalks = Walk >> CheckedWalks | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern CheckedWalks = Walk >> CheckedWalks | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A value may match the recursive alternatives through both `Wrapped` and `Base`.

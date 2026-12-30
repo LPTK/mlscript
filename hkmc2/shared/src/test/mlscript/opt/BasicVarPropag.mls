@@ -322,8 +322,8 @@ print(res)
 :soir
 let res
 if maybe do
-    locally(let y = hide(1) in { res = y })
-  else ???
+  locally(let y = hide(1) in { res = y })
+else ???
 print(res)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let scrut;
@@ -360,8 +360,8 @@ print(res)
 :soir
 let res
 if maybe do
-    locally(let y = hide(1) in { res = y })
-  else ???
+  locally(let y = hide(1) in { res = y })
+else ???
 hide of print(res)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let scrut, tmp;

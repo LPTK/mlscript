@@ -2,6 +2,7 @@
 
 
 // An `Int32`-annotated `val` binds the unboxed result; `ref.i31` boxes it back into a reference.
+#lang(0.3.x)
 val k: Int32 = wasm.i32.const(1)
 wasm.ref.i31(k)
 //│ Wasm result:

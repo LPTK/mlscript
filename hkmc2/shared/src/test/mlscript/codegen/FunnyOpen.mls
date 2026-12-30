@@ -22,7 +22,7 @@ pipee
 :pe
 :e
 Mod.|>>
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found end of input instead
+//│ ╔══[PARSE ERROR] Expected operand after operator
 //│ ║  l.+1: 	Mod.|>>
 //│ ╙──      	       ^
 //│ ╔══[COMPILATION ERROR] Name not found: .|>>

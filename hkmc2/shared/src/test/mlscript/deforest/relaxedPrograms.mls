@@ -78,7 +78,7 @@ let r =
   value: 1
 if AA(1) is
   AA(x) then
-    x + r!a
+    x + r.("a")
 //│ deforest > >>> fusing >>>
 //│ deforest > AA¹(1) ->
 //│ deforest > 	match: scrut³
@@ -92,7 +92,7 @@ if AA(1) is
 if AA(1) is
   AA(x) then
     let xs = [0, 1]
-    x + xs!1
+    x + xs.("1")
 //│ deforest > >>> fusing >>>
 //│ deforest > AA¹(1) ->
 //│ deforest > 	match: scrut⁴

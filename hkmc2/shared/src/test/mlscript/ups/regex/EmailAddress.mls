@@ -139,7 +139,7 @@ fun parseEmails(input) =
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-parseEmails(emails.join(",")) Iter.fromStack() Iter.toArray()
+parseEmails(emails.join(",")) |. Iter.fromStack() |. Iter.toArray()
 //│ = [
 //│   "example@example.com",
 //│   "john.doe@guardian.co.uk",

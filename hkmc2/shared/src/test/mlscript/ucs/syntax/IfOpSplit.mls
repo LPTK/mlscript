@@ -23,30 +23,15 @@ if x >
 
 // * This is an error because the two split branches would bind differently to the common prefix
 :pe
-:e
+:parseOnly
 if 1 + 2
   * 3 then 0
   + 4 then 0
-//│ ╔══[PARSE ERROR] Operator cannot be used inside this operator split
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
 //│ ║  l.+3: 	  + 4 then 0
-//│ ║        	  ^
-//│ ╟── as it has lower precedence than the splitting operator here
-//│ ║  l.+2: 	  * 3 then 0
 //│ ╙──      	  ^
-//│ ╔══[PARSE ERROR] Unexpected 'then' keyword in this operator split inner position
-//│ ║  l.+3: 	  + 4 then 0
-//│ ║        	      ^^^^
-//│ ╟── Note: the operator split starts here
-//│ ║  l.+2: 	  * 3 then 0
-//│ ╙──      	  ^
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
-//│ ║  l.+1: 	if 1 + 2
-//│ ║        	       ^
-//│ ║  l.+2: 	  * 3 then 0
-//│ ║        	^^^^^^^^^^^^
-//│ ║  l.+3: 	  + 4 then 0
-//│ ╙──      	^^^^^
-//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),OpApp(IntLit(1),Ident(+),List(OpSplit(IntLit(2),List(InfixApp(OpApp(SplitPoint(),Ident(*),List(IntLit(3))),Keywrd(keyword 'then'),IntLit(0)), Error())))))
 
 if 1 + 2
   * 3 then 0
@@ -66,16 +51,19 @@ if (1 + 2)
 //│ = 1
 
 
-:e
+:pe
+:parseOnly
 if 1 + 2
   * 3 then 0
   then 0
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
-//│ ║  l.+2: 	  * 3 then 0
-//│ ║        	           ^
+//│ ╔══[PARSE ERROR] Expected an operator or branch clause here
 //│ ║  l.+3: 	  then 0
-//│ ╙──      	^^^^^^^^
-//│ ═══[RUNTIME ERROR] Error: match error
+//│ ╙──      	  ^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before literal
+//│ ║  l.+3: 	  then 0
+//│ ╙──      	       ^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),OpApp(IntLit(1),Ident(+),List(OpSplit(IntLit(2),List(InfixApp(OpApp(SplitPoint(),Ident(*),List(IntLit(3))),Keywrd(keyword 'then'),IntLit(0)), Error())))))
 
 
 if x

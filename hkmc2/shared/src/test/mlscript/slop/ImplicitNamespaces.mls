@@ -334,7 +334,7 @@ fun annotated() =
   first() + second()
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+3: 	  @Custom(1)
-//│ ╙──      	  ^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+5: 	  @Plain
-//│ ╙──      	  ^^^^^^
+//│ ╙──      	   ^^^^^

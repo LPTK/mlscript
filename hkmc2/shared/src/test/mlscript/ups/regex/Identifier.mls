@@ -5,7 +5,7 @@ open annotations.{ * }
 
 private fun check(pred, what) = Array.from(length: 10).forEach of (_, i, _) =>
   let n = i.toString()
-  print of n, (if pred(n) then "is" else "is not"), what
+  print(n, (if pred(n) then "is" else "is not"), what)
 
 pattern Zero = "0"
 
@@ -21,7 +21,7 @@ pattern Binary = "0" | "1"
 // containing one is absorbed into the automaton-backed `Str` head instead.)
 fun isBinary(x) = x is @compile Binary
 
-check of isBinary, "binary"
+check(isBinary, "binary")
 //│ > 0 is binary
 //│ > 1 is binary
 //│ > 2 is not binary
@@ -53,7 +53,7 @@ pattern Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
 
 fun isDigit(x) = x is @compile Digit
 
-check of isDigit, "digit"
+check(isDigit, "digit")
 //│ > 0 is digit
 //│ > 1 is digit
 //│ > 2 is digit

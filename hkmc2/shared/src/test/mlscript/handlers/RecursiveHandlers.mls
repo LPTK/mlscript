@@ -52,9 +52,9 @@ h.'write(2)
 //│ = [1, [2, ()]]
 
 handle h = Object with
-  fun write(x)(k) = enterHandleBlock of this, () =>
+  fun write(x)(k) = enterHandleBlock(this, () =>
     if x < 10 do this.'write(10)
-    [x, k(())]
+    [x, k(())])
 h.'write(1)
 h.'write(2)
 //│ = [10, [1, [10, [2, ()]]]]

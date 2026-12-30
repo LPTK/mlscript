@@ -6,7 +6,7 @@
 @config(tailRecOpt: false) "hi"
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@config(tailRecOpt: false) "hi"
-//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║        	 ^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── This annotation is not supported on string literal terms.
 //│ ║  l.+1: 	@config(tailRecOpt: false) "hi"
 //│ ╙──      	                           ^^^^

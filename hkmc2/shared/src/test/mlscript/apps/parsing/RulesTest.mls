@@ -106,10 +106,10 @@ print of Rules.declRule.display
 //│ >   | "#" <ident> <term>
 
 Rules.syntaxKinds
-  Iter.mapping of (entry: [Str, {display: Str}]) =>
+  |. Iter.mapping of (entry: [Str, {display: Str}]) =>
     if entry is [name, rule] then rule.display
-  Iter.joined("\n")
-  print()
+  |. Iter.joined("\n")
+  |. print()
 //│ > <let-bindings> ::= <term> "=" <term> ["and" <let-bindings>]
 //│ > <simple-matching> ::= <term> "->" <term> ["|" <simple-matching>]
 //│ > <pattern-list> ::= <term> <pattern-list>

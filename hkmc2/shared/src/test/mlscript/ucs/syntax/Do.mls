@@ -130,7 +130,7 @@ Some(1) is
   Some of [process, rest] do "hi"
 //│ ╔══[COMPILATION ERROR] Unrecognized pattern (infix operator 'do').
 //│ ║  l.+2: 	  Some of [process, rest] do "hi"
-//│ ╙──      	          ^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ = true
 
 

@@ -14,10 +14,17 @@ if x else z
 //│ ╙──      	          ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
+:pe
 :e
 fun f(x, z) =
   if x
     else z
+//│ ╔══[PARSE ERROR] Unexpected 'else' keyword at the start of an expression
+//│ ║  l.+3: 	    else z
+//│ ╙──      	    ^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+3: 	    else z
+//│ ╙──      	         ^
 //│ ╔══[COMPILATION ERROR] Unrecognized term split (identifier)
 //│ ║  l.+2: 	  if x
 //│ ╙──      	     ^
@@ -50,14 +57,11 @@ if
 //│ ╔══[COMPILATION ERROR] Unrecognized term split (true literal)
 //│ ║  l.+3: 	  and true
 //│ ╙──      	      ^^^^
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'do' here
+//│ ╔══[COMPILATION ERROR] Expected a body for let bindings in expression position
 //│ ║  l.+4: 	  let x = 1
-//│ ║        	          ^
+//│ ║        	      ^^^^^
 //│ ║  l.+5: 	  and true do
-//│ ║        	^^^^^^^^^^^^^
-//│ ║  l.+6: 	    print("ok")
-//│ ╙──      	^^^^^^^^^^^^^^^
-//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ ╙──      	^^^^^^^^^^
 
 // ——— ——— ———
 

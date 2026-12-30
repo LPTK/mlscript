@@ -119,7 +119,7 @@ while i < n do
 fun sumOf(x, idx, acc) =
   if idx == 0 then acc
   else 
-    sumOf(x, idx - 1, acc + x![idx]())
+    sumOf(x, idx - 1, acc + x.(idx)())
 sumOf(x, n - 1, 0)
 
 // Check that spreads are compiled correctly
@@ -423,7 +423,7 @@ module A with
     f
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+4: 	    @tailcall f
-//│ ║        	    ^^^^^^^^^
+//│ ║        	     ^^^^^^^^
 //│ ╟── This annotation is not supported on selection terms.
 //│ ║  l.+4: 	    @tailcall f
 //│ ╙──      	              ^

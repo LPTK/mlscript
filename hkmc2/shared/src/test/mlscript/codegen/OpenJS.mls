@@ -6,7 +6,7 @@ open console.{ log }
 open Math.{ pow }
 
 
-log(123 pow(2))
+log(123 |. pow(2))
 //│ > 15129
 
 

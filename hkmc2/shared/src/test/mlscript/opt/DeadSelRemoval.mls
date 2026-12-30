@@ -19,11 +19,11 @@ do
 
 
 :expect 123
-scope.locally of {
+scope.locally({
   val x = 1
   val y = print(2)
   123
-}
+})
 //│ > 2
 //│ = 123
 

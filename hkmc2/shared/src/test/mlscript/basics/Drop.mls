@@ -13,7 +13,7 @@ drop id(2 + 2)
 :sjs
 drop { a: 0, b: 1 }
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ let a, b, tmp, tmp1; set a = 0; set tmp = { "a": a }; set b = 1; set tmp1 = { "b": b }; return ()
+//│ let a, b, tmp; set a = 0; set b = 1; set tmp = { "a": a, "b": b }; return ()
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ return runtime.Unit
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -39,10 +39,9 @@ do
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
 //│ PrefixApp:
 //│   kw = Keywrd of keyword 'drop'
-//│   rhs = Ident of "id"
-//│ PrefixApp:
-//│   kw = Keywrd of keyword 'drop'
-//│   rhs = Ident of "id"
+//│   rhs = Block of Ls of
+//│     Ident of "id"
+//│     Ident of "id"
 //│ PrefixApp:
 //│   kw = Keywrd of keyword 'do'
 //│   rhs = Block of Ls of

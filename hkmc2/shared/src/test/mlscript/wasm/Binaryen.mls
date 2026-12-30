@@ -7,7 +7,7 @@
 import "binaryen"
 // `Features.All` is load-bearing here - see the regression test at the end of this file.
 fun compileWatToWasm(wat) = 
-  let mod = binaryen.parseText of wat, binaryen.Features.All
+  let mod = binaryen.parseText(wat, binaryen.Features.All)
   Predef.js_assert of mod.validate()
   val modBuf = mod.emitBinary()
   mod.dispose()
@@ -38,7 +38,7 @@ let wasmMod = compileWatToWasm of
                         (struct.get $Foo $r 
                             (local.get $tmp)))))))
     """
-let inst = instantiateWasm of wasmMod, {}
+let inst = instantiateWasm(wasmMod, {})
 inst.exports.main() |> print
 //│ > 3
 
@@ -47,7 +47,8 @@ inst.exports.main() |> print
 let mod = new! binaryen.Module()
 mod.setFeatures(binaryen.Features.All)
 let fooTb = new! binaryen.TypeBuilder(1)
-fooTb.setStructType of 0, tuple of
+fooTb.setStructType of
+  0, tuple of
     {
       "type": binaryen.i32
       packedType: binaryen.notPacked
@@ -67,7 +68,8 @@ mod.addFunction of
   mod.block of
     null
     tuple of
-      mod.local.set of 0,
+      mod.local.set of
+        0
         mod.struct.new of
           tuple of
             mod.i32.const(1)
@@ -75,21 +77,23 @@ mod.addFunction of
               mod.i32.const of 2
           foo
       mod.i32.add of
-        mod.struct.get of 0,
+        mod.struct.get of
+          0
           mod.local.get(0, foo)
           foo
           false
         mod.i31.get_s of
-          mod.struct.get of 1,
+          mod.struct.get of
+            1
             mod.local.get(0, foo)
             foo
             false
     binaryen.i32
-mod.addFunctionExport of "main", "main"
+mod.addFunctionExport("main", "main")
 Predef.js_assert of mod.validate()
 let wasmMod = mod.emitBinary()
 mod.dispose()
-let inst = instantiateWasm of wasmMod, {}
+let inst = instantiateWasm(wasmMod, {})
 inst.exports.main() |> print
 //│ > 3
 

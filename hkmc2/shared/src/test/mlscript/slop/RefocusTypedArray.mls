@@ -35,7 +35,7 @@ pattern Run = Step >> Run | _
 @refocus pattern Forced = Step >> Forced | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Forced = Step >> Forced | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 

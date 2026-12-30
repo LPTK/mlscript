@@ -16,7 +16,7 @@ let arr = [
 {=> Iter.joined(_, "")} of arr
 //│ = "0123"
 
-arr Iter.joined("")
+arr |. Iter.joined("")
 //│ = "0123"
 
 [1, 2, 3] |. Iter.mapping(=> _ + 1)
@@ -95,7 +95,7 @@ mkStr of
 //│ 
 //│ = "01"
 
-let xs = [1, 2, 3] Iter.mapping(=> _ + "!" !> print)
+let xs = [1, 2, 3] |. Iter.mapping(=> _ + "!" !> print)
 //│ xs = IterableImpl(_)
 
 // Note: spreads can be effectful!

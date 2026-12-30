@@ -5,9 +5,12 @@
 
 
 get foo = 123
-//│ ╔══[COMPILATION ERROR] Unrecognized definitional assignment left-hand side: juxtaposition
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
 //│ ║  l.+1: 	get foo = 123
-//│ ╙──      	^^^^^^^
+//│ ╙──      	    ^^^
+//│ ╔══[COMPILATION ERROR] Name not found: get
+//│ ║  l.+1: 	get foo = 123
+//│ ╙──      	^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 

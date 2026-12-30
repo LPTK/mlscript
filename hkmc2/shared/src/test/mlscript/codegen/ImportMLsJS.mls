@@ -23,10 +23,10 @@ Option.isDefined(Option.None)
 //│ = false
 
 
-(new! Option.Some(1)) Option.isDefined()
+(new! Option.Some(1)) |. Option.isDefined()
 //│ = true
 
-Option.None Option.isDefined()
+Option.None |. Option.isDefined()
 //│ = false
 
 

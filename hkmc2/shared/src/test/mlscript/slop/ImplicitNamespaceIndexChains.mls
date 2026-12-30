@@ -35,5 +35,5 @@ fun checkedIndex(i: Int) =
 
 // Dynamic accesses forward the probe of their prefix too.
 :expect 3
-color(.Palette![0])
+color(.Palette.(0))
 //│ = 3

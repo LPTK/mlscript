@@ -134,7 +134,7 @@ g(f, 1)(2) + g(h, 3)(4)
 fun h(x) = @affine(1) y => x + y
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	fun h(x) = @affine(1) y => x + y
-//│ ║        	           ^^^^^^^^^^
+//│ ║        	            ^^^^^^^^^
 //│ ╟── This annotation is not supported on function literal terms.
 //│ ║  l.+1: 	fun h(x) = @affine(1) y => x + y
 //│ ╙──      	                      ^^^^^^^^^^
@@ -145,7 +145,7 @@ fun h(x) = @affine(1) y => x + y
 @affine(0) val v = 1
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@affine(0) val v = 1
-//│ ╙──      	^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^
 //│ eta-expansion > >>> eta-expansion targets shapes >>>
 //│ eta-expansion > <<< eta-expansion targets shapes <<<
 //│ v = 1
@@ -154,7 +154,7 @@ fun h(x) = @affine(1) y => x + y
 fun h(x) = @affine(0) x
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	fun h(x) = @affine(0) x
-//│ ║        	           ^^^^^^^^^^
+//│ ║        	            ^^^^^^^^^
 //│ ╟── This annotation is not supported on reference terms.
 //│ ║  l.+1: 	fun h(x) = @affine(0) x
 //│ ╙──      	                      ^

@@ -9,7 +9,7 @@ open FingerTreeList.{ * }
 let xs = FingerTreeList.mk(1,2,3)
 //│ xs = [1, 2, 3]
 
-let ys = concat(xs, xs) concat(xs)
+let ys = concat(xs, xs) |. concat(xs)
 //│ ys = [1, 2, 3, 1, 2, 3, 1, 2, 3]
 
 ys |> ith(-1)
@@ -71,11 +71,11 @@ LazyFingerTree.equals(ys, [...ys])
 let zs = ys ++ ys
 
 :expect true
-zs FingerTreeList.isFingerTree()
+zs |. FingerTreeList.isFingerTree()
 //│ = true
 
 :expect true
-[...zs] Array.isArray()
+[...zs] |. Array.isArray()
 //│ = true
 
 fun mkRange(start, end) =
@@ -101,12 +101,12 @@ if xs is
   [a, ...ls] then [a, ls]
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let element0$;
-//│ if (runtime.Tuple.isArrayLike(xs2) && xs2.length >= 1) {
-//│   let xs3, inlinedVal15, tmp28;
-//│   element0$ = runtime.Tuple.get(xs2, 0);
-//│   xs3 = xs2;
-//│   tmp28 = xs3.length - 0;
-//│   inlinedVal15 = runtime.safeCall(xs3.slice(1, tmp28));
+//│ if (runtime.Tuple.isArrayLike(xs1) && xs1.length >= 1) {
+//│   let xs2, inlinedVal15, tmp25;
+//│   element0$ = runtime.Tuple.get(xs1, 0);
+//│   xs2 = xs1;
+//│   tmp25 = xs2.length - 0;
+//│   inlinedVal15 = runtime.safeCall(xs2.slice(1, tmp25));
 //│   return globalThis.Object.freeze([
 //│     element0$,
 //│     inlinedVal15
@@ -140,19 +140,19 @@ fun popByIndex(start, end, acc, lft: Indexable) =
 //│ let popByIndex;
 //│ popByIndex = function popByIndex(start, end, acc, lft) {
 //│   loopLabel: while (true) {
-//│     let scrut, tmp28, tmp29, tmp30;
+//│     let scrut, tmp25, tmp26, tmp27;
 //│     scrut = start >= end;
 //│     if (scrut === true) {
 //│       return acc
 //│     }
-//│     tmp28 = start + 1;
-//│     tmp29 = runtime.safeCall(lft.at(start /* as! Int */));
-//│     tmp30 = globalThis.Object.freeze([
+//│     tmp25 = start + 1;
+//│     tmp26 = runtime.safeCall(lft.at(start /* as! Int */));
+//│     tmp27 = globalThis.Object.freeze([
 //│       ...acc,
-//│       tmp29
+//│       tmp26
 //│     ]);
-//│     start = tmp28;
-//│     acc = tmp30;
+//│     start = tmp25;
+//│     acc = tmp27;
 //│     continue loopLabel;
 //│   }
 //│ };

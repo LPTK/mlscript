@@ -18,9 +18,12 @@ print of
   open Predef.{ * }
   let x = 1
   x + 1
-//│ ╔══[COMPILATION ERROR] Illegal position for 'open' statement.
+//│ ╔══[PARSE ERROR] Unexpected 'open' keyword at the start of an expression
 //│ ║  l.+2: 	  open Predef.{ * }
-//│ ╙──      	  ^^^^^^^^^^^^^^^^^
+//│ ╙──      	  ^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+2: 	  open Predef.{ * }
+//│ ╙──      	       ^^^^^^
 //│ ╔══[COMPILATION ERROR] Expected a body for let bindings in expression position
 //│ ║  l.+3: 	  let x = 1
 //│ ╙──      	      ^^^^^

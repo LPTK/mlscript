@@ -64,7 +64,7 @@ fun shadowed() =
   inner(3)
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+3: 	  @noInline
-//│ ╙──      	  ^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^
 
 // A known application head is enough; its argument need not have a value shape.
 :w
@@ -75,7 +75,7 @@ fun customAnnotation(arg) =
   inner()
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+3: 	  @Custom(arg)
-//│ ╙──      	  ^^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^^
 
 // A declared module's member identity is available before its body completes.
 :w
@@ -86,7 +86,7 @@ fun forwardQualified() =
 module Later { object noInline }
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+2: 	  @Later.noInline
-//│ ╙──      	  ^^^^^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^^^^^
 
 // Nor can an annotation wait for a forward wildcard source or an alias's value.
 :e
@@ -98,7 +98,7 @@ fun forwardWildcard() =
 module Future { object noInline }
 //│ ╔══[COMPILATION ERROR] Resolution error in wildcard-import reference
 //│ ║  l.+3: 	  @noInline
-//│ ║        	  ^^^^^^^^^
+//│ ║        	   ^^^^^^^^
 //│ ╙── An annotation's main symbol must be uniquely known when the annotation is elaborated.
 
 :e
@@ -109,7 +109,7 @@ fun forwardAlias() =
 val alias = Later
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+2: 	  @alias.noInline
-//│ ║        	  ^^^^^^^^^^^^^^^
+//│ ║        	   ^^^^^^^^^^^^^^
 //│ ╙── An annotation's main symbol must be uniquely known when the annotation is elaborated.
 //│ alias = class Later { noInline: noInline }
 
@@ -125,7 +125,7 @@ fun ambiguousAnnotation() =
   inner(8)
 //│ ╔══[COMPILATION ERROR] Resolution error in wildcard-import reference
 //│ ║  l.+6: 	  @marker
-//│ ║        	  ^^^^^^^
+//│ ║        	   ^^^^^^
 //│ ╙── An annotation's main symbol must be uniquely known when the annotation is elaborated.
 
 // A late candidate must not silently invalidate an already recognized annotation.
@@ -139,5 +139,5 @@ fun lateAmbiguity() =
 module Last { object noInline }
 //│ ╔══[COMPILATION ERROR] Resolution error in wildcard-import reference
 //│ ║  l.+4: 	  @noInline
-//│ ║        	  ^^^^^^^^^
+//│ ║        	   ^^^^^^^^
 //│ ╙── An annotation's main symbol must be uniquely known when the annotation is elaborated.

@@ -299,7 +299,7 @@ fun firstInputOnly(xs: Array[in Int]) = xs.[0].length
 fun secondInputOnly(xs: Array[in Str]) = xs.[0].length
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	fun firstInputOnly(xs: Array[in Int]) = xs.[0].length
-//│ ║        	                                          ^^^^^^^^^^^
+//│ ║        	                                        ^^^^^^^^^^^^^
 //│ ╟── Value with an empty interface does not contain member 'length'
 //│ ╟── Only an input bound appears here.
 //│ ║  l.+1: 	fun firstInputOnly(xs: Array[in Int]) = xs.[0].length
@@ -307,7 +307,7 @@ fun secondInputOnly(xs: Array[in Str]) = xs.[0].length
 //│ ╙── Values read through it have no output bound more specific than 'Any'.
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+2: 	fun secondInputOnly(xs: Array[in Str]) = xs.[0].length
-//│ ║        	                                           ^^^^^^^^^^^
+//│ ║        	                                         ^^^^^^^^^^^^^
 //│ ╟── Value with an empty interface does not contain member 'length'
 //│ ╟── Only an input bound appears here.
 //│ ║  l.+2: 	fun secondInputOnly(xs: Array[in Str]) = xs.[0].length

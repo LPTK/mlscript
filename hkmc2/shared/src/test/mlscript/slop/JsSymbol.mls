@@ -84,7 +84,7 @@ class Renamed extends Base {
 //│ ╙──      	                             ^^^^^^^^^^^^^^^^^^^^
 //│ ╔══[COMPILATION ERROR] Member 'other' is marked 'override' but overrides no inherited member
 //│ ║  l.+2: 	  @jsSymbol(Keys.first) override fun other() = 0
-//│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
@@ -205,7 +205,7 @@ private fun shadowed() =
 shadowed()
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+4: 	    @jsSymbol(Keys.first) fun read() = 52
-//│ ╙──      	    ^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	     ^^^^^^^^^^^^^^^^^^^^
 //│ = 52
 
 // An escaping instance can't refer back to the local key.
@@ -531,7 +531,7 @@ let plain = new Plain
 [plain.value, plain.("value")]
 //│ ╔══[WARNING] Only public methods may use @jsSymbol.
 //│ ║  l.+2: 	  @jsSymbol(Symbol.iterator) val value = 19
-//│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ = [19, 19]
 //│ plain = Plain { value: 19 }
 
@@ -599,6 +599,6 @@ readEntry({(Keys.second): 73, tag: 0})
 class KeyedParent { @jsSymbol(Keys.second) fun id"class"() = 48 }
 object KeyedChild extends KeyedParent
 let child = KeyedChild
-[child.class(), child.(Keys.second)(), KeyedChild.class === child!constructor]
+[child.class(), child.(Keys.second)(), KeyedChild.class === child.("constructor")]
 //│ = [48, 48, true]
 //│ child = KeyedChild

@@ -10,7 +10,7 @@ import "../../../mlscript-compile/apps/parsing-web-demo/Examples.mls"
 val examples = (Examples.examples |> MutMap.values).sort of
   (a: Examples.Example, b: Examples.Example) => a.name.localeCompare(b.name)
 
-examples Iter.each of (entry: Examples.Example) =>
+examples |. Iter.each of (entry: Examples.Example) =>
   print of "Testing example: " + entry.name
   Test.example of entry.source
 //│ > Testing example: Extensible Syntax

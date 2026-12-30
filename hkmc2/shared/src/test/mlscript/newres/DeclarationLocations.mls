@@ -102,10 +102,10 @@ module Pair with
   fun make(a) = Pair(a, 0)
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@note
-//│ ╙──      	^^^^^
+//│ ╙──      	 ^^^^
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@note
-//│ ╙──      	^^^^^
+//│ ╙──      	 ^^^^
 
 :e
 Pair(1)

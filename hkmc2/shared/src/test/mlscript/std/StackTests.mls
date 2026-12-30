@@ -26,7 +26,7 @@ let s12 = s1 ::: s2
 @unsafe set s12.tail = Nil
 
 :expect false
-s12.tail isEmpty()
+s12.tail |. isEmpty()
 //│ = false
 
 
@@ -38,17 +38,17 @@ zip of Nil
 zip of s1
 //│ = Cons([1], Cons([2], Cons([3], Nil)))
 
-zip of s1, s2
+zip(s1, s2)
 //│ = Cons([1, "a"], Cons([2, "b"], Cons([3, "c"], Nil)))
 
-zip of s1, s3
+zip(s1, s3)
 //│ = Cons([1, true], Cons([2, false], Cons([3], Nil)))
 
-s1 zip(s2)
+s1 |. zip(s2)
 //│ = Cons([1, "a"], Cons([2, "b"], Cons([3, "c"], Nil)))
 
 print of ...
-s1 zip of s2, s3
+s1 |. zip(s2, s3)
 //│ > Cons([1, "a", true], Cons([2, "b", false], Cons([3, "c"], Nil)))
 
 

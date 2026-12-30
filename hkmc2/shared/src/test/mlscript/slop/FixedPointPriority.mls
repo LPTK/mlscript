@@ -85,7 +85,7 @@ WalkAll.lift(pair)
 @refocus pattern CheckedSteps = Step >> CheckedSteps | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern CheckedSteps = Step >> CheckedSteps | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 
@@ -93,5 +93,5 @@ WalkAll.lift(pair)
 @refocus pattern CheckedMoves = Move >> CheckedMoves | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern CheckedMoves = Move >> CheckedMoves | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── Rewriting one child may give another child priority.

@@ -119,7 +119,7 @@ fun indexed(xs) = xs.[0].value
 indexed([{value: 7}])
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	fun indexed(xs) = xs.[0].value
-//│ ║        	                    ^^^^^^^^^^
+//│ ║        	                  ^^^^^^^^^^^^
 //│ ╟── Cannot resolve member 'value' of a value with unknown shape.
 //│ ╟── This array index has no known element shape.
 //│ ║  l.+1: 	fun indexed(xs) = xs.[0].value

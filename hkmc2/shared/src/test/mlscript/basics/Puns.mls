@@ -44,13 +44,10 @@ if r is
   (a: x) then x
 //│ = 1
 
-:e
+:expect 1
 if r is
   a: x then x
-//│ ╔══[COMPILATION ERROR] Unrecognized pattern split (infix operator ':').
-//│ ║  l.+2: 	  a: x then x
-//│ ╙──      	  ^^^^^^^^^^^
-//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ = 1
 
 if 1 is
   (((1))) then true
@@ -91,7 +88,7 @@ foo(:a)
 val =a
 //│ ╔══[COMPILATION ERROR] Expected a valid value definition head; found pun instead
 //│ ║  l.+1: 	val =a
-//│ ╙──      	     ^
+//│ ╙──      	    ^^
 
 let =a
 //│ a = 1

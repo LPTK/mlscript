@@ -2,6 +2,8 @@
 :.
 // :ignore // used to be ON with comment: Lifting should not require scope flattening (which doesn't handle loops)
 
+#lang(0.3.x)
+
 
 let fs = mut []
 //│ fs = []

@@ -103,7 +103,7 @@ fun nestedRhs(a: Public, b: Public) =
 @unsafe fun annotatedFunction(a: Public) = set a.value = 1
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@unsafe fun annotatedFunction(a: Public) = set a.value = 1
-//│ ╙──      	^^^^^^^
+//│ ╙──      	 ^^^^^^
 //│ ╔══[COMPILATION ERROR] Cannot assign to immutable field 'value'
 //│ ║  l.+1: 	@unsafe fun annotatedFunction(a: Public) = set a.value = 1
 //│ ║        	                                                ^^^^^^
@@ -119,7 +119,7 @@ fun shadowed(a: Public) =
   @unsafe set a.value = 1
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+3: 	  @unsafe set a.value = 1
-//│ ║        	  ^^^^^^^
+//│ ║        	   ^^^^^^
 //│ ╟── This annotation is not supported on assignment terms.
 //│ ║  l.+3: 	  @unsafe set a.value = 1
 //│ ╙──      	              ^^^^^^^^^^^

@@ -20,15 +20,12 @@ fun trimStart(str) =
 :e
 fun trimStart(str) =
   if str is (@compile((" " | "\t") ~ rest)) then trimStart(rest) else str
-//│ ╔══[PARSE ERROR] Expected start of expression in this position
+//│ ╔══[PARSE ERROR] Expected term after operator
 //│ ║  l.+2: 	  if str is (@compile((" " | "\t") ~ rest)) then trimStart(rest) else str
-//│ ║        	                                          ^
-//│ ╟── found a lone annotation instead
-//│ ║  l.+2: 	  if str is (@compile((" " | "\t") ~ rest)) then trimStart(rest) else str
-//│ ╙──      	             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙──      	              ^
 //│ ╔══[COMPILATION ERROR] Unrecognized pattern (‹erroneous syntax›).
 //│ ║  l.+2: 	  if str is (@compile((" " | "\t") ~ rest)) then trimStart(rest) else str
-//│ ╙──      	                                          ^
+//│ ╙──      	              ^
 //│ ╔══[COMPILATION ERROR] Name not found: rest
 //│ ║  l.+2: 	  if str is (@compile((" " | "\t") ~ rest)) then trimStart(rest) else str
 //│ ╙──      	                                                           ^^^^

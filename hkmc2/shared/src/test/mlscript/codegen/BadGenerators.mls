@@ -15,7 +15,7 @@ yield 1
 () => 3
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+1: 	@generator
-//│ ║        	^^^^^^^^^^
+//│ ║        	 ^^^^^^^^^
 //│ ╟── This annotation is not supported on function literal terms.
 //│ ║  l.+2: 	() => 3
 //│ ╙──      	^^^^^^^

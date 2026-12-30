@@ -278,7 +278,7 @@ fun bad(x, y ?: Int) = x
 :pe
 :e
 fun bad(x, y ?) = x
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found end of input instead
+//│ ╔══[PARSE ERROR] Expected operand after operator
 //│ ║  l.+1: 	fun bad(x, y ?) = x
 //│ ╙──      	              ^
 //│ ╔══[COMPILATION ERROR] Expected a valid parameter, found operator application
@@ -288,7 +288,7 @@ fun bad(x, y ?) = x
 :pe
 :e
 fun bad(f: (Int, Int ?) -> Int) = f(1)
-//│ ╔══[PARSE ERROR] Expected start of expression in this position; found end of input instead
+//│ ╔══[PARSE ERROR] Expected operand after operator
 //│ ║  l.+1: 	fun bad(f: (Int, Int ?) -> Int) = f(1)
 //│ ╙──      	                      ^
 //│ ╔══[COMPILATION ERROR] Name not found: ?

@@ -5,7 +5,7 @@
 let xs = new Set of [0, 1, 2]
 //│ xs = Set(3) {0, 1, 2}
 
-let xs = new Set of tuple of 0, 1, 2
+let xs = new Set of tuple(0, 1, 2)
 //│ xs = Set(3) {0, 1, 2}
 
 xs.size

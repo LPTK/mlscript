@@ -43,13 +43,13 @@ if Box([0]) is Growing(Change) as output then output
 fun misplaced(x) = x is @refocus Plus
 //│ ╔══[COMPILATION ERROR] Place `@refocus` on the pattern definition.
 //│ ║  l.+1: 	fun misplaced(x) = x is @refocus Plus
-//│ ╙──      	                        ^^^^^^^^
+//│ ╙──      	                         ^^^^^^^
 
 :e
 @refocus pattern CheckedPeel = Unbox >> CheckedPeel | _
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a recursive evaluation context.
 //│ ║  l.+1: 	@refocus pattern CheckedPeel = Unbox >> CheckedPeel | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── This loop would search from the root on every step.
 //│ ║  l.+1: 	@refocus pattern CheckedPeel = Unbox >> CheckedPeel | _
 //│ ╙──      	                               ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -60,7 +60,7 @@ fun misplaced(x) = x is @refocus Plus
 @refocus pattern Once = Change
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a fixed-point pattern definition.
 //│ ║  l.+1: 	@refocus pattern Once = Change
-//│ ╙──      	^^^^^^^^
+//│ ╙──      	 ^^^^^^^
 
 // A sequence selects the string compiler, which must also validate the
 // definition's requirement for a recursive evaluation context.
@@ -68,25 +68,25 @@ fun misplaced(x) = x is @refocus Plus
 @refocus pattern Sequence = "a" ~ "b"
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a fixed-point pattern definition.
 //│ ║  l.+1: 	@refocus pattern Sequence = "a" ~ "b"
-//│ ╙──      	^^^^^^^^
+//│ ╙──      	 ^^^^^^^
 
 :e
 @refocus pattern Alias = Plus
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a fixed-point pattern definition.
 //│ ║  l.+1: 	@refocus pattern Alias = Plus
-//│ ╙──      	^^^^^^^^
+//│ ╙──      	 ^^^^^^^
 
 :e
 @naiveMatching @refocus pattern Contradiction = Step >> Contradiction | _
 //│ ╔══[COMPILATION ERROR] `@refocus` and `@naiveMatching` cannot be used together.
 //│ ║  l.+1: 	@naiveMatching @refocus pattern Contradiction = Step >> Contradiction | _
-//│ ╙──      	               ^^^^^^^^
+//│ ╙──      	                ^^^^^^^
 
 :e
 @refocus pattern WithArg(pattern P) = Context(P) >> WithArg(P) | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern WithArg(pattern P) = Context(P) >> WithArg(P) | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 
@@ -113,14 +113,14 @@ fun fallback(x) = x is @compile Fallback
 @refocus pattern Required = SlowStep >> Required | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Required = SlowStep >> Required | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A step or trailing alternative requires ordinary matching.
 
 :e
 @refocus pattern Unbounded = Growing(Change) >> Unbounded | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Unbounded = Growing(Change) >> Unbounded | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A step or trailing alternative requires ordinary matching.
 
 // Multiple steps and indirect recursion use flat machines.
@@ -135,7 +135,7 @@ pattern Several = Step >> Several | Unbox >> Several | _
 @refocus pattern CheckedSeveral = Step >> CheckedSeveral | Unbox >> CheckedSeveral | _
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a recursive evaluation context.
 //│ ║  l.+1: 	@refocus pattern CheckedSeveral = Step >> CheckedSeveral | Unbox >> CheckedSeveral | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── This loop would search from the root on every step.
 //│ ║  l.+1: 	@refocus pattern CheckedSeveral = Step >> CheckedSeveral | Unbox >> CheckedSeveral | _
 //│ ╙──      	                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -146,7 +146,7 @@ pattern Several = Step >> Several | Unbox >> Several | _
 pattern Second = Unbox >> First | _
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a recursive evaluation context.
 //│ ║  l.+1: 	@refocus pattern First = Step >> Second | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── This loop would search from the root on every step.
 //│ ║  l.+1: 	@refocus pattern First = Step >> Second | _
 //│ ╙──      	                         ^^^^^^^^^^^^^^^^^^
@@ -160,7 +160,7 @@ pattern Second = Unbox >> First | _
 @refocus pattern Partial = Step >> Partial | Box(_)
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Partial = Step >> Partial | Box(_)
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A term this pattern can still rewrite
 //│ ║  l.+1: 	@refocus pattern Partial = Step >> Partial | Box(_)
 //│ ║        	                           ^^^^

@@ -29,10 +29,7 @@ tuple(123, 456)
 :re
 :ge
 123 |> tuple(., 456)
-//│ ╔══[PARSE ERROR] Expected an expression; found period instead
-//│ ║  l.+1: 	123 |> tuple(., 456)
-//│ ╙──      	             ^
-//│ ╔══[PARSE ERROR] Unexpected period here
+//│ ╔══[PARSE ERROR] Unexpected period at the start of an expression
 //│ ║  l.+1: 	123 |> tuple(., 456)
 //│ ╙──      	             ^
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Array' at an unrelated type 'Function'

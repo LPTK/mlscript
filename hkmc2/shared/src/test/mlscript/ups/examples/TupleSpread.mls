@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 // Extract the first and last elements of a list
 pattern FirstLast = ([x, ..._, y] => [x, y])
 

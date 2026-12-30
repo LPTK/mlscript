@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 import "../../mlscript-compile/Rendering.mls"
 
 open Rendering.{ render }

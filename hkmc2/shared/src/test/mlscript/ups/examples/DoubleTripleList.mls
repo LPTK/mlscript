@@ -8,7 +8,7 @@ import "../../../mlscript-compile/Iter.mls"
 
 open Stack.{ * }
 
-fun list(...elements) = elements Iter.toStack()
+fun list(...elements) = elements |. Iter.toStack()
 
 // The example of lists whose length is a multiple of two.
 
@@ -73,7 +73,7 @@ isTripleList of Nil
 let doLog = false
 fun (::) makeObservableCons(x, xs) =
   let cons = new mut Cons(x, xs)
-  let repr = "[" + (cons Iter.fromStack() Iter.joined of ", ") + "]"
+  let repr = "[" + (cons |. Iter.fromStack() |. Iter.joined(", ")) + "]"
   Object.defineProperty of
     cons
     "head"
@@ -104,13 +104,13 @@ let testList = 1 :: 2 :: Nil
 
 withLog of () =>
   // Observe the installed JS getters dynamically; Cons's val reads are pure.
-  testList!head
-  testList!tail
+  testList.("head")
+  testList.("tail")
   ()
 //│ > access the `head` of [1, 2]
 //│ > access the `tail` of [1, 2]
 
-fun list(...elements) = elements Iter.rightFolded of Nil, (::)
+fun list(...elements) = elements |. Iter.rightFolded(Nil, (::))
 
 fun isDoubleTripleList__compiled(xs) = withLog of
   () => xs is @compile DoubleTripleList

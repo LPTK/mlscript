@@ -15,7 +15,7 @@ pattern Unbox = Box(x) => x
 pattern OnBody = @refocus (Step >> OnBody | _)
 //│ ╔══[COMPILATION ERROR] Place `@refocus` on the pattern definition.
 //│ ║  l.+1: 	pattern OnBody = @refocus (Step >> OnBody | _)
-//│ ╙──      	                 ^^^^^^^^
+//│ ╙──      	                  ^^^^^^^
 
 :expect Box(2)
 OnBody.lift(Box(0))
@@ -30,7 +30,7 @@ class Host {
 }
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a definition outside of a class.
 //│ ║  l.+2: 	  @refocus pattern Member = Step >> Member | _
-//│ ╙──      	  ^^^^^^^^
+//│ ╙──      	   ^^^^^^^
 
 // A member of a module can.
 module Space {
@@ -52,7 +52,7 @@ class Outside {
 }
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a definition outside of an object or a module nested in a class, an object or a function.
 //│ ║  l.+3: 	    @refocus pattern Member = Step >> Member | _
-//│ ╙──      	    ^^^^^^^^
+//│ ╙──      	     ^^^^^^^
 
 :e
 object Around {
@@ -62,7 +62,7 @@ object Around {
 }
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a definition outside of an object or a module nested in a class, an object or a function.
 //│ ║  l.+3: 	    @refocus pattern Member = Step >> Member | _
-//│ ╙──      	    ^^^^^^^^
+//│ ╙──      	     ^^^^^^^
 
 :e
 fun spaced(x) = {
@@ -73,7 +73,7 @@ fun spaced(x) = {
 }
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a definition outside of an object or a module nested in a class, an object or a function.
 //│ ║  l.+3: 	    @refocus pattern Member = Step >> Member | _
-//│ ╙──      	    ^^^^^^^^
+//│ ╙──      	     ^^^^^^^
 
 // A member of an object at the top level can, also for an instance of a
 // subclass of the class of the object.
@@ -113,7 +113,7 @@ Both.lift(Box(0))
 @refocus pattern BothFlat = @compile (Unbox >> BothFlat | _)
 //│ ╔══[COMPILATION ERROR] `@refocus` requires a recursive evaluation context.
 //│ ║  l.+1: 	@refocus pattern BothFlat = @compile (Unbox >> BothFlat | _)
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── This loop would search from the root on every step.
 //│ ║  l.+1: 	@refocus pattern BothFlat = @compile (Unbox >> BothFlat | _)
 //│ ╙──      	                                      ^^^^^^^^^^^^^^^^^^^^^
@@ -125,7 +125,7 @@ object note
 @refocus pattern Noted = @note (Step >> Noted | _)
 //│ ╔══[WARNING] This annotation is not supported here.
 //│ ║  l.+1: 	@refocus pattern Noted = @note (Step >> Noted | _)
-//│ ║        	                         ^^^^^
+//│ ║        	                          ^^^^
 //│ ╟── Note: Patterns only support the `@compile` annotation.
 //│ ║  l.+1: 	@refocus pattern Noted = @note (Step >> Noted | _)
 //│ ╙──      	                                ^^^^^^^^^^^^^^^^^
@@ -141,7 +141,7 @@ Noted.lift(Box(0))
 pattern Greeting = "hi" ~ (@note " there")
 //│ ╔══[WARNING] This annotation is not supported here.
 //│ ║  l.+1: 	pattern Greeting = "hi" ~ (@note " there")
-//│ ║        	                           ^^^^^
+//│ ║        	                            ^^^^
 //│ ╟── Note: Patterns only support the `@compile` annotation.
 //│ ║  l.+1: 	pattern Greeting = "hi" ~ (@note " there")
 //│ ╙──      	                                 ^^^^^^^^

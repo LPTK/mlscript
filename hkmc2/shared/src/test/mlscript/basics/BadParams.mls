@@ -32,11 +32,12 @@ fun f(val x) = x
 //│ ║  l.+1: 	fun f(val x) = x
 //│ ╙──      	          ^
 
+:pe
 :e
 (...val x) => x
-//│ ╔══[COMPILATION ERROR] Expected a valid parameter, found spread
+//│ ╔══[PARSE ERROR] Expected a comma or newline before 'val' keyword
 //│ ║  l.+1: 	(...val x) => x
-//│ ╙──      	 ^^^^^^^^
+//│ ╙──      	    ^^^
 //│ ╔══[COMPILATION ERROR] Name not found: x
 //│ ║  l.+1: 	(...val x) => x
 //│ ╙──      	              ^

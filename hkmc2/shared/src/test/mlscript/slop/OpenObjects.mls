@@ -191,10 +191,10 @@ class Reentrant with
   val entry =
     set entries += 1
     entries
-  val nested = if entry == 1 then new! this!constructor() else this
+  val nested = if entry == 1 then new! this.("constructor")() else this
 open object Recursive extends Reentrant with
   val original = this === Recursive
-[Recursive.entry, Recursive.nested!entry, Recursive.original, Recursive.nested!original]
+[Recursive.entry, Recursive.nested.("entry"), Recursive.original, Recursive.nested.("original")]
 //│ = [1, 2, true, false]
 //│ entries = 2
 
@@ -369,7 +369,7 @@ Holder.items.push(Right(4))
 h1.items.[0].right
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	h1.items.[0].right
-//│ ║        	        ^^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^^
 //│ ╟── Instance of class 'Left' does not contain member 'right'
 //│ ║  l.XX: 	h1.items.push(Left(1))
 //│ ╙──      	              ^^^^^^^
@@ -379,7 +379,7 @@ h1.items.[0].right
 h2.items.[0].left
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	h2.items.[0].left
-//│ ║        	        ^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^
 //│ ╟── Instance of class 'Right' does not contain member 'left'
 //│ ║  l.XX: 	h2.items.push(Right(2))
 //│ ╙──      	              ^^^^^^^^
@@ -389,7 +389,7 @@ h2.items.[0].left
 h3.items.[0].right
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	h3.items.[0].right
-//│ ║        	        ^^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^^
 //│ ╟── Instance of class 'Left' does not contain member 'right'
 //│ ║  l.XX: 	h3.items.push(Left(3))
 //│ ╙──      	              ^^^^^^^
@@ -399,7 +399,7 @@ h3.items.[0].right
 Holder.items.[0].left
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
 //│ ║  l.+1: 	Holder.items.[0].left
-//│ ║        	            ^^^^^^^^^
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Instance of class 'Right' does not contain member 'left'
 //│ ║  l.XX: 	Holder.items.push(Right(4))
 //│ ╙──      	                  ^^^^^^^^
@@ -464,7 +464,7 @@ let secondOwner = new SlotOwner
 let hidden = firstOwner.hidden
 
 :re
-new! hidden!constructor()
+new! hidden.("constructor")()
 //│ ═══[RUNTIME ERROR] Error: Object 'Hidden' has already been initialized.
 
 :expect [true, false, false]

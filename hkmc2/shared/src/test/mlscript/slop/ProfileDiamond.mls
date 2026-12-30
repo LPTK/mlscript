@@ -28,5 +28,5 @@ Other.make().value
 
 // Inlining the allocation into a noFreeze client would make this false.
 :expect true
-Object!isFrozen(Main.cell())
+Object.("isFrozen")(Main.cell())
 //│ = true

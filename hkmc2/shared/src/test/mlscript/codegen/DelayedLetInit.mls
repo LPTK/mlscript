@@ -108,13 +108,16 @@ let foo
 if true
 then foo = 0
 else foo = 1
+//│ ╔══[PARSE ERROR] Unexpected 'else' keyword at the start of an expression
+//│ ║  l.+4: 	else foo = 1
+//│ ╙──      	^^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+4: 	else foo = 1
+//│ ╙──      	     ^^^
 //│ ╔══[COMPILATION ERROR] Unrecognized definitional assignment left-hand side: if expression
 //│ ║  l.+2: 	if true
 //│ ║        	   ^^^^
 //│ ║  l.+3: 	then foo = 0
-//│ ╙──      	^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Unrecognized definitional assignment left-hand side: prefix operator 'else'
-//│ ║  l.+4: 	else foo = 1
 //│ ╙──      	^^^^^^^^
 //│ —————————————| JS (sanitized) |—————————————————————————————————————————————————————————————————————
 //│ let foo1;

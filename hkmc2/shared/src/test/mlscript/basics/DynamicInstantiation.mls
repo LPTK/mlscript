@@ -95,7 +95,7 @@ f(1, 2)
 //│ ═══[RUNTIME ERROR] TypeError: f3 is not a function
 
 
-new! C!class(1, 2)
+new! C.("class")(1, 2)
 //│ = C(1, 2)
 
 

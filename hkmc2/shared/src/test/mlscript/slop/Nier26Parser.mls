@@ -67,7 +67,7 @@ compiled(chain)
 @refocus pattern Forced = Reduce >> Forced | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Forced = Reduce >> Forced | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A descent must use class patterns or fixed-length tuples.
 
 // Isolate the spread from the interleaved alternatives in Reduce.
@@ -79,7 +79,7 @@ pattern Scan = [Ident as name, ..rest] => [Id(name), ..rest] | ["(", ..Scan]
 @refocus pattern Scanned = Scan >> Scanned | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Scanned = Scan >> Scanned | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A descent must use class patterns or fixed-length tuples.
 
 

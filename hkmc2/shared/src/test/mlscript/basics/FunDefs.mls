@@ -67,23 +67,23 @@ fun ~ concat(a, b) = a + b
 :pt
 :todo // better error?
 fun not(b) = !b
-//│ ╔══[PARSE ERROR] Expected an expression; found dynamic selector instead
+//│ ╔══[PARSE ERROR] Unexpected operator at the start of an expression
 //│ ║  l.+1: 	fun not(b) = !b
-//│ ╙──      	             ^^
+//│ ╙──      	             ^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	fun not(b) = !b
+//│ ╙──      	              ^
 //│ ———————————————| Parsed tree |——————————————————————————————————————————————————————————————————————
-//│ DynAccess:
-//│   obj = TermDef:
-//│     k = Fun
-//│     head = PrefixApp:
-//│       kw = Keywrd of keyword 'not'
-//│       rhs = Bra:
-//│         k = Round
-//│         inner = Ident of "b"
-//│     rhs = S of Error
-//│   fld = Ident of "b"
-//│   dynamic = true
-//│ ╔══[COMPILATION ERROR] Illegal definition in term position.
+//│ TermDef:
+//│   k = Fun
+//│   head = PrefixApp:
+//│     kw = Keywrd of keyword 'not'
+//│     rhs = Bra:
+//│       k = Round
+//│       inner = Ident of "b"
+//│   rhs = S of Error
+//│ ╔══[COMPILATION ERROR] Expected a valid function definition head; found prefix operator 'not' instead
 //│ ║  l.+1: 	fun not(b) = !b
-//│ ╙──      	^^^^^^^^^^^^^^^
+//│ ╙──      	    ^^^^^^
 
 

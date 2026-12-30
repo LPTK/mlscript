@@ -11,11 +11,11 @@ open RecursiveDescent.{ parse }
 open BasicExpr.{ Expr }
 
 fun example(input) =
-  let tokens = lex of input, noWhitespace: false
+  let tokens = lex(input, noWhitespace: false)
   print of "Tokens: " + TokenHelpers.panorama(tokens)
   let expr = parse of tokens
   print of "Parsed: " + expr.toString()
-  print of "Pretty-printed: " + expr BasicExpr.prettyPrint()
+  print of "Pretty-printed: " + (expr |. BasicExpr.prettyPrint())
 
 example of "1 + 2 * 3"
 //│ > Tokens: ┃1│␠│+│␠│2│␠│*│␠│3┃

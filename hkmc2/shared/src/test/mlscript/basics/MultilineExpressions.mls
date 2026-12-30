@@ -107,32 +107,17 @@ if 1 * 2
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ ═══[RUNTIME ERROR] Error: match error
 
-// TODO perhaps we should just require parenthesizing (1 + 2) here
+// The arms would bind to different parts of the common prefix.
 :pe
-:e
+:parseOnly
 if 1 + 2
   * 3 then 0
   + 4 then 1
-//│ ╔══[PARSE ERROR] Operator cannot be used inside this operator split
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
 //│ ║  l.+3: 	  + 4 then 1
-//│ ║        	  ^
-//│ ╟── as it has lower precedence than the splitting operator here
-//│ ║  l.+2: 	  * 3 then 0
 //│ ╙──      	  ^
-//│ ╔══[PARSE ERROR] Unexpected 'then' keyword in this operator split inner position
-//│ ║  l.+3: 	  + 4 then 1
-//│ ║        	      ^^^^
-//│ ╟── Note: the operator split starts here
-//│ ║  l.+2: 	  * 3 then 0
-//│ ╙──      	  ^
-//│ ╔══[COMPILATION ERROR] Unexpected infix use of keyword 'then' here
-//│ ║  l.+1: 	if 1 + 2
-//│ ║        	       ^
-//│ ║  l.+2: 	  * 3 then 0
-//│ ║        	^^^^^^^^^^^^
-//│ ║  l.+3: 	  + 4 then 1
-//│ ╙──      	^^^^^
-//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),OpApp(IntLit(1),Ident(+),List(OpSplit(IntLit(2),List(InfixApp(OpApp(SplitPoint(),Ident(*),List(IntLit(3))),Keywrd(keyword 'then'),IntLit(0)), Error())))))
 
 :pt
 :re

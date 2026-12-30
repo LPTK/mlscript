@@ -1,6 +1,8 @@
 :.
 :js
 
+#lang(0.3.x)
+
 
 // TODO: should report that such `print` reference does not do anything in statement position
 print

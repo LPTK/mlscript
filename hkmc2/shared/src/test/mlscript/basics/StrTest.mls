@@ -15,7 +15,7 @@ open StrOps.{ concat2, ~ }
 //│ = true
 
 
-concat of "a", "b", "c"
+concat("a", "b", "c")
 //│ = "abc"
 
 concat of
@@ -68,24 +68,24 @@ concat of
 
 
 :expect "ab"
-~ of "a", "b"
+~("a", "b")
 //│ = "ab"
 
-(~) of "a", "b"
+(~)("a", "b")
 //│ = "ab"
 
 
 fun test(...xs) =
-  concat of ...xs, "!"
+  concat(...xs, "!")
 
 test("a", "b", "c")
 //│ = "abc!"
 
 
-"a" StrOps.concat2("b")
+"a" |. StrOps.concat2("b")
 //│ = "ab"
 
-"a" StrOps.concat2 of "b"
+"a" |. StrOps.concat2 of "b"
 //│ = "ab"
 
 

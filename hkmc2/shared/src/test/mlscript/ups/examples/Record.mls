@@ -22,7 +22,7 @@ pattern RoundedBMI = CalculateBMI >> Rounded
 
 fun bmi(record) = if record is RoundedBMI as value then value
 
-bmi of weight: 70, height: 1.75
+bmi(weight: 70, height: 1.75)
 //│ = 23
 
 :re
@@ -43,7 +43,7 @@ fun bmi'(record) = if record is MatchOrNone[RoundedBMI] as value then value
 //│ ╙──      	                                ^^^^^^^^^^^^^^^^^^^^^^^
 
 :expect Some(23)
-bmi of weight: 70, height: 1.75
+bmi(weight: 70, height: 1.75)
 //│ = Some(23)
 
 bmi of height: 1.75

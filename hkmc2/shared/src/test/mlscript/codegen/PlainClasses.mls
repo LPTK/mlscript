@@ -314,11 +314,14 @@ class Foo with
 // ——— TODO ———
 
 
-:e
+:pe
 class Foo with val x = 1
-//│ ╔══[COMPILATION ERROR] Illegal body of class definition (should be a block; found term definition).
+//│ ╔══[PARSE ERROR] Unexpected 'val' keyword at the start of an expression
 //│ ║  l.+1: 	class Foo with val x = 1
-//│ ╙──      	               ^^^^^^^^^
+//│ ╙──      	               ^^^
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	class Foo with val x = 1
+//│ ╙──      	                   ^
 //│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
 //│ let Foo18;
 //│ (class Foo17 {

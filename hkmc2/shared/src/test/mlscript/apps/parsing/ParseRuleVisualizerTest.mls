@@ -38,7 +38,7 @@ fun filePath(...fragments) = path.join(outputPath, ...fragments)
 fun libraryPath = ensurePath of path.resolve of
   findProjectRoot, "src", "test", "mlscript-compile", "apps", "parsing", "vendors", "railroad"
 
-fun loadRailroadStylesheet = fs.readFileSync of path.join(libraryPath, "railroad.css"), "utf-8"
+fun loadRailroadStylesheet = fs.readFileSync(path.join(libraryPath, "railroad.css"), "utf-8")
 
 fun toHTML(...elements) = html(lang: "en") of
   elem("head") of
@@ -68,11 +68,11 @@ fun toHTML(...elements) = html(lang: "en") of
 
 fun toElements(diagrams) =
   diagrams
-    Iter.mapping of case [caption, svg] then
+    |. Iter.mapping of case [caption, svg] then
       elem("figure", id: caption) of
         elem("figcaption") of caption
         svg
-    Iter.toArray()
+    |. Iter.toArray()
 
 fs.writeFileSync of
   filePath of "rule.html"

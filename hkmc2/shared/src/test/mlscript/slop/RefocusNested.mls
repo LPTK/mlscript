@@ -76,7 +76,7 @@ Root.apply(Add([0], 0))
 @refocus pattern Unsafe = Conflict >> Unsafe | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Unsafe = Conflict >> Unsafe | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A parent and its child may both admit a rewrite.
 
 :e
@@ -84,7 +84,7 @@ pattern Two = 0 => 1 | Add([Two, Two], _)
 @refocus pattern Both = Two >> Both | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+2: 	@refocus pattern Both = Two >> Both | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── Each descent must contain exactly one recursive occurrence of the step.
 
 
@@ -103,7 +103,7 @@ pattern TwoPaths = 0 => 1 | Add([TwoPaths], _) | Add([TwoPaths, _], _)
 @refocus pattern TwoPathsRun = TwoPaths >> TwoPathsRun | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+2: 	@refocus pattern TwoPathsRun = TwoPaths >> TwoPathsRun | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── Two descents through the same field follow different paths.
 
 // A step inside the tuple replaces the whole right field. The compiler
@@ -114,7 +114,7 @@ pattern Deeper = 0 => 1 | Add(Deeper, [_]) | Add(_, [Deeper])
 @refocus pattern DeeperRun = Deeper >> DeeperRun | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+2: 	@refocus pattern DeeperRun = Deeper >> DeeperRun | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── Rewriting one child may give another child priority.
 
 // An instance of a data class without a parent class is never a tuple.
@@ -134,5 +134,5 @@ pattern MixedSub = 0 => 1 | [MixedSub] | Sub(MixedSub)
 @refocus pattern MixedSubRun = MixedSub >> MixedSubRun | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+2: 	@refocus pattern MixedSubRun = MixedSub >> MixedSubRun | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╙── A value may match both a class descent and a tuple descent.

@@ -166,7 +166,7 @@ class PlainChild extends AccessorBase with
   @plainField override mut val value = 2
 //│ ╔══[COMPILATION ERROR] Overriding mutable field 'value' must preserve the @js.plainField annotation
 //│ ║  l.+2: 	  @plainField override mut val value = 2
-//│ ║        	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ║        	   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╟── Inherited member 'value' is defined here
 //│ ║  l.XX: 	  open mut val value = 1
 //│ ╙──      	               ^^^^^
@@ -231,26 +231,26 @@ set implemented.value += 1
 class Immutable(@plainField val value: Int)
 //│ ╔══[WARNING] Only public mutable fields may be marked @js.plainField.
 //│ ║  l.+1: 	class Immutable(@plainField val value: Int)
-//│ ╙──      	                ^^^^^^^^^^^
+//│ ╙──      	                 ^^^^^^^^^^
 
 :w
 class Hidden with
   @plainField private mut val value = 1
 //│ ╔══[WARNING] Only public mutable fields may be marked @js.plainField.
 //│ ║  l.+2: 	  @plainField private mut val value = 1
-//│ ╙──      	  ^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^
 
 :w
 fun parameter(@plainField value: Int) = value
 //│ ╔══[WARNING] This annotation is not supported on this parameter.
 //│ ║  l.+1: 	fun parameter(@plainField value: Int) = value
-//│ ╙──      	              ^^^^^^^^^^^
+//│ ╙──      	               ^^^^^^^^^^
 
 :w
 @plainField fun method() = 1
 //│ ╔══[WARNING] Only public mutable fields may be marked @js.plainField.
 //│ ║  l.+1: 	@plainField fun method() = 1
-//│ ╙──      	^^^^^^^^^^^
+//│ ╙──      	 ^^^^^^^^^^
 
 // Annotation identity follows resolution, so a shadowing name has no effect.
 :w
@@ -263,7 +263,7 @@ let shadowed = new mut Shadowed
 [isDataField(shadowed, "value"), hasAccessor(shadowed, "value")]
 //│ ╔══[WARNING] This annotation has no effect.
 //│ ║  l.+4: 	  @Other.plainField mut val value = 1
-//│ ╙──      	  ^^^^^^^^^^^^^^^^^
+//│ ╙──      	   ^^^^^^^^^^^^^^^^
 //│ = [false, true]
 //│ shadowed = Shadowed
 

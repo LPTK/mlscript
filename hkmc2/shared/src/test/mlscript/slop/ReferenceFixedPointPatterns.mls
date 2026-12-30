@@ -120,7 +120,7 @@ pattern Descend = Down >> Descend | _
 @refocus pattern CountingChecked = Count >> CountingChecked | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern CountingChecked = Count >> CountingChecked | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because a rule before the last recursive alternative is not written as a single `Box` pattern.
 
@@ -195,7 +195,7 @@ pattern Ahead =
 @refocus pattern LookAhead = Ahead >> LookAhead | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+4: 	@refocus pattern LookAhead = Ahead >> LookAhead | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── A parent and its child may both admit a rewrite.
 //│ ╟── The loop cannot go back a fixed distance towards the root instead, because this guard reads `rest`, whose value a step at any depth can change.
 //│ ║  l.+2: 	  | ((Int as a) :: rest where rest is Nil) => Nil
@@ -239,6 +239,6 @@ pattern Trailing = 7 :: Trailing | (0 :: rest) => 1 :: rest
 @refocus pattern Trailed = Trailing >> Trailed | _
 //│ ╔══[COMPILATION ERROR] Cannot refocus this pattern.
 //│ ║  l.+1: 	@refocus pattern Trailed = Trailing >> Trailed | _
-//│ ║        	^^^^^^^^
+//│ ║        	 ^^^^^^^
 //│ ╟── Cannot prove that refocusing preserves the priority of a rule after a recursive alternative.
 //│ ╙── The loop cannot go back a fixed distance towards the root instead, because no rule comes before the last recursive alternative.
