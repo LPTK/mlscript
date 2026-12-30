@@ -51,7 +51,7 @@ fun unionField(x: Int | Str) = [x] as Nothing
 //│ Signature of unionField: (Int | Str) -> ⊥
 
 // Only the live overload contributes a result and a latent effect.
-fun deadAndLive: (Nothing ->{Str} Str) & (Int ->{Bool} Int)
+fun deadAndLive: (Nothing -> Str ! Str) & (Int -> Int ! Bool)
 x => deadAndLive(x)
 //│ Type: ('x) ->{'eff} 'app
 //│ Where:
@@ -62,7 +62,7 @@ x => deadAndLive(x)
 
 // An empty target domain discharges both comparisons. A live domain
 // observes both the result and the effect of the source.
-fun effectful: Int ->{Str} Int
+fun effectful: Int -> Int ! Str
 effectful as (Nothing -> Bool)
 //│ Type: (⊥) -> Bool
 
@@ -187,8 +187,8 @@ needsEmpty(0)
 //│ Type: Str
 
 // Only the invoked function's latent effect is conditional on its arguments.
-fun latent: Any ->{Str} Int
-fun stop: () ->{Bool} Nothing
+fun latent: Any -> Int ! Str
+fun stop: () -> Nothing ! Bool
 fun evaluateArgument() = latent(stop())
 fun forwardLatent(x) = latent(x)
 //│ Signature of evaluateArgument: () ->{Bool} ⊥
@@ -196,7 +196,7 @@ fun forwardLatent(x) = latent(x)
 
 // An empty argument can also occupy a contextually checked polymorphic slot.
 :w
-fun takesIdentity: ([A] -> (A -> A), Any) ->{Str} Int
+fun takesIdentity: ([A] -> (A -> A), Any) -> Int ! Str
 fun unreachableArgument: Nothing
 fun skipHigherRank() = takesIdentity(unreachableArgument, 1)
 fun useHigherRank() = takesIdentity(x => x, 1)

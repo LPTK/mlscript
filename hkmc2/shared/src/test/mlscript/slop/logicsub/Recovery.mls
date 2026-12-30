@@ -2,7 +2,7 @@
 
 // An unsupported record starts recovery. Its use cannot cut off later effects.
 :e
-fun keepGoing(later: () ->{Bool} Int) = {
+fun keepGoing(later: () -> Int ! Bool) = {
   let broken = { x: 1 }
   let a = broken as 1
   let b = broken as 2
@@ -34,7 +34,7 @@ fun independent() = {
 :e
 fun identity(x) = x
 fun failed() = identity({ x: 1 })
-fun use(later: () ->{Str} Int) = {
+fun use(later: () -> Int ! Str) = {
   let x = failed()
   later()
 }
@@ -48,7 +48,7 @@ fun use(later: () ->{Str} Int) = {
 // A real nonreturning call after an error continues to stop evaluation.
 :e
 :w
-fun genuine(stop: () ->{Bool} Nothing, later: () ->{Str} Int) = {
+fun genuine(stop: () -> Nothing ! Bool, later: () -> Int ! Str) = {
   let broken = { x: 1 }
   let x = stop()
   later()
@@ -63,7 +63,7 @@ fun genuine(stop: () ->{Bool} Nothing, later: () ->{Str} Int) = {
 
 // Reading and calling a failed member preserves evaluation of the argument.
 :e
-fun member(later: () ->{Bool} Int) = {
+fun member(later: () -> Int ! Bool) = {
   let broken = { f: (x: Int) => x }
   broken.f(later())
 }
@@ -88,7 +88,7 @@ fun branch(flag: Bool) =
 
 // The call result is an inference variable before generalization.
 :e
-fun indirect(later: () ->{Bool} Int) = {
+fun indirect(later: () -> Int ! Bool) = {
   let broken = identity({ f: (x: Int) => x })
   broken.f(later())
 }
@@ -99,7 +99,7 @@ fun indirect(later: () ->{Bool} Int) = {
 
 // Recovery as a scrutinee must not make the branches unreachable.
 :e
-fun inspect(later: () ->{Str} Int) = {
+fun inspect(later: () -> Int ! Str) = {
   let broken = { x: 1 }
   if broken is true then later() else 1
 }
@@ -110,7 +110,7 @@ fun inspect(later: () ->{Str} Int) = {
 
 // A recovered function flowing through a parameter also has an unknown result.
 :e
-fun indirectCall(later: () ->{Bool} Int) = {
+fun indirectCall(later: () -> Int ! Bool) = {
   let broken = { f: (x: Int) => x }
   let call = identity(broken.f)
   call(later())

@@ -380,7 +380,7 @@ not_ as (Fls | Z) -> Tru
 not_ as ~(Fls | Z) -> Fls
 //│ Type: (¬Fls & ¬Z) -> Fls
 
-fun to_bool(x) = x not_() not_()
+fun to_bool(x) = not_(not_(x))
 //│ Signature of to_bool: ['x, 'res, 'app, 'res1, 'app1] -> ('x) -> 'app1
 //│ Where:
 //│   'x <: ⊥ ∨ 'res <: 'app
@@ -428,7 +428,7 @@ and_ as (~(Fls | Z), Fls | Z) -> Fls
 //│ Type: (¬Fls & ¬Z, Fls | Z) -> Fls
 
 
-fun or_(x, y) = not_(x) and_(not_(y)) not_()
+fun or_(x, y) = not_(and_(not_(x), not_(y)))
 //│ Signature of or_: ['x, 'res, 'res1, 'y, 'app, 'x1, 'app1, 'res2, 'app2, 'res3, 'app3, 'x2, 'y1, 'app4, 'x3, 'res4, 'app5, 'res5] -> ('x, 'y) -> 'app3
 //│ Where:
 //│   'x <: ⊥ ∨ 'res <: 'app1
@@ -475,8 +475,8 @@ fun strlen: Str -> Int
 fun plus: (Int | Z, Int | Z) -> (Int | Z)
 
 fun example14(input, extra) = if
-  input is_int() and_(extra.'fst is_int()) is Tru then input + extra.'fst
-  extra.'fst is_int() is Tru then input strlen() + extra.'fst
+  and_(is_int(input), is_int(extra.'fst)) is Tru then input + extra.'fst
+  is_int(extra.'fst) is Tru then strlen(input) + extra.'fst
   else new Z()
 //│ Signature of example14: ['input, 'res, 'tmp, 'res1, 'app, 'x, 'extra, 'app1, 'res2, 'reach, 'app2, 'app3, 'reach1, 'res3, 'app4, 'tmp1, 'tmp2, 'res4, 'x1, 'tmp3, 'x2, 'y, 'app5, 'x3, 'res5, 'app6, 'res6] -> ('input, 'extra) -> 'res3
 //│ Where:
@@ -557,7 +557,7 @@ example14 as (Int | Str, {fst: Int, snd: Any}) -> Int
 
 fun example14_(input, extra) = if
   input is Int and extra.'fst is Int then input + extra.'fst
-  extra.'fst is Int then input strlen() + extra.'fst
+  extra.'fst is Int then strlen(input) + extra.'fst
   else new Z()
 //│ Signature of example14_: ['input, 'tmp, 'app, 'res, 'tmp1, 'extra, 'tmp2, 'tmp3] -> ('input, 'extra) -> 'res
 //│ Where:
@@ -610,19 +610,19 @@ fun is_string: (Str -> Tru) & (~Str -> Fls)
 
 :e
 fun example6_wrong(x: Int | Str, y: Any) = if
-  x is_int() and_(y is_string()) is Tru then x + strlen(y)
+  and_(is_int(x), is_string(y)) is Tru then x + strlen(y)
   else strlen(x)
 //│ ╔══[COMPILATION ERROR] Type error in application
-//│ ║  l.+2: 	  x is_int() and_(y is_string()) is Tru then x + strlen(y)
-//│ ║        	                                                 ^^^^^^^^^
+//│ ║  l.+2: 	  and_(is_int(x), is_string(y)) is Tru then x + strlen(y)
+//│ ║        	                                                ^^^^^^^^^
 //│ ╟── because: cannot constrain  'app  <:  ¬Tru
 //│ ╟── because: cannot constrain  Tru  <:  ¬Tru
 //│ ╟── because: cannot constrain  'reach  <:  ⊥
 //│ ╟── because: cannot constrain  ⊤  <:  ⊥
 //│ ╙── because: cannot constrain  ⊤  <:  Str
 //│ ╔══[COMPILATION ERROR] Type error in application
-//│ ║  l.+2: 	  x is_int() and_(y is_string()) is Tru then x + strlen(y)
-//│ ║        	                                             ^^^^^^^^^^^^^
+//│ ║  l.+2: 	  and_(is_int(x), is_string(y)) is Tru then x + strlen(y)
+//│ ║        	                                            ^^^^^^^^^^^^^
 //│ ╟── because: cannot constrain  'app  <:  ¬Tru
 //│ ╟── because: cannot constrain  Tru  <:  ¬Tru
 //│ ╟── because: cannot constrain  'reach  <:  ⊥
@@ -652,7 +652,7 @@ fun example6_wrong(x: Int | Str, y: Any) = if
 //│ Signature of example6_wrong: (Int | Str, ⊤) -> Int
 
 fun example6_ok(x, y) = if
-  x is_int() and_(y is_string()) is Tru then x + strlen(y)
+  and_(is_int(x), is_string(y)) is Tru then x + strlen(y)
   else strlen(x)
 //│ Signature of example6_ok: ['x, 'res, 'app, 'y, 'app1, 'res1, 'reach, 'app2, 'res2, 'app3, 'x1, 'y1, 'app4, 'x2, 'res3, 'app5, 'res4] -> ('x, 'y) -> 'res2
 //│ Where:

@@ -1,1 +1,1 @@
-#lang(0.3.x, typeCheck: TypeChecking())
+#lang(0.4.x, typeCheck: TypeChecking())

@@ -183,7 +183,7 @@ fun reuseIdentity(v: Apply | Identity) = if v is Apply then [0, 'skip] else {
 // the call for both annotated and inferred receivers.
 class Ready(val ok: true)
 class Done(val ok: true)
-fun keepTrue(v: Ready | Done, run: () ->{Str} Bool): true = v.ok || run()
+fun keepTrue(v: Ready | Done, run: () -> Bool ! Str): true = v.ok || run()
 //│ Signature of keepTrue: (Ready | Done, () ->{Str} Bool) -> true
 
 fun inferredFlag() = {
@@ -226,15 +226,15 @@ fun number(v: Even | One) = if v.n is Int then 1 else 0
 
 // Calling a selected function must account for the effects of each
 // possible implementation. Only the class test rules out the Str effect.
-class Count(val call: () ->{Bool} Int)
-class Text(val call: () ->{Str} Str)
+class Count(val call: () -> Int ! Bool)
+class Text(val call: () -> Str ! Str)
 fun callEither(v: Count | Text) = v.call()
 fun callCount(v: Count | Text) = if v is Count then v.call() else 0
 //│ Signature of callEither: (Count | Text) ->{Bool | Str} Int | Str
 //│ Signature of callCount: (Count | Text) ->{Bool} Int
 
 :e
-fun missingEffect: (Count | Text) ->{Bool} (Int | Str)
+fun missingEffect: (Count | Text) -> (Int | Str) ! Bool
 fun missingEffect(v) = v.call()
 //│ ╔══[COMPILATION ERROR] Type error in function literal with expected type (Count | Text) ->{Bool} Int | Str
 //│ ║  l.+2: 	fun missingEffect(v) = v.call()

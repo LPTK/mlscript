@@ -68,7 +68,7 @@ fun badHigher() = (f => f(1)) as (([B] -> B -> B) -> Int)
 
 // The effect of evaluating the operand survives the written annotation.
 :e
-fun pure: (() ->{Bool} Int) -> Int
+fun pure: (() -> Int ! Bool) -> Int
 fun pure(action) = action() as Int
 //│ ╔══[COMPILATION ERROR] Type error in function literal with expected type (() ->{Bool} Int) -> Int
 //│ ║  l.+2: 	fun pure(action) = action() as Int

@@ -34,22 +34,22 @@ first([42, 'other])
 // A quoted lookup bypasses member resolution. The checker must detect
 // the missing field and retain the effect of evaluating the receiver.
 :e
-fun missingField(f: () ->{Str} Int) = [f()].'a
+fun missingField(f: () -> Int ! Str) = [f()].'a
 //│ ╔══[COMPILATION ERROR] Type error in dynamic selection
-//│ ║  l.+1: 	fun missingField(f: () ->{Str} Int) = [f()].'a
-//│ ║        	                                      ^^^^^^^^
+//│ ║  l.+1: 	fun missingField(f: () -> Int ! Str) = [f()].'a
+//│ ║        	                                       ^^^^^^^^
 //│ ╙── because: cannot constrain  Object & {0: Int}  <:  Object & {a: 'tmp}
 //│ Signature of missingField: (() ->{Str} Int) ->{Str} ⊥
 
 // A failed tuple projection evaluates its receiver before recovering.
 :e
-fun missing(f: () ->{Str} Int) = [f()].1
+fun missing(f: () -> Int ! Str) = [f()].1
 //│ ╔══[COMPILATION ERROR] Resolution error in selection
-//│ ║  l.+1: 	fun missing(f: () ->{Str} Int) = [f()].1
-//│ ║        	                                 ^^^^^^^
+//│ ║  l.+1: 	fun missing(f: () -> Int ! Str) = [f()].1
+//│ ║        	                                  ^^^^^^^
 //│ ╟── Tuple literal does not contain member '1'
-//│ ║  l.+1: 	fun missing(f: () ->{Str} Int) = [f()].1
-//│ ╙──      	                                 ^^^^^
+//│ ║  l.+1: 	fun missing(f: () -> Int ! Str) = [f()].1
+//│ ╙──      	                                  ^^^^^
 //│ Signature of missing: (() ->{Str} Int) ->{Str} ‹error›
 
 // Only the prelude declarations denote the top and bottom types.

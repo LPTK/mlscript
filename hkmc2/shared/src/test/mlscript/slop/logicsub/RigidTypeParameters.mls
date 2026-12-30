@@ -164,7 +164,7 @@ lift((x: Int) => 'wrong)
 //│ ╙── because: cannot constrain  "wrong"  <:  Int
 //│ Type: (Int) -> Int
 
-fun effectful: Int ->{Bool} Int
+fun effectful: Int -> Int ! Bool
 
 :e
 lift(effectful)

@@ -203,10 +203,13 @@ k(idIB)("true", 1)
 
 :fixme
 (x => x.x + idIB(x.y)) of {x: 0, y: 1}
-//│ ╔══[COMPILATION ERROR] The logic-subtyping checker does not support this record literal.
+//│ ╔══[COMPILATION ERROR] This call supplies 2 arguments.
 //│ ║  l.+1: 	(x => x.x + idIB(x.y)) of {x: 0, y: 1}
-//│ ╙──      	                           ^^^^^^^^^^
-//│ Type: Int
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── The function expects 1 argument.
+//│ ║  l.+1: 	(x => x.x + idIB(x.y)) of {x: 0, y: 1}
+//│ ╙──      	 ^^^^^^^^^^^^^^^^^^^^
+//│ Type: ‹error›
 
 data class Ls[A](prim: [R] -> (() -> R, (A, Ls[A]) -> R) -> R)
 fun nil() = new Ls((n, _) => n())

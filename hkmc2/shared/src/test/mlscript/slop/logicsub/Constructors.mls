@@ -31,34 +31,34 @@ fun box() = new Box
 class Unannotated(x)
 
 :e
-fun unannotated(f: () ->{Str} Int) = new Unannotated(f())
+fun unannotated(f: () -> Int ! Str) = new Unannotated(f())
 //│ ╔══[COMPILATION ERROR] The logic-subtyping checker requires a type annotation for this class parameter.
 //│ ║  l.XX: 	class Unannotated(x)
 //│ ║        	                  ^
 //│ ╟── It cannot check this argument against the parameter otherwise.
-//│ ║  l.+1: 	fun unannotated(f: () ->{Str} Int) = new Unannotated(f())
-//│ ╙──      	                                                     ^^^
+//│ ║  l.+1: 	fun unannotated(f: () -> Int ! Str) = new Unannotated(f())
+//│ ╙──      	                                                      ^^^
 //│ Signature of unannotated: (() ->{Str} Int) ->{Str} Unannotated
 
 // Only the first parameter list of a class gives parameter types.
 class Curried(val a: Int)(val b: Int)
 
 :e
-fun curried(f: () ->{Str} Int) = new Curried(1)(f())
+fun curried(f: () -> Int ! Str) = new Curried(1)(f())
 //│ ╔══[COMPILATION ERROR] The logic-subtyping checker does not support this object instantiation.
-//│ ║  l.+1: 	fun curried(f: () ->{Str} Int) = new Curried(1)(f())
-//│ ╙──      	                                 ^^^^^^^^^^^^^^^^^^^
+//│ ║  l.+1: 	fun curried(f: () -> Int ! Str) = new Curried(1)(f())
+//│ ╙──      	                                  ^^^^^^^^^^^^^^^^^^^
 //│ Signature of curried: (() ->{Str} Int) ->{Str} ‹error›
 
 :e
-fun spread(f: () ->{Str} Int) = new Count(...[f()])
+fun spread(f: () -> Int ! Str) = new Count(...[f()])
 //│ ╔══[COMPILATION ERROR] The logic-subtyping checker does not support spread arguments.
-//│ ║  l.+1: 	fun spread(f: () ->{Str} Int) = new Count(...[f()])
-//│ ╙──      	                                             ^^^^^
+//│ ║  l.+1: 	fun spread(f: () -> Int ! Str) = new Count(...[f()])
+//│ ╙──      	                                              ^^^^^
 //│ Signature of spread: (() ->{Str} Int) ->{Str} ‹error›
 
 // Construction performs the strict statements of the class body.
-fun eff: () ->{Str} Int
+fun eff: () -> Int ! Str
 
 class EffectfulField() {
   val x: Int = eff()
@@ -84,17 +84,17 @@ fun pureStatement() = new EffectfulStatement()
 //│ ║        	                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //│ ╙── because: cannot constrain  Str  <:  ⊥
 
-class EffectfulParameter(val g: () ->{Bool} Int) {
+class EffectfulParameter(val g: () -> Int ! Bool) {
   let z = g()
 }
 
 // A result annotation leaves the effect to inference. A full signature
 // requires a pure constructor call.
-fun inferred(h: () ->{Bool} Int): EffectfulParameter = new EffectfulParameter(h)
+fun inferred(h: () -> Int ! Bool): EffectfulParameter = new EffectfulParameter(h)
 //│ Signature of inferred: (() ->{Bool} Int) ->{Bool} EffectfulParameter
 
 :e
-fun pureParameter: (() ->{Bool} Int) -> EffectfulParameter
+fun pureParameter: (() -> Int ! Bool) -> EffectfulParameter
 fun pureParameter(h) = new EffectfulParameter(h)
 //│ ╔══[COMPILATION ERROR] Type error in function literal with expected type (() ->{Bool} Int) -> EffectfulParameter
 //│ ║  l.+2: 	fun pureParameter(h) = new EffectfulParameter(h)
@@ -121,12 +121,12 @@ class IllTypedField() {
 
 // Each instance chooses its own effect. Reading the parameter and calling
 // the callback must use the same choice.
-class Run[E](val g: () ->{E} Int) {
+class Run[E](val g: () -> Int ! E) {
   val x = g()
 }
 
-fun runStr(f: () ->{Str} Int) = new Run(f)
-fun runBool(f: () ->{Bool} Int) = new Run(f)
+fun runStr(f: () -> Int ! Str) = new Run(f)
+fun runBool(f: () -> Int ! Bool) = new Run(f)
 //│ Signature of runStr: ['E] -> (() ->{Str} Int) ->{'E} Run['E]
 //│ Where:
 //│   Str <: 'E
@@ -162,7 +162,7 @@ fun recursive() = new Recursive()
 //│ Where:
 //│   Str <: 'eff
 
-fun abort: () ->{Bool} Nothing
+fun abort: () -> Nothing ! Bool
 
 :w
 class EarlyExit() {
@@ -176,7 +176,7 @@ fun early() = new EarlyExit()
 //│ Signature of early: () ->{Bool} ⊥
 
 :e
-fun mustBePure: (() ->{Str} Int) -> Run[Str]
+fun mustBePure: (() -> Int ! Str) -> Run[Str]
 fun mustBePure(g) = new Run(g)
 //│ ╔══[COMPILATION ERROR] Type error in function literal with expected type (() ->{Str} Int) -> Run[Str]
 //│ ║  l.+2: 	fun mustBePure(g) = new Run(g)
@@ -185,8 +185,8 @@ fun mustBePure(g) = new Run(g)
 //│ ╙── because: cannot constrain  Str  <:  ⊥
 
 // A subclass invokes its parent with the written type argument.
-class Concrete(g: () ->{Bool} Int) extends Run[Bool](g)
-fun parent(g: () ->{Bool} Int) = new Concrete(g)
+class Concrete(g: () -> Int ! Bool) extends Run[Bool](g)
+fun parent(g: () -> Int ! Bool) = new Concrete(g)
 //│ Signature of parent: (() ->{Bool} Int) ->{Bool} Concrete
 
 // The constructor of Second finishes inference before First. Its effect
@@ -236,11 +236,11 @@ class Wrap[T](val x: T) {
 //│ Where:
 //│   1 <: 'T
 
-class Nested[T](val input: () ->{T} Int) {
+class Nested[T](val input: () -> Int ! T) {
   let y = input()
   fun again() = new Nested(input)
 }
-fun specific(input: () ->{Str} Int) = new Nested(input)
+fun specific(input: () -> Int ! Str) = new Nested(input)
 //│ Signature of again: ['T] -> () ->{'eff} Nested['T]
 //│ Where:
 //│   T1 <: 'T

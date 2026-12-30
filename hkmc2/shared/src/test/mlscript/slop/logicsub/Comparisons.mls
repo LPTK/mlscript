@@ -87,7 +87,7 @@ invokeFields(forwardFields)
 
 // Aborting argument evaluation skips the call and preserves the abort effect.
 :w
-fun abort: () ->{Bool} Nothing
+fun abort: () -> Nothing ! Bool
 fun abortForward() = forwardFields(abort(), 0)
 //│ ╔══[WARNING] This expression is unreachable.
 //│ ║  l.+2: 	fun abortForward() = forwardFields(abort(), 0)

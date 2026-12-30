@@ -12,29 +12,29 @@ let either = (||)
 //│ Type: Object & {0: Bool, 1: Bool}
 
 // Skipping a nonreturning computation preserves the result and its continuation.
-fun skipAnd(stop: () ->{Str} Nothing) = false && stop()
-fun skipOr(stop: () ->{Str} Nothing) = true || stop()
-fun demandAnd(stop: () ->{Str} Nothing) = true && stop()
-fun demandOr(stop: () ->{Str} Nothing) = false || stop()
+fun skipAnd(stop: () -> Nothing ! Str) = false && stop()
+fun skipOr(stop: () -> Nothing ! Str) = true || stop()
+fun demandAnd(stop: () -> Nothing ! Str) = true && stop()
+fun demandOr(stop: () -> Nothing ! Str) = false || stop()
 //│ Signature of skipAnd: (() ->{Str} ⊥) -> false
 //│ Signature of skipOr: (() ->{Str} ⊥) -> true
 //│ Signature of demandAnd: (() ->{Str} ⊥) ->{Str} ⊥
 //│ Signature of demandOr: (() ->{Str} ⊥) ->{Str} ⊥
 
-fun conditional(b: Bool, stop: () ->{Str} Nothing) = b && stop()
-fun strict(stop: () ->{Str} Nothing) = both(false, stop())
+fun conditional(b: Bool, stop: () -> Nothing ! Str) = b && stop()
+fun strict(stop: () -> Nothing ! Str) = both(false, stop())
 //│ Signature of conditional: (Bool, () ->{Str} ⊥) ->{Str} false
 //│ Signature of strict: (() ->{Str} ⊥) ->{Str} ⊥
 
 // A disjunction runs its second operand when the first is false. A nested
 // operation contributes the result of its own skipped path.
-fun conditionalOr(b: Bool, stop: () ->{Str} Nothing) = b || stop()
-fun nested(a: Bool, b: Bool, stop: () ->{Str} Nothing) = a && (b || stop())
+fun conditionalOr(b: Bool, stop: () -> Nothing ! Str) = b || stop()
+fun nested(a: Bool, b: Bool, stop: () -> Nothing ! Str) = a && (b || stop())
 //│ Signature of conditionalOr: (Bool, () ->{Str} ⊥) ->{Str} true
 //│ Signature of nested: (Bool, Bool, () ->{Str} ⊥) ->{Str} Bool
 
 // The statement after a conditional stop runs on the path that skipped it.
-fun continues(b: Bool, stop: () ->{Str} Nothing) =
+fun continues(b: Bool, stop: () -> Nothing ! Str) =
   b && stop()
   1
 //│ Signature of continues: (Bool, () ->{Str} ⊥) ->{Str} 1
@@ -49,16 +49,16 @@ fun diverge(): Bool = diverge()
 //│ Type: false
 
 // The condition on the effect survives generalization and instantiation.
-fun maybeStop(b, stop: () ->{Str} Nothing) = b && stop()
+fun maybeStop(b, stop: () -> Nothing ! Str) = b && stop()
 //│ Signature of maybeStop: ['b, 'eff] -> ('b, () ->{Str} ⊥) ->{'eff} 'b & false
 //│ Where:
 //│   'b >:< true => Str <: 'eff
 //│   'b <: Bool
 
-fun skip(stop: () ->{Str} Nothing) = maybeStop(false, stop)
+fun skip(stop: () -> Nothing ! Str) = maybeStop(false, stop)
 //│ Signature of skip: (() ->{Str} ⊥) -> false
 
-fun demand(stop: () ->{Str} Nothing) = maybeStop(true, stop)
+fun demand(stop: () -> Nothing ! Str) = maybeStop(true, stop)
 //│ Signature of demand: (() ->{Str} ⊥) ->{Str} ⊥
 
 // Checking the operand type is independent of evaluating its effects.

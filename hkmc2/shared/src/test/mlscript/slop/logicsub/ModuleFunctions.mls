@@ -21,7 +21,7 @@ Predef.andThen((x: Int) => x + 1, (x: Int) => x + 1)(40)
 
 // The signature on a statically selected function includes its latent effect.
 declare module Operations {
-  fun read: Int ->{Str} Bool
+  fun read: Int -> Bool ! Str
   fun accepts(x: Int): Bool
   fun incomplete(x): Bool
   fun partial(x: Int, y): Bool
@@ -30,10 +30,10 @@ declare module Operations {
   fun optional(x?: Int): Bool
   fun required(x: Int | null): Bool
   fun optionalSuffix[A](first: A, n?: Int, flag?: Bool): A
-  fun optionalArrow: (Int?) ->{Str} Bool
+  fun optionalArrow: (Int?) -> Bool ! Str
   fun identity[A](x: A): A
-  fun lookup(x: Int): (Int ->{Str} Bool)
-  fun separate: Int ->{Str} Num
+  fun lookup(x: Int): (Int -> Bool ! Str)
+  fun separate: Int -> Num ! Str
   fun separate(x: Any): Int = 1
 }
 fun use(x: Int) = Operations.read(x)
@@ -205,10 +205,10 @@ print("unchecked")
 
 // The argument of the unchecked call keeps its effect.
 :e
-fun show(f: () ->{Str} Int) = Predef.print(f())
+fun show(f: () -> Int ! Str) = Predef.print(f())
 //│ ╔══[COMPILATION ERROR] The logic-subtyping checker has no type for member 'print' of module 'Predef'.
-//│ ║  l.+1: 	fun show(f: () ->{Str} Int) = Predef.print(f())
-//│ ╙──      	                              ^^^^^^^^^^^^
+//│ ║  l.+1: 	fun show(f: () -> Int ! Str) = Predef.print(f())
+//│ ╙──      	                               ^^^^^^^^^^^^
 //│ Signature of show: (() ->{Str} Int) ->{Str} ‹error›
 
 // The checker types no member of a module declared in the checked block.

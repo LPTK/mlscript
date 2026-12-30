@@ -163,7 +163,7 @@ fun reduce(xs, acc, f) =
 
 let xs = cons(1, cons(4, nil()))
 
-xs map(negate)
+map(xs, negate)
 //│ Type: Ls['B]
 //│ Where:
 //│   Int <: 'B
@@ -212,7 +212,7 @@ reduce(new Nil(), 1, "function")
 
 let xs = cons(1, cons(4, nil()))
 
-xs _out() map(negate)
+map(_out(xs), negate)
 //│ Type: Ls['A]
 //│ Where:
 //│   Int <: 'A

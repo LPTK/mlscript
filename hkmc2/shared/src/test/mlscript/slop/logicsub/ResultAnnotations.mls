@@ -15,7 +15,7 @@ fun wrongResult(x: 2): 1 = x
 fun inferredParam(x): Int = x
 //│ Signature of inferredParam: (Int) -> Int
 
-fun effectfulResult(f: () ->{Bool} Int): Int = f()
+fun effectfulResult(f: () -> Int ! Bool): Int = f()
 //│ Signature of effectfulResult: (() ->{Bool} Int) ->{Bool} Int
 
 // The arrow is the result of applying makeIdentity once.

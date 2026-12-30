@@ -14,7 +14,7 @@ private fun recover(result, onError) = if result is
 //│       'result & Failure <: Failure[out 'E]
 //│   'result >:< Success => 'result & Success <: Success[out 'res]
 
-fun logError: Str ->{Bool} Str
+fun logError: Str -> Str ! Bool
 
 // An infallible result has a value, but there is no error to pass to the logger.
 fun infallible(result: Success[Int] | Failure[Nothing]) = recover(result, logError)

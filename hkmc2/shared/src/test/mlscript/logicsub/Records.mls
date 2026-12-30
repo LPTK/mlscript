@@ -1,5 +1,7 @@
 :.
 
+#lang(0.3.x, typeCheck: TypeChecking())
+
 
 :fixme
 {}

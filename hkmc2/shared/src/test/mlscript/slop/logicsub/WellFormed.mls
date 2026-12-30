@@ -35,10 +35,10 @@ fun invalidBound: [A, B, C extends (A | B)] -> C -> Int
 //│ ╙──      	                                    ^^^^^
 
 :e
-fun invalidEffect: [A, B] -> () ->{A & B} Int
+fun invalidEffect: [A, B] -> () -> Int ! A & B
 //│ ╔══[COMPILATION ERROR] In a positive intersection, a type variable can only be combined with a runtime pattern.
-//│ ║  l.+1: 	fun invalidEffect: [A, B] -> () ->{A & B} Int
-//│ ╙──      	                                   ^^^^^
+//│ ║  l.+1: 	fun invalidEffect: [A, B] -> () -> Int ! A & B
+//│ ╙──      	                                         ^^^^^
 
 fun patternBound: [A] -> ((A | Int) & ~Str) -> (A | (Bool & ~false))
 fun functionTag: [A] -> (A & (Nothing -> Any)) -> A
