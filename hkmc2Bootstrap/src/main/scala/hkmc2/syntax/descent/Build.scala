@@ -83,7 +83,10 @@ object Build:
       case Tup(items) => TyTup(items)
       case arg => Tup(arg :: Nil)
     word(p) match
-      case k: Keyword.Infix => InfixApp(args.withLocOf(p.left), key(k, p.loc), p.arg(0))
+      case k: Keyword.Infix =>
+        val result = p.arg(0)
+        val body = if k == Keyword.`->` then p.opt(1).fold(result)(Effectful(_, result)) else result
+        InfixApp(args.withLocOf(p.left), key(k, p.loc), body)
       case _ => lastWords("Expected an arrow")
   val arguments = action: p =>
     val args = p.arg(0) match

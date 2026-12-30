@@ -37,3 +37,10 @@ fun choose(x: Int): Int =
     else 1
 choose(3)
 //│ = 42
+
+:expect 42
+class Read
+class Write
+fun twice(f: Int -> Int ! Read | Write, x: Int): Int = f(f(x))
+twice(x => x + 1, 40)
+//│ = 42

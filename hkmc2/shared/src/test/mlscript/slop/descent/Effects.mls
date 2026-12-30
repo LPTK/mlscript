@@ -1,0 +1,85 @@
+:.
+:parseOnly
+
+// Both sides of the effect marker include unions and intersections.
+S -> T | U
+S -> T ! E | F
+S -> T | U & V ! E | F & G
+(S -> T ! E) | F
+S -> {value: T} ! (E | F)
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),InfixApp(Ident(T),Keywrd(keyword '|'),Ident(U)))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(E),Keywrd(keyword '|'),Ident(F)),Ident(T)))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(E),Keywrd(keyword '|'),InfixApp(Ident(F),Keywrd(keyword '&'),Ident(G))),InfixApp(Ident(T),Keywrd(keyword '|'),InfixApp(Ident(U),Keywrd(keyword '&'),Ident(V)))))
+//│ 	InfixApp(Bra(Round,InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(T)))),Keywrd(keyword '|'),Ident(F))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Bra(Round,InfixApp(Ident(E),Keywrd(keyword '|'),Ident(F))),Bra(Curly,Block(List(InfixApp(Ident(value),Keywrd(keyword ':'),Ident(T)))))))
+
+A -> B -> C ! Inner
+A -> (B -> C) ! Outer
+(A -> B ! Read) -> C ! Write
+() -> Unit ! IO
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),InfixApp(Tup(List(Ident(B))),Keywrd(keyword '->'),Effectful(Ident(Inner),Ident(C))))
+//│ 	InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Effectful(Ident(Outer),Bra(Round,InfixApp(Tup(List(Ident(B))),Keywrd(keyword '->'),Ident(C)))))
+//│ 	InfixApp(Tup(List(InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Effectful(Ident(Read),Ident(B))))),Keywrd(keyword '->'),Effectful(Ident(Write),Ident(C)))
+//│ 	InfixApp(Tup(List()),Keywrd(keyword '->'),Effectful(Ident(IO),Ident(Unit)))
+
+fun run(f: A -> B ! E): B -> C ! E
+type Handler[A, B, E] = (A -> B ! E) -> B
+//│ Parsed:
+//│ 	TermDef(Fun,InfixApp(App(Ident(run),Tup(List(InfixApp(Ident(f),Keywrd(keyword ':'),InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(B))))))),Keywrd(keyword ':'),InfixApp(Tup(List(Ident(B))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(C)))),None)
+//│ 	TypeDef(Als,App(Ident(Handler),TyTup(List(Ident(A), Ident(B), Ident(E)))),Some(InfixApp(Tup(List(InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(B))))),Keywrd(keyword '->'),Ident(B))))
+
+S -> T
+! E | F
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(E),Keywrd(keyword '|'),Ident(F)),Ident(T)))
+
+S -> T !
+  E | F
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Block(List(InfixApp(Ident(E),Keywrd(keyword '|'),Ident(F)))),Ident(T)))
+
+// A space after the effect marker is optional, even before a group.
+:p
+S -> T !E
+S -> T!(E | F)
+S -> T ![E, F]
+S -> T!effects.IO
+//│ ┊S┊ ┊->┊ ┊T┊ ┊!┊E┊↵┊S┊ ┊->┊ ┊T┊!┊(⟨┊E┊ ┊|┊ ┊F┊⟩)┊↵┊S┊ ┊->┊ ┊T┊ ┊!┊[⟨┊E┊`,`┊ ┊F┊⟩]┊↵┊S┊ ┊->┊ ┊T┊!┊effects┊.IO┊
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(T)))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Bra(Round,InfixApp(Ident(E),Keywrd(keyword '|'),Ident(F))),Ident(T)))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Tup(List(Ident(E), Ident(F))),Ident(T)))
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Sel(Ident(effects),Ident(IO)),Ident(T)))
+
+:pe
+S -> T !
+//│ ╔══[PARSE ERROR] Expected term after operator
+//│ ║  l.+1: 	S -> T !
+//│ ╙──      	        ^
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Error(),Ident(T)))
+
+:pe
+S -> T ! E ! F
+//│ ╔══[PARSE ERROR] Expected a comma or newline before operator
+//│ ║  l.+1: 	S -> T ! E ! F
+//│ ╙──      	           ^
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(T)))
+
+:pe
+S ->{E} T
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	S ->{E} T
+//│ ╙──      	        ^
+//│ Parsed:
+//│ 	InfixApp(Tup(List(Ident(S))),Keywrd(keyword '->'),Bra(Curly,Block(List(Ident(E)))))
+
+// Effect parameters can be bound by the usual quantified function type.
+fun letreg: [E, Res] -> ([R] -> Region[out R] -> Res ! E | R) -> Res ! E
+fun borrow: [R, S] -> (Int -> () ! R & ~S, Int -> () ! S & ~R) -> () ! R | S
+//│ Parsed:
+//│ 	TermDef(Fun,InfixApp(Ident(letreg),Keywrd(keyword ':'),InfixApp(TyTup(List(Ident(E), Ident(Res))),Keywrd(keyword '->'),InfixApp(Tup(List(InfixApp(TyTup(List(Ident(R))),Keywrd(keyword '->'),InfixApp(Tup(List(App(Ident(Region),TyTup(List(Modified(Keywrd(keyword 'out'),Ident(R))))))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(E),Keywrd(keyword '|'),Ident(R)),Ident(Res)))))),Keywrd(keyword '->'),Effectful(Ident(E),Ident(Res))))),None)
+//│ 	TermDef(Fun,InfixApp(Ident(borrow),Keywrd(keyword ':'),InfixApp(TyTup(List(Ident(R), Ident(S))),Keywrd(keyword '->'),InfixApp(Tup(List(InfixApp(Tup(List(Ident(Int))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(R),Keywrd(keyword '&'),PrefixOpApp(Ident(~),Ident(S))),Unt())), InfixApp(Tup(List(Ident(Int))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(S),Keywrd(keyword '&'),PrefixOpApp(Ident(~),Ident(R))),Unt())))),Keywrd(keyword '->'),Effectful(InfixApp(Ident(R),Keywrd(keyword '|'),Ident(S)),Unt())))),None)

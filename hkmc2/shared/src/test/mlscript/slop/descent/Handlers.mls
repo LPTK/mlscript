@@ -1,0 +1,33 @@
+:.
+:js
+:effectHandlers
+:lift
+
+abstract class Ask with
+  fun ask(): Int
+
+fun call(f: () -> Int ! Ask): Int = f() + 2
+
+:expect 42
+handle h = Ask with
+  fun ask()(resume) = resume(40)
+in call(() => h.ask())
+//│ = 42
+
+:expect 42
+handle h = Ask with
+  fun ask()(resume) = 42
+h.ask() + 100
+//│ = 42
+
+abstract class Add with
+  fun add(x: Int): Int
+
+:expect 42
+handle outerHandler = Ask with
+  fun ask()(resume) = resume(40)
+in
+  handle inner = Add with
+    fun add(x)(resume) = resume(x + outerHandler.ask())
+  in inner.add(2)
+//│ = 42

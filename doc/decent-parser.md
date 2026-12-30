@@ -156,6 +156,26 @@ to the result. The [pattern examples](../hkmc2/shared/src/test/mlscript/slop/des
 exercise these rules with guards, transformations, tuple spreads, records
 and recursive string patterns.
 
-The grammar is experimental. Quasiquotation and some effect and type forms
-need further work. A successful parse alone does not guarantee the same
-tree or semantics as the default parser.
+## Effects
+
+An arrow takes a result and an optional `!` clause. Both operands admit
+unions and intersections. The lexer keeps `!` separate in `T!E` as well as
+`T ! E`. Use a space before a symbolic operand, as in `! ~E`, because
+consecutive operator characters form one token.
+
+| Type | Interpretation |
+| --- | --- |
+| `S -> T \| U ! E \| F` | Result `T \| U` and effect `E \| F` |
+| `(S -> T ! E) \| F` | Union of a function type and `F` |
+| `A -> B -> C ! E` | The second call has effect `E` |
+| `A -> (B -> C) ! E` | The first call has effect `E` |
+
+The usual clause rule gives the nearest unfinished arrow the first chance
+to consume `!`. Use `S -> T ! E` in this frontend and `S ->{E} T` in
+the default frontend. Both produce the same effect annotation for elaboration.
+The [type examples](../hkmc2/shared/src/test/mlscript/slop/descent/Effects.mls)
+include quantified and higher-order functions. The [handler examples](../hkmc2/shared/src/test/mlscript/slop/descent/Handlers.mls)
+exercise resumption, early exit and a nested call to an outer handler.
+
+The grammar is experimental and omits quasiquotation. A successful parse
+alone does not guarantee the same tree or semantics as the default parser.

@@ -96,7 +96,11 @@ module Grammar {
   bare.binary("#", term, Build.infix)
   bare.binary("\\", term, Build.infix)
   bare.binary("=>", term, Build.arrow)
-  bare.binary("->", term, Build.arrow)
+  // The result and the optional effect have the same right binding power.
+  // In a chain of arrows the innermost pending result sees the suffix first.
+  val resultPower: Int = Syntax.rightPower("->")
+  val result: Tail = term.at(resultPower).maybe("!", term, resultPower)
+  bare.infix("->", Syntax.leftPower("->"), result, Build.arrow)
 
   // A leading junction introduces an ordinary expression. Its subsequent
   // aligned bars or ampersands continue that expression with their usual
