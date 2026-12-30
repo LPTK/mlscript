@@ -219,9 +219,9 @@ module Grammar {
   statement.prefix("virtual", body, Build.modifier)
   statement.prefix("private", body, Build.modifier)
   statement.prefix("public", body, Build.modifier)
-  // In {mut field: T} the colon applies to the modified key. A declaration
-  // like mut val field: T consumes its own signature before returning here.
-  statement.prefix("mut", statement.at(Syntax.leftPower(":")), Build.modifier)
+  // Like term mut, field mut modifies a key before calls and ascriptions.
+  // A declaration like mut val field: T consumes its own signature.
+  statement.prefix("mut", statement.at(application), Build.modifier)
   statement.prefix("sync", body, Build.modifier)
   statement.prefix("staged", body, Build.modifier)
   // Type arguments and mutable field types admit the same one- or two-sided bounds.

@@ -126,8 +126,7 @@ public final class GrammarModule {
     hkmc2.syntax.descent.Tail tmp$74 = null;
     hkmc2.syntax.descent.Tail tmp$75 = null;
     hkmc2.syntax.descent.Tail tmp$76 = null;
-    Integer tmp$77 = null;
-    hkmc2.syntax.descent.Tail tmp$78 = null;
+    hkmc2.syntax.descent.Tail tmp$77 = null;
     tmp$5 = new hkmc2.syntax.descent.Syntax();
     GrammarModule.Grammar.syntax = tmp$5;
     tmp$6 = GrammarModule.Grammar.syntax.define("bare");
@@ -363,9 +362,8 @@ public final class GrammarModule {
     GrammarModule.Grammar.statement.prefix("virtual", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.modifier());
     GrammarModule.Grammar.statement.prefix("private", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.modifier());
     GrammarModule.Grammar.statement.prefix("public", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.modifier());
-    tmp$77 = hkmc2.syntax.descent.Syntax.leftPower(":");
-    tmp$78 = GrammarModule.Grammar.statement.at(tmp$77);
-    GrammarModule.Grammar.statement.prefix("mut", tmp$78, hkmc2.syntax.descent.Build.modifier());
+    tmp$77 = GrammarModule.Grammar.statement.at(GrammarModule.Grammar.application);
+    GrammarModule.Grammar.statement.prefix("mut", tmp$77, hkmc2.syntax.descent.Build.modifier());
     GrammarModule.Grammar.statement.prefix("sync", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.modifier());
     GrammarModule.Grammar.statement.prefix("staged", GrammarModule.Grammar.body, hkmc2.syntax.descent.Build.modifier());
     MlsRuntime.discard(GrammarModule.Grammar.bounds(GrammarModule.Grammar.statement));

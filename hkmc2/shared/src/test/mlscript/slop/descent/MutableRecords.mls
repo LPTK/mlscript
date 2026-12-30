@@ -38,3 +38,11 @@ type Sink = mut {value: in [Int, Int]}
 //│ Parsed:
 //│ 	TypeDef(Als,Ident(Limits),Some(App(Ident(Pair),TyTup(List(InOut(Ident(Int),Ident(Num)), Modified(Keywrd(keyword 'out'),Ident(Str)))))))
 //│ 	TypeDef(Als,Ident(Sink),Some(Modified(Keywrd(keyword 'mut'),Bra(Curly,Block(List(InfixApp(Ident(value),Keywrd(keyword ':'),Modified(Keywrd(keyword 'in'),Tup(List(Ident(Int), Ident(Int)))))))))))
+
+// A method with a parameter list cannot declare a mutable storage slot.
+:e
+{mut twice(x): x * 2}
+//│ ╔══[COMPILATION ERROR] Unexpected record key shape.
+//│ ║  l.+1: 	{mut twice(x): x * 2}
+//│ ╙──      	     ^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
