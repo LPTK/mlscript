@@ -2,7 +2,8 @@ package hkmc2
 package syntax
 
 import hkmc2.utils.*, shorthands.*
-import descent.DecentParser
+import semantics.Elaborator.State
+import mlscript.generated.DecentModule.Decent
 import javax.tools.ToolProvider
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -10,9 +11,15 @@ import org.scalatest.funsuite.AnyFunSuite
   * in a fresh session to cover parsing its imports, prelude and runtime,
   * and ask javac to check the resulting calls against the Scala class files. */
 class DecentParserTest extends AnyFunSuite:
+  private object JavaParser extends Parser.Frontend:
+    def bangSelectors: Bool = false
+    def parse(origin: Origin, tokens: Parser.LTL, report: Raise)(using State): Ls[Tree] =
+      val context = new descent.Context(report)
+      new Decent(context).program(context.layout(tokens))
+
   test("compile the MLscript grammar and interpreter through their own frontend"):
     val main = os.pwd / "hkmc2Bootstrap" / "src" / "main" / "mlscript" / "descent"
-    val sources = GenerateJava.sources(main / "Decent.mls", DecentParser, codegen.javabackend.JavaCompiler.Language.Java)
+    val sources = GenerateJava.sources(main / "Decent.mls", JavaParser, codegen.javabackend.JavaCompiler.Language.Java)
     val dir = os.temp.dir()
     try
       val files = sources.map: source =>

@@ -269,7 +269,8 @@ object Config:
       v0_3_1,
       v0_3_2,
       v0_3_x,
-    ).appendedAll(syntax.PlatformParsers.descent.map(_ => v0_4_x)).map: lang =>
+      v0_4_x,
+    ).map: lang =>
       lang.version.getOrElse(lastWords("language presets must specify a version")) -> lang
     .toMap
     

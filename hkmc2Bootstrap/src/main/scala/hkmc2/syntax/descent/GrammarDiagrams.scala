@@ -4,7 +4,7 @@ package descent
 
 import hkmc2.utils.*, shorthands.*
 import codegen.js.JSBuilder.{makeStringLiteral as quote}
-import mlscript.generated.GrammarModule.Grammar
+import generated.GrammarModule.Grammar
 
 /** Write linked railway diagrams from the grammar that the parser uses.
   * Run from the repository root. The optional argument names the output directory. */

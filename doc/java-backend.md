@@ -72,7 +72,8 @@ unknown type. To write an erased value, the generator uses a `Box[Any]` view
 at that operation. Public signatures keep the representable type arguments.
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)
-exercise these boundaries in `hkmc2Bootstrap/test`.
+exercise these boundaries in `hkmc2Bootstrap/test`. To update the compiler's
+checked-in Scala sources, follow the [parser regeneration instructions](decent-parser.md#regenerate-the-parser).
 
 Host declarations must match the Scala API on the target platform. Use
 `fun empty[A]: Option[A]` for a parameterless method and preserve separate
@@ -234,9 +235,10 @@ val compiler = new MLsCompiler(report.mkRaise)
 compiler.compileModule(file)
 ```
 
-The selection applies to the prelude, imports and nested token streams. Omit
-`parserFactory` for the default Scala implementation. A session has its own cache,
-so switching parsers cannot reuse another parser's trees.
+The fallback applies to the prelude, imports and nested token streams for
+versions before `0.4.x`. Omit `parserFactory` for the handwritten fallback.
+A session has its own cache, so switching parsers cannot reuse another
+parser's trees.
 
 The MLscript code controls recursive descent through grammar alternatives,
 statements, definitions, annotations, primary expressions and precedence climbing.

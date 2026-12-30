@@ -1,15 +1,16 @@
 # An experimental recursive descent grammar for MLscript
 
-The JVM project `hkmc2Bootstrap` includes two MLscript parsers. The original
-[bootstrap parser](java-backend.md#bootstrap-the-compiler-parser) follows the
-Scala parser's rules. `DecentParser` runs its own grammar, including for nested
-groups, malformed input and imported compilation units. Both consume the
-compiler lexer's bracketed tokens and produce `hkmc2.syntax.Tree`.
+The JVM and Scala.js compilers share the same [generated Scala sources](../hkmc2/shared/src/main/scala/hkmc2/syntax/descent/generated).
+`DecentParser` runs the grammar written in MLscript, including for nested
+groups, malformed input and imported compilation units. It consumes the
+compiler lexer's bracketed tokens and produces `hkmc2.syntax.Tree`.
+The separate [Java bootstrap example](java-backend.md#bootstrap-the-compiler-parser)
+also exercises the original handwritten grammar.
 
 ## Try the grammar
 
-Select the grammar in the source file. The JVM compiler uses the generated
-parser by default for `0.4.x`. Earlier versions use the Scala parser.
+Both platforms use the generated parser by default for `0.4.x`.
+Earlier versions use the handwritten parser.
 Each imported file chooses its own version. The
 [version examples](../hkmc2/shared/src/test/mlscript/slop/descent/Versions.mls)
 show calls across both versions in one compiler session.
@@ -19,11 +20,6 @@ show calls across both versions in one compiler session.
 fun pair(a, b) = [a, b]
 pair of { 1, 2 }
 ```
-
-The SBT JVM runtime includes `hkmc2Bootstrap` and its dependencies. Embedders
-should include them too. The compiler that generates the parser and the
-Scala.js build have no JVM grammar provider, so their supported presets end at
-`0.3.x`. They diagnose an unavailable version at the directive.
 
 To try the grammar on earlier versions as well, set the fallback for the
 whole session explicitly.
@@ -51,6 +47,17 @@ Open `hkmc2Bootstrap/target/railways/index.html`. Follow a green box to its rule
 or use the SVG link to open an individual diagram. The renderer reads the same
 production tables as the parser. An optional directory argument changes the
 output location.
+
+## Regenerate the parser
+
+Edit the MLscript grammar, interpreter or declarations. Run the
+[Scala emitter](java-backend.md#emit-scala-3) from the SBT shell and review the
+changes in Git. Both compilers build the checked-in files directly. You can
+open them in the IDE and set breakpoints without running the generator.
+
+```text
+hkmc2JVM/Test/runMain hkmc2.GenerateJava --scala --package hkmc2.syntax.descent.generated hkmc2Bootstrap/src/main/mlscript/descent/Decent.mls hkmc2/shared/src/main/scala/hkmc2/syntax/descent/generated
+```
 
 The [worksheets](../hkmc2/shared/src/test/mlscript/slop/descent) use this
 frontend for each input block. `:parseOnly` shows the trees and `:java` runs the
@@ -111,18 +118,18 @@ For a conditional block, `consequent` admits `then` and `do`. This gives
 `if {ready} then run() else wait()` a block condition, while `+ 3` in
 `if {true then 1, else 0} + 3` adds to the result of the whole conditional.
 
-The [JVM declarations](../hkmc2Bootstrap/src/main/mlscript/descent/hkmc2.mls)
+The [compiler declarations](../hkmc2Bootstrap/src/main/mlscript/descent/hkmc2.mls)
 name the compiler-facing data and actions.
-[Rules.scala](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Rules.scala)
+[Rules.scala](../hkmc2/shared/src/main/scala/hkmc2/syntax/descent/Rules.scala)
 represents productions, including their operand kinds and binding powers.
-[Build.scala](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Build.scala)
+[Build.scala](../hkmc2/shared/src/main/scala/hkmc2/syntax/descent/Build.scala)
 constructs the compiler's trees, including the singleton keyword types and
 declarations that need the compilation unit's elaboration state. These actions
 receive completed operands and have no cursor access.
 
 ## Layout and alternatives
 
-[Layout preprocessing](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Context.scala)
+[Layout preprocessing](../hkmc2/shared/src/main/scala/hkmc2/syntax/descent/Context.scala)
 uses the lexer's balanced indentation groups. It removes spaces and comments,
 collapses runs of newlines and treats a final `...` followed by another line
 as an implicit group containing the remaining siblings. Explicit brackets
@@ -158,8 +165,8 @@ This prototype deliberately leaves out unrestricted whitespace juxtaposition.
 Use `f(x)` for a call and `f(x, y)` for several arguments. After `of`,
 braces or indentation delimit a list of arguments. Write `f of { a, b }`
 for `f(a, b)`. The comma in `f of a, b` separates `f(a)` from its sibling `b`.
-For code shared with the Scala parser, use parentheses or put the arguments
-on separate indented lines. The Scala parser treats the braces as one
+For code shared with the handwritten parser, use parentheses or put the arguments
+on separate indented lines. The handwritten parser treats the braces as one
 argument. The [argument examples](../hkmc2/shared/src/test/mlscript/slop/descent/Arguments.mls)
 show where each call ends.
 
@@ -229,8 +236,8 @@ as in `head :: tail`.
 Use `r.field` for a named member, `r.(key)` for a computed key and `xs.[i]`
 for array indexing. An explicit `(xs as dyn).[i]` lets the runtime index an
 unknown receiver after its own bounds check. This frontend asks the lexer
-to keep `!` separate from a following name. Only the Scala grammar family
-accepts the `r!field`, `r!(key)` and `xs![i]` spellings.
+to keep `!` separate from a following name. Only earlier language versions
+accept the `r!field`, `r!(key)` and `xs![i]` spellings.
 
 ## Patterns
 
@@ -259,13 +266,13 @@ consecutive operator characters form one token.
 
 The usual clause rule gives the nearest unfinished arrow the first chance
 to consume `!`. Use `S -> T ! E` in this frontend and `S ->{E} T` in
-the Scala frontend. Both produce the same effect annotation for elaboration.
+the handwritten frontend. Both produce the same effect annotation for elaboration.
 The [type examples](../hkmc2/shared/src/test/mlscript/slop/descent/Effects.mls)
 include quantified and higher-order functions. The [handler examples](../hkmc2/shared/src/test/mlscript/slop/descent/Handlers.mls)
 exercise resumption, early exit and a nested call to an outer handler.
 
 The grammar is experimental and omits quasiquotation. A successful parse
-alone does not guarantee the same tree or semantics as the Scala parser.
+alone does not guarantee the same tree or semantics as the handwritten parser.
 The [initial readiness report](decent-parser-readiness.md) compares both
 frontends before the shared library migrations. The
 [UCS and library results](decent-parser-ucs.md) describe the follow-up run.

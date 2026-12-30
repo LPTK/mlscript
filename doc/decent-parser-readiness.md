@@ -1,7 +1,7 @@
 # Can the descent parser become the default?
 
 This survey records the initial experiment. The
-[versioned migration](decent-parser-ucs.md) describes the JVM default for
+[versioned migration](decent-parser-ucs.md) describes the JVM and Scala.js default for
 `0.4.x`, its regression tests and the cases that retain earlier versions.
 
 **Initial recommendation** — keep the parser opt-in. At `d43530f577` the [parser can compile its own grammar and interpreter](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/DecentParserTest.scala)

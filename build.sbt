@@ -84,12 +84,6 @@ lazy val hkmc2 = crossProject(JSPlatform, JVMPlatform).in(file("hkmc2"))
     watchSources += WatchSource(
       baseDirectory.value.getParentFile()/"shared"/"src"/"test"/"mlscript", "*.cmd", NothingFilter),
   )
-  .jvmSettings(
-    // Generate with the compiler alone. Link the generated frontend when
-    // running the complete compiler, including the compilation worksheets.
-    Runtime / fullClasspath ++= descentClasspath.value,
-    Test / fullClasspath ++= descentClasspath.value,
-  )
   .jsSettings(
     scalaJSLinkerConfig ~= {
       _.withModuleKind(ModuleKind.ESModule)
@@ -122,16 +116,10 @@ lazy val hkmc2 = crossProject(JSPlatform, JVMPlatform).in(file("hkmc2"))
   )
   .dependsOn(core)
 
-lazy val descentClasspath = Def.task {
-  (LocalProject("hkmc2ParserSupport") / Compile / exportedProducts).value ++
-    (LocalProject("hkmc2Bootstrap") / Compile / exportedProducts).value
-}
-
 lazy val hkmc2JVM = hkmc2.jvm
 lazy val hkmc2JS = hkmc2.js
 
 lazy val hkmc2DiffTests = project.in(file("hkmc2DiffTests"))
-  .dependsOn(hkmc2Bootstrap % "test->compile")
   .dependsOn(hkmc2JVM % "compile->compile;test->test")
   .settings(
     scalaVersion := scala3Version,
@@ -223,8 +211,8 @@ lazy val hkmc2ParserSupport = project.in(file("hkmc2ParserSupport"))
   .dependsOn(hkmc2JVM)
   .settings(scalaVersion := scala3Version)
 
-// Compile the MLscript parser with the existing compiler before compiling its Scala
-// adapter. The compiler itself remains independent of the generated classes.
+// Exercise the Java backend on both bootstrap programs. The production
+// compilers use the Scala sources checked in under hkmc2/shared.
 lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
   .dependsOn(hkmc2ParserSupport)
   .dependsOn(hkmc2JVM % "compile->compile;test->test")
@@ -235,7 +223,7 @@ lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
       val sources = (Compile / sourceDirectory).value / "mlscript"
       val inputs = Seq(sources / "Descent.mls", sources / "descent" / "Decent.mls")
       val output = (Compile / sourceManaged).value / "mlscript"
-      val classpath = (hkmc2JVM / Test / products).value ++ (hkmc2JVM / Compile / fullClasspath).value.files
+      val classpath = (hkmc2JVM / Test / fullClasspath).value.files
       (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
         inputs.map(_.getAbsolutePath) :+ output.getAbsolutePath, streams.value.log).get
       IO.readLines(output / "sources.txt").map(file)

@@ -23,11 +23,20 @@ assert.equal(renderer.compiled, true);
 
 // Synchronous spread callbacks can exhaust the JavaScript stack even
 // when the JVM resolves this parser with its larger stack.
-const parser = new URL("../../../../shared/src/test/mlscript-compile/slop/FunctionParser.mls", import.meta.url);
-setFile("/FunctionParser.mls", readFileSync(parser, "utf8"));
+const fixtures = new URL("../../../../shared/src/test/mlscript-compile/slop/", import.meta.url);
+const loadFixture = name => setFile("/" + name, readFileSync(new URL(name, fixtures), "utf8"));
+loadFixture("FunctionParser.mls");
 const parsed = compiler.compile("/FunctionParser.mls");
 assert.deepEqual(parsed.diagnostics, []);
 assert.equal(parsed.compiled, true);
+
+// The same comma supplies an argument to the inner call in 0.3.x and
+// an element of the outer tuple in 0.4.x. The arities require both parsers.
+loadFixture("LegacyArguments.mls");
+loadFixture("VersionedArguments.mls");
+const mixed = compiler.compile("/VersionedArguments.mls");
+assert.deepEqual(mixed.diagnostics, []);
+assert.equal(mixed.compiled, true);
 
 setFile("/Broken.mls", "#lang(0.3.x)\nval Broken = missingName\n");
 assert.ok(compiler.compile("/Broken.mls").diagnostics.length > 0);

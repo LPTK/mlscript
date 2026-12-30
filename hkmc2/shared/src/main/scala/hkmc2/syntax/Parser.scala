@@ -110,7 +110,7 @@ object Parser:
   def prepare(origin: Origin, fallback: Frontend,
       debug: Bool, log: Str => Unit)(using State, Config, Raise): (Frontend, LTL) =
     def select(lang: Config.Language): Frontend =
-      if lang.useDescentParser then PlatformParsers.descent.getOrElse(lastWords("Missing parser for language preset"))
+      if lang.useDescentParser then descent.DecentParser
       else fallback
     def lex(frontend: Frontend, trace: Bool)(using Raise): LTL =
       val lexer = new Lexer(origin, dbg = trace, bangSelectors = frontend.bangSelectors):
@@ -119,7 +119,7 @@ object Parser:
 
     val initial = select(config.language)
     val source = origin.fph.blockStr
-    if PlatformParsers.descent.isEmpty || !source.contains('#') || !source.contains("lang") then
+    if !source.contains('#') || !source.contains("lang") then
       initial -> lex(initial, debug)
     else if !source.contains('!') then
       val tokens = lex(initial, debug)
