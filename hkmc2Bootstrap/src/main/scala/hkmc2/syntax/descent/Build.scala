@@ -41,6 +41,9 @@ object Build:
       case Nil => Unt().withLoc(S(p.loc))
       case single :: Nil => Bra(Round, single).withLoc(S(p.loc))
       case many => Bra(Round, Block(many).withLoc(S(p.loc)))
+  val alias = action: p =>
+    val symbol = group(p)
+    p.opt(0).fold(symbol)(name => Jux(symbol, name))
   val tuple = action(p => Tup(p.items).withLoc(S(p.loc)))
   val block = action: p =>
     p.token match

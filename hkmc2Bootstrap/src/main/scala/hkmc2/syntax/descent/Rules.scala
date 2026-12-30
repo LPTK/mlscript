@@ -93,6 +93,9 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   def group(bracket: BracketKind, left: Int, inside: Kind, build: Action): Unit =
     insert(Production(Terminal.Group(bracket), left, S(inside), Syntax.end, build))
 
+  def groupPrefix(bracket: BracketKind, inside: Kind, tail: Tail, build: Action): Unit =
+    insert(Production(Terminal.Group(bracket), 0, S(inside), tail, build))
+
   private def lookup(token: Stroken, prefix: Bool): Opt[Production] =
     val table = if prefix then starts else extensions
     val exact = token match

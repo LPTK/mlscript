@@ -1,0 +1,38 @@
+:.
+:js
+
+:expect [42, 42]
+fun (<+>) add(a, b) = a + b
+[add(40, 2), 40 <+> 2]
+//│ = [42, 42]
+
+:expect 42
+class Base
+data class (::) Cons[out A](head: A, tail: A) extends Base
+if 40 :: 2 is Cons(x, y) then x + y
+//│ = 42
+
+:expect 42
+fun
+  (**) times(x, y) = x * y
+  twice(x) = times(x, 2)
+twice(21)
+//│ = 42
+
+:parseOnly
+fun (@) apply[A](f: A -> A, arg: A): A = f(arg)
+type (>:>) Sup[A, B] = A -> B
+fun (++)(x, y) = x + y
+//│ Parsed:
+//│ 	TermDef(Fun,InfixApp(Jux(Bra(Round,Ident(@)),App(App(Ident(apply),TyTup(List(Ident(A)))),Tup(List(InfixApp(Ident(f),Keywrd(keyword ':'),InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Ident(A))), InfixApp(Ident(arg),Keywrd(keyword ':'),Ident(A)))))),Keywrd(keyword ':'),Ident(A)),Some(App(Ident(f),Tup(List(Ident(arg))))))
+//│ 	TypeDef(Als,Jux(Bra(Round,Ident(>:>)),App(Ident(Sup),TyTup(List(Ident(A), Ident(B))))),Some(InfixApp(Tup(List(Ident(A))),Keywrd(keyword '->'),Ident(B))))
+//│ 	TermDef(Fun,App(Bra(Round,Ident(++)),Tup(List(Ident(x), Ident(y)))),Some(OpApp(Ident(x),Ident(+),List(Ident(y)))))
+
+:parseOnly
+:pe
+(op) f(x)
+//│ ╔══[PARSE ERROR] Expected a comma or newline before identifier
+//│ ║  l.+1: 	(op) f(x)
+//│ ╙──      	     ^
+//│ Parsed:
+//│ 	Bra(Round,Ident(op))

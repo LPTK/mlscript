@@ -38,6 +38,7 @@ declare module hkmc2 {
         fun infix(word: Str, power: Int, tail: Tail, action: Action)
         fun binary(word: Str, rhs: Kind, action: Action)
         fun group(bracket: BracketKind, power: Int, inside: Kind, action: Action)
+        fun groupPrefix(bracket: BracketKind, inside: Kind, tail: Tail, action: Action)
         fun token(lead: Terminal, power: Int, tail: Tail, action: Action)
         fun start(t: Stroken): Option[Production]
         fun next(t: Stroken): Option[Production]
@@ -87,6 +88,7 @@ declare module hkmc2 {
         fun literal: Action
         fun constant: Action
         fun group: Action
+        fun alias: Action
         fun tuple: Action
         fun block: Action
         fun record: Action
