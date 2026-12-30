@@ -64,10 +64,10 @@ fun findallawards(competitors) =
   map(case { [name, scores] then [name, findawards(scores)] }, competitors)
 
 fun competitors(i) = list of
-  ["Simon", list of 35, 27, 40, i, 34, 21]
-  ["Hans", list of 23, 19, 45, i, 17, 10, 5, 8, 14]
-  ["Phil", list of 1, 18, i, 20, 21, 19, 34, 8, 16, 21]
-  ["Kevin", list of 9, 23, 17, 54, i, 41, 9, 18, 14]
+  ["Simon", list(35, 27, 40, i, 34, 21)]
+  ["Hans", list(23, 19, 45, i, 17, 10, 5, 8, 14)]
+  ["Phil", list(1, 18, i, 20, 21, 19, 34, 8, 16, 21)]
+  ["Kevin", list(9, 23, 17, 54, i, 41, 9, 18, 14)]
 
 fun testAwards_nofib(n) =
   map(x => findallawards(competitors(intMod(x, 100))), enumFromTo(1, n))
