@@ -36,3 +36,14 @@ fun (++)(x, y) = x + y
 //│ ╙──      	     ^
 //│ Parsed:
 //│ 	Bra(Round,Ident(op))
+
+:expect 42
+module Lib with
+  data class Entry(value)
+module Client with
+  val api: module Lib = Lib
+  fun unwrap = case
+    api.Entry(n) then n
+    _ then 0
+Client.unwrap(Client.api.Entry(42))
+//│ = 42
