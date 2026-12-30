@@ -1814,6 +1814,16 @@ extends Importer:
     
     def error = Term.Error().withLocOf(tree)
 
+    def mutableRecord(body: Block): Term =
+      ctx.nestLocal("‹block›", isTopLevel = false).givenIn:
+        blockOrRcd(body, hasResult = true, resultInterp = interp, mutableRecord = true) match
+        case (Blk(Nil, Term.UnitVal()), ctx) =>
+          withTypeBinders(Rcd(mut = true, Nil)).withLocOf(body)
+        case (blk: Blk, ctx) =>
+          raise(ErrorReport(msg"Expected a record after 'mut' keyword; found a block" -> blk.toLoc :: Nil))
+          blk
+        case (rcd: Rcd, _) => rcd
+
     def invalMLReference(op: => Term): Term =
       if newResolution then
         raise(ErrorReport(msg"InvalML region and reference operations require legacy resolution." -> tree.toLoc :: Nil))
@@ -2483,15 +2493,9 @@ extends Importer:
     case TypeDef(k, head, rhs) =>
       raise(ErrorReport(msg"Illegal type declaration in term position." -> tree.toLoc :: Nil))
       error
-    case Modified(Keywrd(Keyword.`mut`), body: Block) =>
-      ctx.nestLocal("‹block›", isTopLevel = false).givenIn:
-        blockOrRcd(body, hasResult = true, resultInterp = interp, mutableRecord = true) match
-        case (Blk(Nil, Term.UnitVal()), ctx) =>
-          withTypeBinders(Rcd(mut = true, Nil)).withLocOf(body)
-        case (blk: Blk, ctx) =>
-          raise(ErrorReport(msg"Expected a record after 'mut' keyword; found a block" -> blk.toLoc :: Nil))
-          blk
-        case (rcd: Rcd, _) => rcd
+    // A record literal can retain the explicit braces around its fields.
+    case Modified(Keywrd(Keyword.`mut`), Bra(Curly, body: Block)) => mutableRecord(body)
+    case Modified(Keywrd(Keyword.`mut`), body: Block) => mutableRecord(body)
     case _: InOut =>
       raise(ErrorReport(msg"Input and output bounds require a type argument or a mutable record field type." -> tree.toLoc :: Nil))
       error

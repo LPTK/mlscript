@@ -1,0 +1,18 @@
+:.
+:js
+
+:expect [1, 42]
+fun updateCopy() =
+  let original = {item: 1}
+  let copy = mut {...original}
+  set copy.item = 42
+  [original.item, copy.item]
+updateCopy()
+//│ = [1, 42]
+
+:expect 42
+fun increment(record: mut {value: Int}) =
+  set record.value += 1
+  record.value
+increment(mut {value: 41})
+//│ = 42
