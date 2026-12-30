@@ -63,3 +63,12 @@ let n = 41
 //│ add = fun add
 //│ inc = Offset(1)
 //│ n = 41
+
+// The conditional's operator grammar inherits the attached projection.
+:expect 42
+if Offset::add(inc, 41) === 42 then Offset::add(inc, 41) else 0
+//│ = 42
+
+:expect 42
+if 1 + Offset::add(inc, 40) === 42 then 42 else 0
+//│ = 42

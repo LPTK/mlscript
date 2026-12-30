@@ -108,12 +108,17 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   def groupPrefix(bracket: BracketKind, inside: Kind, tail: Tail, build: Action): Unit =
     insert(Production(Terminal.Group(bracket), 0, S(inside), tail, build, resume = N))
 
-  private def lookup(token: Stroken, prefix: Bool): Opt[Production] =
+  private def find(key: Terminal, prefix: Bool): Opt[Production] =
     val table = if prefix then starts else extensions
+    table.get(key).orElse(parent.flatMap(_.find(key, prefix)))
+
+  // A derived grammar can change the generic operator's right operand,
+  // but exact spellings such as ::name retain their inherited meaning.
+  private def lookup(token: Stroken, prefix: Bool): Opt[Production] =
     val exact = token match
-      case IDENT(s, _) => table.get(Terminal.Word(s))
+      case IDENT(s, _) => find(Terminal.Word(s), prefix)
       case _ => N
-    exact.orElse(Terminal.of(token).flatMap(table.get)).orElse(parent.flatMap(_.lookup(token, prefix)))
+    exact.orElse(Terminal.of(token).flatMap(find(_, prefix)))
 
   def follows(lhs: Tree, token: TokLoc): Bool =
     !adjacent || lhs.toLoc.exists(_.spanEnd == token._2.spanStart)
@@ -122,7 +127,7 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   def next(token: Stroken): Opt[Production] = lookup(token, false)
 
   private def symbolic: Opt[Production] =
-    extensions.get(Terminal.Operator).orElse(parent.flatMap(_.symbolic))
+    find(Terminal.Operator, prefix = false)
 
   /** An attached token and a symbolic operator can share a spelling.
     * Check the full left operand's extent before applying binding powers,
