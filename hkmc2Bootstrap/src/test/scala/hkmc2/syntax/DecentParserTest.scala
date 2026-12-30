@@ -12,7 +12,7 @@ import org.scalatest.funsuite.AnyFunSuite
 class DecentParserTest extends AnyFunSuite:
   test("compile the MLscript grammar and interpreter through their own frontend"):
     val main = os.pwd / "hkmc2Bootstrap" / "src" / "main" / "mlscript" / "descent"
-    val sources = GenerateJava.sources(main / "Decent.mls", DecentParser)
+    val sources = GenerateJava.sources(main / "Decent.mls", DecentParser, codegen.javabackend.JavaCompiler.Language.Java)
     val dir = os.temp.dir()
     try
       val files = sources.map: source =>

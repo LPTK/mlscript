@@ -1,0 +1,24 @@
+#lang(0.4.x)
+#config(target: Java)
+
+class Cell[T](mut val value: T) {
+  fun put(x: T): T =
+    set value = x
+    value
+}
+
+class Holder[T](val cell: Cell[T])
+
+fun unwrap[A](holder: Holder[A]): Cell[A] = holder.cell
+
+fun flags(on: Bool): Cell[Bool] = Cell(on)
+
+fun replace[T](first: T, second: T): Cell[T] =
+  let local = Cell(first)
+  set local.value = second
+  local.put(second)
+  local
+
+fun count(n: Int, acc: Int): Int =
+  if n === 0 then acc
+  else count(n - 1, acc + 1)

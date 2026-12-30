@@ -8,12 +8,16 @@ import syntax.{Tree, Literal, MachineNum, MachineNumType, Keyword}
 import Message.MessageContext
 import scala.collection.mutable
 
-/** Generate a Java compilation unit from optimized, explicitly returning MIR.
+/** Generate a Java or Scala compilation unit from optimized, explicitly returning MIR.
   * Static declarations must be known before rendering signatures or forward references.
   * Keep Java names local to the emission request, including references to imported symbols. */
-private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str],
+private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, imported: collection.Map[Symbol, Str],
     reject: (Message, Opt[Loc]) => Nothing)(using ctx: Ctx, state: State):
-  import JavaNames.*, TypedBackend.*
+  import TypedBackend.*
+
+  private val scalaOutput = language != JavaCompiler.Language.Java
+  private def identifier(id: Str): Str = JavaNames.identifier(id, language)
+  private def binders(vs: Ls[VarSymbol]): Str = language.typeArgs(vs.iterator.map(v => identifier(v.nme)))
 
   val exports = mutable.HashMap.empty[Symbol, Str]
 
@@ -29,7 +33,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
   // so aliases and opened packages always resolve to the original JVM path.
   private def hostName(cls: InnerSymbol): Str =
     val prefix = cls.asDefnSym.defn.flatMap(_.owner).fold("")(outer => hostName(outer) + ".")
-    val suffix = if cls.asObj.isDefined then "$" else ""
+    val suffix = if !scalaOutput && cls.asObj.isDefined then "$" else ""
     prefix + hostIdentifier(cls) + suffix
 
   // Keep the nominal identity behind each rendered class name for Java
@@ -46,7 +50,34 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     path
   private def name(sym: Symbol): Str = lookup(sym).getOrElse:
     reject(msg"The Java backend has no binding for '${sym.nme}'", sym.toLoc)
-  private val types = new JavaTypes(lookup)
+  private val types = new JavaTypes(language, lookup, typeName)
+
+  // Scala has no bare use of a generic class. Keep type parameters on
+  // public declarations and use existential arguments at erased reads.
+  private def typeName(raw: Str): Str =
+    if !scalaOutput then raw
+    else raw match
+      case "Object" => "Any"
+      case "Boolean" | "Long" | "Float" | "Double" => "java.lang." + raw
+      case _ => classes.get(raw) match
+        case S(cls) if cls.asObj.isDefined && cls.defn.exists(Inheritance.isExternal) => raw + ".type"
+        case S(cls) => raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "?")))
+        case _ => raw
+
+  private def declaration(id: Str, tpe: Str): Str =
+    if scalaOutput then s"$id: ${typeName(tpe)}" else s"$tpe $id"
+
+  private def storage(id: Str, tpe: Str): Str =
+    if scalaOutput then s"var ${declaration(id, tpe)} = scala.compiletime.uninitialized"
+    else s"${declaration(id, tpe)};"
+
+  private def staticModifier(static: Bool): Str =
+    if static && !scalaOutput then "static " else ""
+
+  private def methodHeader(mods: Str, params: Ls[VarSymbol], result: Str, id: Str, args: Str): Str =
+    if scalaOutput then s"${mods}def $id${binders(params)}($args): ${typeName(result)}"
+    else s"$mods${genericPrefix(params)}$result $id($args)"
+
   private val code = new StringBuilder
   private var depth = 0
   private var serial = 0
@@ -54,9 +85,12 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     serial += 1
     prefix + "$" + serial
   private def line(text: Str): Unit =
-    code ++= "  " * depth ++= text += '\n'
+    code ++= "  " * depth ++= (if scalaOutput then text.stripSuffix(";") else text) += '\n'
   private def section[A](header: Str)(body: => A): A =
     line(header + " {")
+    indented(body)
+
+  private def indented[A](body: => A): A =
     depth += 1
     val result = body
     depth -= 1
@@ -70,7 +104,9 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     case f: TermSymbol if f.k == syntax.Fun => f.defn.exists(Inheritance.isExternal)
     case _ => false
   private def visibility(sym: TermSymbol): Str =
-    if sym.isPrivate || sym.isExplicitlyPrivate then "private " else "public "
+    if sym.isPrivate || sym.isExplicitlyPrivate then
+      if scalaOutput then s"private[$unit] " else "private "
+    else if scalaOutput then "" else "public "
 
   def program(block: Block, preserved: Set[ScopedSymbol], dependencies: Ls[Str]): Str =
     val globals = collectPreservedBindings(block, preserved)
@@ -102,27 +138,37 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
         case f: FunDefn => method(f, true, Set.empty)
         case v: ValDefn => field(v.tsym, true, Set.empty)
         case c @ ClsLikeDefn(companion = S(mod)) =>
-          section("public static final class " + identifier(c.sym.nme)):
-            line(s"static { $unit.$$init(); }")
+          val id = identifier(c.sym.nme)
+          // A stable Scala val forces the outer object's initializer on first
+          // access. A nested object alone can initialize independently on the JVM.
+          if scalaOutput then line(s"val $id = new $id$$Module()")
+          section(if scalaOutput then s"final class $id$$Module" else "public static final class " + id):
+            if !scalaOutput then line(s"static { $unit.$$init(); }")
             mod.publicFields.foreach((_, f) => field(f, true, Set.empty))
             mod.privateFields.foreach(f => field(f, true, Set.empty))
             mod.methods.foreach(m => method(m, true, Set.empty))
             members(name(mod.isym))
         case c: ClsLikeDefn => clazz(c)
 
-    line(s"package ${JavaCompiler.packageName};")
-    line("""@SuppressWarnings({"unchecked", "rawtypes"})""")
-    section(s"public final class $unit"):
-      line(s"private $unit() {}")
+    if scalaOutput then line(ScalaRuntime.header)
+    line(s"package ${language.namespace};")
+    if !scalaOutput then line("""@SuppressWarnings({"unchecked", "rawtypes"})""")
+    section(if scalaOutput then s"object $unit" else s"public final class $unit"):
+      if !scalaOutput then line(s"private $unit() {}")
       globals.toVector.sortBy(_.uid).foreach:
-        case v: LocalVarSymbol => line(s"public static ${types.raw(v.erasedType)} ${identifier(v.nme)};")
+        case v: LocalVarSymbol =>
+          line((if scalaOutput then "" else "public static ") + storage(identifier(v.nme), types.raw(v.erasedType)))
         case _ => ()
       members(unit)
       // Static entry points may be called directly by Java. Force dependencies to
       // initialize even when a source import is used only for its side effects.
-      line("public static void $init() {}")
-      line("public static final Object $result = $entry();")
-      section("private static Object $entry()"):
+      if scalaOutput then
+        line("def $init(): Unit = ()")
+        line("val $result: Any = $entry()")
+      else
+        line("public static void $init() {}")
+        line("public static final Object $result = $entry();")
+      section(if scalaOutput then "private def $entry(): Any =" else "private static Object $entry()"):
         dependencies.foreach(dep => line(s"$dep.$$init();"))
         val body = new Body(N, JavaType.any)
         if body.block(block) then line("return MlsRuntime.Unit.INSTANCE;")
@@ -133,9 +179,8 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     // would let a base-typed reader see a different value from a derived reader.
     if sym.defn.exists(Inheritance.isOpen) then
       reject(msg"The Java backend does not support open fields", sym.toLoc)
-    val sign = sym.defn.flatMap(_.sign).orElse(sym.decl.collect { case p: Param => p }.flatMap(_.sign))
-    val t = types.slot(sym.erasedType, sign, bound)
-    line(s"${visibility(sym)}${if static then "static " else ""}${t.signature} ${member(sym)};")
+    val t = types.slot(sym.erasedType, types.fieldSignature(sym), bound)
+    line(visibility(sym) + staticModifier(static) + storage(member(sym), t.signature))
 
   private def fixedParams(ps: LoweredParamList): Ls[Param] =
     if ps.restParam.nonEmpty then reject(msg"Java methods require fixed parameter lists", ps.toLoc)
@@ -158,32 +203,46 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       reject(msg"The Java backend does not support abstract fields", field.tsym.toLoc)
     val modifier = if abstractMethods.nonEmpty || Inheritance.hasModifier(cls.annotations, Keyword.`abstract`)
       then "abstract " else ""
-    section(s"public static ${modifier}class $id${binders(vars)}$ext"):
-      line(s"static { $unit.$$init(); }")
-      if cls.isSingleton then line(s"private static $id $$instance;")
+    val body = new Body(S(cls.isym), JavaType.any)
+    val header = body.header(classParams(cls), bound)
+    val hidden = cls.isSingleton || source.exists:
+      case c: ClassDef => c.privateCtor.nonEmpty
+      case _ => false
+    val baseArgs = parent.fold(""): p =>
+      val (prefix, args) = splitSuperTail(cls.preCtor).getOrElse:
+        reject(msg"Java requires a direct parent constructor call", cls.sym.toLoc)
+      if !prefix.isEmpty then reject(msg"Java requires simple parent constructor arguments", cls.sym.toLoc)
+      val base = p.irClsLikeDefn.getOrElse(reject(msg"Java requires a compiled parent class", cls.sym.toLoc))
+      body.arguments(args, classParams(base), cls.sym.toLoc).mkString("(", ", ", ")")
+    val declaration = s"${modifier}class $id${binders(vars)}"
+    val classHeader = if scalaOutput then
+      val ctorAccess = if hidden then s" private[$unit] " else ""
+      s"$declaration$ctorAccess($header)$ext$baseArgs"
+    else s"public static $declaration$ext"
+    if scalaOutput && cls.isSingleton then line(s"object $id { ${storage("$instance", id)} }")
+    section(classHeader):
+      if scalaOutput then line(s"$unit.$$init()")
+      else
+        line(s"static { $unit.$$init(); }")
+        if cls.isSingleton then line(s"private static $id $$instance;")
       cls.publicFields.foreach((_, f) => field(f, false, bound))
       cls.privateFields.foreach(f => field(f, false, bound))
-      val body = new Body(S(cls.isym), JavaType.any)
-      val header = body.header(classParams(cls), bound)
-      val visibility = source match
-        case S(c: ClassDef) if c.privateCtor.nonEmpty => "private"
-        case _ if cls.isSingleton => "private"
-        case _ => "public"
-      section(s"$visibility $id($header)"):
-        parent.foreach: p =>
-          val (prefix, args) = splitSuperTail(cls.preCtor).getOrElse:
-            reject(msg"Java requires a direct parent constructor call", cls.sym.toLoc)
-          if !prefix.isEmpty then reject(msg"Java requires simple parent constructor arguments", cls.sym.toLoc)
-          val base = p.irClsLikeDefn.getOrElse(reject(msg"Java requires a compiled parent class", cls.sym.toLoc))
-          line(s"super(${body.arguments(args, classParams(base), cls.sym.toLoc).mkString(", ")});")
+      def initialize(): Unit =
         if parent.isEmpty then body.block(cls.preCtor)
         body.block(cls.ctor)
+        ()
+      if scalaOutput then initialize()
+      else
+        val access = if hidden then "private" else "public"
+        section(s"$access $id($header)"):
+          if parent.nonEmpty then line(s"super$baseArgs;")
+          initialize()
       abstractMethods.foreach: td =>
         val tparams = td.signatureHeader.typeParamSymbols
         val scope = bound ++ tparams
         val ret = types.slot(td.tsym.declaredResultType, td.resultSignature, scope)
         val args = new Body(S(cls.isym), ret).header(physical(td.tsym).flatMap(fixedParams), scope)
-        line(s"public abstract ${genericPrefix(tparams)}${ret.signature} ${member(td.tsym)}($args);")
+        line(methodHeader(if scalaOutput then "" else "public abstract ", tparams, ret.signature, member(td.tsym), args) + ";")
       cls.methods.foreach(m => method(m, false, bound))
 
   private def genericPrefix(vs: Ls[VarSymbol]): Str = if vs.isEmpty then "" else binders(vs) + " "
@@ -199,10 +258,14 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     val bound = enclosing ++ tparams
     val ret = types.slot(sym.declaredResultType, sym.defn.flatMap(_.resultSignature), bound)
     val body = new Body(if static then N else f.owner, ret)
-    val args = body.header(f.params.flatMap(fixedParams), bound)
-    val mods = visibility(sym) + (if static then "static " else "") + genericPrefix(tparams)
-    if sym.defn.exists(Inheritance.hasModifier(_, Keyword.`override`)) then line("@Override")
-    section(s"$mods${ret.signature} ${member(sym)}($args)"):
+    val ps = f.params.flatMap(fixedParams)
+    val args = body.header(ps, bound)
+    val overrides = sym.defn.exists(Inheritance.hasModifier(_, Keyword.`override`))
+    val mods = visibility(sym) + staticModifier(static) + (if scalaOutput && overrides then "override " else "")
+    if overrides && !scalaOutput then line("@Override")
+    val signature = methodHeader(mods, tparams, ret.signature, member(sym), args)
+    section(if scalaOutput then signature + " =" else signature):
+      if scalaOutput then body.mutableParameters(ps, f.body)
       body.block(f.body)
 
   /** Use Java assignment conversions when the source type already fits.
@@ -210,6 +273,8 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     * Object in that case retains the runtime check of an MIR ascription. */
   private def convert(value: Str, from: Str, to: Str): Str =
     if fits(from, to) then value
+    else if scalaOutput then
+      if subtype(from, to) then value else s"$value.asInstanceOf[${typeName(to)}]"
     else if from == "Object" || from == "Number" && numeric(to) || subtype(to, from) then s"(($to) ($value))"
     else if subtype(from, to) then
       // A Scala singleton may extend C[Nothing], which Java cannot pass as
@@ -238,6 +303,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       val escaped = s.iterator.map:
         case '"' => "\\\""
         case '\\' => "\\\\"
+        case ch if ch < ' ' && scalaOutput => f"\\u${ch.toInt}%04x"
         case ch if ch < ' ' => f"\\${ch.toInt}%03o"
         case ch if ch >= 127 => f"\\u${ch.toInt}%04x"
         case ch => ch.toString
@@ -255,7 +321,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
     private val parameters = mutable.HashMap.empty[Symbol, JavaType]
     private lazy val selfType = receiver.fold(JavaType.any): cls =>
       val params = cls.asDefnSym.defn.toList.flatMap(_.tparams.map(_.sym))
-      JavaType(name(cls), name(cls), params.iterator.map(v => v -> JavaType.parameter(v)).toMap, N)
+      JavaType(name(cls), name(cls), params.iterator.map(v => v -> JavaType.parameter(v, language)).toMap, N)
     private def local(sym: Symbol): Str =
       locals.getOrElseUpdate(sym, fresh(identifier(sym.nme)))
 
@@ -263,8 +329,19 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       ps.iterator.map: p =>
         val slot = types.slot(p.sym.erasedType, p.sign, bound)
         parameters(p.sym) = slot
-        s"${slot.signature} ${local(p.sym)}"
+        declaration(local(p.sym), slot.signature)
       .mkString(", ")
+
+    // Tail-call elimination updates the arguments of a loop in place. Scala
+    // parameters are immutable, so only copy those the loop assigns to.
+    def mutableParameters(ps: Ls[Param], body: Block): Unit =
+      ps.foreach: p =>
+        if body.definedVars(p.sym) then
+          val arg = local(p.sym)
+          val id = fresh(identifier(p.sym.nme))
+          locals(p.sym) = id
+          parameters.remove(p.sym)
+          line(s"var ${declaration(id, types.raw(p.sym.erasedType))} = $arg")
 
     // Use the declarations visible to javac. MIR can infer a narrower result
     // for a call or field read through an erased type parameter.
@@ -299,28 +376,44 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       val to = target.valueType
       !fits(from, to) && !subtype(from, to)
 
-    private def rawCall(fun: Path, sym: TermSymbol, argss: NELs[Ls[Arg]]): Bool =
+    private def rawCall(fun: Path, sym: TermSymbol, argss: NELs[Ls[Arg]]): Set[VarSymbol] =
       val base = fun match
         case Select(q, _) => pathType(q)
         case _ => selfType
-      base.arguments.nonEmpty && fieldOwner(sym).exists(_.defn.exists(_.tparams.nonEmpty)) &&
-        physical(sym).lazyZip(argss).exists: (ps, args) =>
-          // Omitted optional parameters are null, which fits every reference type.
-          ps.params.lazyZip(args).exists: (p, a) =>
-            val tpe = types.slot(p.sym.erasedType, p.sign, base.arguments.keySet)
-            tpe.parameter.nonEmpty && needsErasure(a.value, tpe.through(base))
+      val bound = ownerParams(sym)
+      if bound.isEmpty || !scalaOutput && base.arguments.isEmpty then Set.empty
+      else
+        val writes = Set.newBuilder[VarSymbol]
+        physical(sym).lazyZip(argss).foreach: (ps, args) =>
+          // Omitted optional parameters have no corresponding argument.
+          ps.params.lazyZip(args).foreach: (p, a) =>
+            val tpe = types.slot(p.sym.erasedType, p.sign, bound)
+            eraseWrite(tpe, base, a.value).foreach(writes += _)
+        writes.result()
 
-    private def javaType(r: Result): Str = r match
-      case p: Path => pathType(p).valueType
+    private def ownerParams(sym: TermSymbol): Set[VarSymbol] =
+      fieldOwner(sym).flatMap(_.defn) match
+        case S(cls) if cls.tparams.nonEmpty => cls.tparams.iterator.map(_.sym).toSet
+        case _ => Set.empty
+
+    private def eraseWrite(tpe: JavaType, base: JavaType, actual: Result): Opt[VarSymbol] =
+      tpe.parameter.filter: param =>
+        if base.arguments.contains(param) then needsErasure(actual, tpe.through(base))
+        else scalaOutput
+
+    private def javaType(r: Result): Str = resultType(r).valueType
+
+    private def resultType(r: Result): JavaType = r match
+      case p: Path => pathType(p)
       case Call(Value.SimpleRef(op: BuiltinSymbol), _) => op.nme match
-        case "!" | "===" | "!==" | "<" | ">" | "<=" | ">=" => "Boolean"
-        case "-" | "*" | "/" | "%" => "Number"
-        case _ => "Object"
+        case "!" | "===" | "!==" | "<" | ">" | "<=" | ">=" => JavaType.plain("Boolean")
+        case "-" | "*" | "/" | "%" => JavaType.plain("Number")
+        case _ => JavaType.any
       case Call(fun, argss) => fun.targetSymbol match
         case S(f: TermSymbol) if f.k == syntax.Fun =>
-          if rawCall(fun, f, argss) then types.raw(f.declaredResultType) else memberType(fun, f).valueType
-        case _ => fun.classSymbol.fold("Object")(name)
-      case _ => simpleType(r)
+          if rawCall(fun, f, argss).nonEmpty then JavaType.plain(types.raw(f.declaredResultType)) else memberType(fun, f)
+        case _ => JavaType.plain(fun.classSymbol.fold("Object")(name))
+      case _ => JavaType.plain(simpleType(r))
 
     private def simpleType(r: Result): Str = r match
       case Value.This(sym: InnerSymbol) => types.nominal(sym).getOrElse("Object")
@@ -337,23 +430,41 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
         case _ => "Object"
       case _ => "Object"
 
-    private def slot(r: Result, tpe: Str): Str =
-      adaptToSlot(r, r.toLoc)(result(r))(
-        (value, _) => convert(value, javaType(r), tpe),
-        effect => effect.fold("null")(x => convert(s"MlsRuntime.discard($x)", "Object", tpe)))
+    // A wildcard receiver can be read safely. A method accepting the
+    // receiver's type parameter needs an erased view with a writable slot.
+    // Keep the other arguments existential. In particular, a collection's
+    // type constructor parameter cannot be instantiated with Any.
+    private def erasedOwner(cls: BaseTypeSymbol, writes: Set[VarSymbol]): Str =
+      val params = cls.defn.iterator.flatMap(_.tparams.iterator)
+      name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
+
+    private def slot(r: Result, tpe: Str): Str = r match
+      // A cast to List[A] already checks List at runtime. Avoid emitting
+      // both the MIR cast to List[?] and a second cast for the signature.
+      case Cast(inner, target, _) if scalaOutput && tpe.startsWith(types.raw(S(target)) + "[") =>
+        slot(inner, tpe)
+      case _ =>
+        adaptToSlot(r, r.toLoc)(result(r))(
+          (value, _) =>
+            val from = resultType(r)
+            if scalaOutput && (from.signature == tpe || typeName(from.raw) == tpe) then value
+            else convert(value, from.valueType, tpe),
+          effect => effect.fold("null")(x => convert(s"MlsRuntime.discard($x)", "Object", tpe)))
 
     private def self(sym: InnerSymbol): Str =
       if receiver.contains(sym) then "this"
       else if sym == ctx.builtins.Unit then "MlsRuntime.Unit.INSTANCE"
       else if sym.asObj.isDefined then
         // Scala emits a singleton class with a static MODULE$ field.
-        name(sym) + (if sym.asDefnSym.defn.exists(Inheritance.isExternal) then ".MODULE$" else ".$instance")
+        val external = sym.asDefnSym.defn.exists(Inheritance.isExternal)
+        if external && scalaOutput then name(sym)
+        else name(sym) + (if external then ".MODULE$" else ".$instance")
       else reject(msg"Java cannot access this enclosing receiver", sym.toLoc)
 
     private def variable(sym: ScopedSymbol): Str = lookup(sym).getOrElse:
       locals.getOrElse(sym, reject(msg"Java cannot access the local binding '${sym.nme}' here", sym.toLoc))
 
-    private def access(sym: TermSymbol, qual: Opt[Path], erase: Bool): Str =
+    private def access(sym: TermSymbol, qual: Opt[Path], erase: Set[VarSymbol]): Str =
       fieldOwner(sym) match
         case S(mod: ModuleOrObjectSymbol) if mod.asMod.nonEmpty => name(mod) + "." + member(sym)
         case S(cls) =>
@@ -361,19 +472,20 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
           // Generic Scala collections expose overloaded bridge methods on
           // subclasses. Qualify calls taking arguments through the declared
           // owner to disambiguate these methods for javac.
-          val bridge = cls.defn.exists(_.tparams.nonEmpty) &&
+          val bridge = !scalaOutput && cls.defn.exists(_.tparams.nonEmpty) &&
             sym.defn.exists(d => Inheritance.isExternal(d) && d.physicalParams.nonEmpty) &&
             qual.exists(q => javaType(q) != ownerType && subtype(javaType(q), ownerType))
           val base =
-            if erase || bridge then s"(($ownerType) (${qual.fold(self(cls))(result)}))"
+            if scalaOutput && erase.nonEmpty then s"${qual.fold(self(cls))(result)}.asInstanceOf[${erasedOwner(cls, erase)}]"
+            else if !scalaOutput && (erase.nonEmpty || bridge) then s"(($ownerType) (${qual.fold(self(cls))(result)}))"
             else qual.fold(self(cls))(slot(_, ownerType))
           base + "." + member(sym)
         case N if sym.owner.isEmpty => name(sym)
         case N => reject(msg"Java requires a class or module for '${sym.nme}'", sym.toLoc)
 
     private def read(sym: TermSymbol, qual: Opt[Path]): Str =
-      val ref = access(sym, qual, erase = false)
-      if sym.k != syntax.Fun then ref
+      val ref = access(sym, qual, erase = Set.empty)
+      if sym.k != syntax.Fun || scalaOutput && sym.defn.exists(d => Inheritance.isExternal(d) && d.physicalParams.isEmpty) then ref
       else if sym.irFunDefn.exists(_.params.isEmpty) || sym.defn.exists(_.physicalParams.isEmpty) then ref + "()"
       else functionValue(ref, sym)
 
@@ -384,10 +496,13 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
         case _ => reject(msg"Java function values require a single parameter list", sym.toLoc)
       val params = fixedParams(ps)
       val actual = params.iterator.zipWithIndex.map: (p, i) =>
-        val v = if p.flags.opt then s"$args.length > $i ? $args[$i] : null" else s"$args[$i]"
+        val v = if scalaOutput then
+          if p.flags.opt then s"(if $args.length > $i then $args($i) else null)" else s"$args($i)"
+        else if p.flags.opt then s"$args.length > $i ? $args[$i] : null" else s"$args[$i]"
         convert(v, "Object", types.raw(p.sym.erasedType))
       val check = s"MlsRuntime.checkArity($args, ${ps.paramCountLB}, ${params.size});"
-      s"((MlsRuntime.Fn) ($args -> { $check return $ref(${actual.mkString(", ")}); }))"
+      if scalaOutput then s"(($args: Array[Any]) => { $check $ref(${actual.mkString(", ")}) }: MlsRuntime.Fn)"
+      else s"((MlsRuntime.Fn) ($args -> { $check return $ref(${actual.mkString(", ")}); }))"
 
     private def operand(arg: Arg): Str =
       if arg.spread.nonEmpty then reject(msg"Spread arguments are not supported by the Java backend", arg.value.toLoc)
@@ -398,7 +513,10 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       if args.length > ps.length then reject(msg"Too many arguments for Java call", loc)
       val padded = OptionalParams.pad(ps, args).getOrElse:
         reject(msg"Missing required argument for Java call", loc)
-      ps.lazyZip(padded).map((p, a) => slot(a.value, types.raw(p.sym.erasedType)))
+      ps.lazyZip(padded).map: (p, a) =>
+        val target = if scalaOutput then types.slot(p.sym.erasedType, p.sign, Set.empty).signature
+          else types.raw(p.sym.erasedType)
+        slot(a.value, target)
 
     private def construct(cls: BaseTypeSymbol, args: Ls[Arg], loc: Opt[Loc]): Str =
       val params = cls.irClsLikeDefn match
@@ -414,7 +532,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       def number(x: Path): Str = slot(x, "Number")
       def double(x: Path): Str = x match
         case _ if javaType(x) == "Integer" || javaType(x) == "Double" => result(x)
-        case _ if numeric(javaType(x)) => s"((double) (${result(x)}))"
+        case _ if numeric(javaType(x)) && !scalaOutput => s"((double) (${result(x)}))"
         case _ => s"${number(x)}.doubleValue()"
       (op, args.map(_.value)) match
         case ("!", x :: Nil) => s"(!${slot(x, "Boolean")})"
@@ -433,6 +551,9 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
         case ("<" | ">" | "<=" | ">=", x :: y :: Nil) =>
           s"(${double(x)} $op ${double(y)})"
         case _ => reject(msg"The Java backend does not support the operator '$op' here", loc)
+
+    private def array(values: Str): Str =
+      if scalaOutput then s"Array[Any]($values)" else s"new Object[]{$values}"
 
     private def tuple(path: Path): Str = slot(path, "MlsRuntime.Tuple")
     private def index(path: Path): Str = slot(path, "Integer")
@@ -456,12 +577,16 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
           // must never fill an omitted optional slot in the first list.
           val lists = physical(sym)
           if lists.length != argss.length then reject(msg"Java requires a fully applied method", loc)
-          val values = lists.lazyZip(argss).flatMap((ps, args) => arguments(args, fixedParams(ps), loc))
-          s"$callee(${values.mkString(", ")})"
+          val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc))
+          // Scala host methods, including extensions, expose the original
+          // argument lists. JVM calls use their flattened bytecode signature.
+          if scalaOutput && sym.defn.exists(Inheritance.isExternal) then
+            callee + values.iterator.map(_.mkString("(", ", ", ")")).mkString
+          else s"$callee(${values.iterator.flatten.mkString(", ")})"
         case _ =>
           if argss.tail.nonEmpty then reject(msg"Java function values accept a single argument list", loc)
           val values = argss.head.iterator.map(operand).mkString(", ")
-          s"${slot(fun, "MlsRuntime.Fn")}.apply(new Object[]{$values})"
+          s"${slot(fun, "MlsRuntime.Fn")}.apply(${array(values)})"
 
     private def result(r: Result): Str = r match
       case Value.Lit(lit) => literal(lit)
@@ -489,7 +614,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
           case _ => reject(msg"Java requires a statically known constructor", r.toLoc)
       case Cast(value, target, _) => slot(value, types.raw(S(target)))
       case Tuple(mut, elems) =>
-        s"new MlsRuntime.Tuple($mut, new Object[]{${elems.iterator.map(operand).mkString(", ")}})"
+        s"new MlsRuntime.Tuple($mut, ${array(elems.iterator.map(operand).mkString(", "))})"
       case _: Record => reject(msg"Records are not supported by the Java backend", r.toLoc)
       case _: Lambda => reject(msg"Java requires lifted functions", r.toLoc)
       case _ => reject(msg"The Java backend cannot translate this expression", r.toLoc)
@@ -498,15 +623,16 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       case Case.Lit(lit) => s"MlsRuntime.same($value, ${literal(lit)})"
       case Case.Cls(cls, path) =>
         val t = types.nominal(cls).getOrElse(reject(msg"Java cannot test for '${cls.nme}'", path.toLoc))
-        s"$value instanceof $t"
+        if scalaOutput then s"$value.isInstanceOf[${typeName(t)}]" else s"$value instanceof $t"
       case Case.Tup(n, inf) =>
         val cmp = if inf then ">=" else "=="
-        s"$value instanceof MlsRuntime.Tuple && ((MlsRuntime.Tuple) $value).length() $cmp $n"
+        if scalaOutput then s"$value.isInstanceOf[MlsRuntime.Tuple] && $value.asInstanceOf[MlsRuntime.Tuple].length $cmp $n"
+        else s"$value instanceof MlsRuntime.Tuple && ((MlsRuntime.Tuple) $value).length() $cmp $n"
       case Case.Field(id, _) => reject(msg"Java cannot test for the field '${id.name}'", id.toLoc)
 
     private def define(d: Defn): Unit = d match
       case ValDefn(sym, binding, rhs) =>
-        val lhs = if sym.owner.nonEmpty then access(sym, N, erase = false) else variable(binding)
+        val lhs = if sym.owner.nonEmpty then access(sym, N, erase = Set.empty) else variable(binding)
         line(s"$lhs = ${slot(rhs, types.raw(sym.erasedType))};")
       case ClsLikeDefn(companion = S(mod)) if isStandaloneModule(mod) => block(mod.ctor)
       case c: ClsLikeDefn if c.isSingleton => line(s"${name(c.sym)} = new ${name(c.isym)}();")
@@ -527,7 +653,7 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       case Return(r) =>
         // A return of type T needs an unchecked cast to T. A raw Box already
         // converts to Box<T> at the return boundary.
-        val target = if ret.raw == "Object" then ret.signature else ret.raw
+        val target = if scalaOutput || ret.raw == "Object" then ret.signature else ret.raw
         line(s"return ${slot(r, target)};")
         false
       case Throw(r, _) =>
@@ -535,10 +661,12 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
         false
       case Break(label) =>
         exits += label
-        line(s"break ${local(label)};")
+        if scalaOutput then line(s"scala.util.boundary.break(())(using ${local(label)})")
+        else line(s"break ${local(label)};")
         false
       case Continue(label) =>
-        line(s"continue ${local(label)};")
+        if scalaOutput then line(s"scala.util.boundary.break(())(using ${local(label)}$$next)")
+        else line(s"continue ${local(label)};")
         false
       case Begin(sub, rest) =>
         block(sub) && block(rest)
@@ -548,25 +676,46 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
             val tpe = sym match
               case v: LocalVarSymbol => types.raw(v.erasedType)
               case _ => "Object"
-            line(s"$tpe ${local(sym)} = null;")
+            if scalaOutput then line(s"var ${declaration(local(sym), tpe)} = null")
+            else line(s"$tpe ${local(sym)} = null;")
         block(body)
       case Label(label, loop, body, rest) =>
-        val fallsThrough = section(local(label) + (if loop then ": while (true)" else ":")):
+        val id = local(label)
+        val fallsThrough = if scalaOutput then
+          def boundary(name: Str)(emit: => Bool): Bool =
+            line(s"scala.util.boundary[Unit] { $name ?=>")
+            indented(emit)
+          boundary(id):
+            if !loop then block(body)
+            else section("while true do"):
+              boundary(id + "$next"):
+                val completes = block(body)
+                if completes then line(s"scala.util.boundary.break(())(using $id)")
+                completes
+        else section(id + (if loop then ": while (true)" else ":")):
           val completes = block(body)
           if loop && completes then line("break;")
           completes
-        (exits.remove(label) || fallsThrough) && block(rest)
+        if exits.remove(label) || fallsThrough then block(rest)
+        else
+          // A Scala while expression returns Unit even when every exit
+          // returns from the enclosing method or jumps to another label.
+          if scalaOutput && loop then line("""throw new AssertionError("Unreachable")""")
+          false
       case TryBlock(sub, fin, rest) =>
         val completes = section("try")(block(sub))
         val finishes = section("finally")(block(fin))
         completes && finishes && block(rest)
       case Match(scrut, arms, dflt, rest) =>
         val value = fresh("match")
-        line(s"Object $value = ${result(scrut)};")
+        if scalaOutput then line(s"val $value: Any = ${result(scrut)}")
+        else line(s"Object $value = ${result(scrut)};")
         var completes = false
         var prefix = ""
         arms.foreach: (pat, branch) =>
-          if section(s"${prefix}if (${test(value, pat)})")(block(branch)) then completes = true
+          val condition = test(value, pat)
+          val head = if scalaOutput then s"${prefix}if $condition then" else s"${prefix}if ($condition)"
+          if section(head)(block(branch)) then completes = true
           prefix = "else "
         val otherwise = dflt.forall(d => if arms.isEmpty then block(d) else section("else")(block(d)))
         (completes || otherwise) && block(rest)
@@ -583,9 +732,11 @@ private final class JavaBuilder(unit: Str, imported: collection.Map[Symbol, Str]
       case a @ AssignField(lhs, id, rhs, rest) =>
         a.symbol match
           case S(f: TermSymbol) =>
-            val raw = types.raw(f.erasedType)
-            val erase = raw == "Object" && needsErasure(rhs, types.member(f, pathType(lhs)))
-            line(s"${access(f, S(lhs), erase)} = ${slot(rhs, raw)};")
+            val base = pathType(lhs)
+            val decl = types.slot(f.erasedType, types.fieldSignature(f), ownerParams(f))
+            val erase = eraseWrite(decl, base, rhs).toSet
+            val tpe = if scalaOutput && erase.isEmpty then types.member(f, base).signature else decl.raw
+            line(s"${access(f, S(lhs), erase)} = ${slot(rhs, tpe)};")
           case _ => reject(msg"Java requires a resolved field for '${id.name}'", id.toLoc)
         block(rest)
       case AssignDynField(q, i, DynSelectKind.ArrayIdx, rhs, rest) =>

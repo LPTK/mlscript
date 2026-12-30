@@ -240,6 +240,16 @@ lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
         inputs.map(_.getAbsolutePath) :+ output.getAbsolutePath, streams.value.log).get
       IO.readLines(output / "sources.txt").map(file)
     }.taskValue,
+    // Compile a Scala client of a freshly emitted test module. This task
+    // only runs in the bootstrap test project and never writes into src/.
+    Test / sourceGenerators += Def.task {
+      val input = (Test / sourceDirectory).value / "mlscript" / "Interop.mls"
+      val output = (Test / sourceManaged).value / "mlscript"
+      val classpath = (hkmc2JVM / Test / fullClasspath).value.files
+      (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
+        Seq("--scala", input.getAbsolutePath, output.getAbsolutePath), streams.value.log).get
+      Seq(output / "MlsRuntime.scala", output / "InteropModule.scala")
+    }.taskValue,
     updateBootstrapJava := {
       val output = (Test / sourceDirectory).value / "golden" / "mlscript" / "generated"
       IO.createDirectory(output)

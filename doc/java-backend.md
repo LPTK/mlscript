@@ -46,6 +46,39 @@ modules become nested static classes. Using a nested class also initializes the
 enclosing module, including side-effecting imports. A graph shares one class per
 imported source, even when several paths reach it.
 
+## Emit Scala 3
+
+The same generator can write a Scala source tree for the JVM or Scala.js.
+It uses `#config(target: Java)` for lowering and selects the output syntax
+when rendering the sources. Run this in the SBT shell.
+
+```text
+hkmc2JVM/Test/runMain hkmc2.GenerateJava --scala Example.mls target/example-scala
+```
+
+Compile the resulting `.scala` files together, including `MlsRuntime.scala`.
+The default package is `mlscript.scalagen`. An optional `--package` immediately
+after `--scala` selects a different package. For example, a Scala caller can
+use the generic interface of the example above.
+
+```scala
+import mlscript.scalagen.ExampleModule
+val box = new ExampleModule.Box("hello")
+val value: String = ExampleModule.unbox(box)
+```
+
+An erased local has a type such as `Box[?]`. Reading its element yields an
+unknown type. To write an erased value, the generator uses a `Box[Any]` view
+at that operation. Public signatures keep the representable type arguments.
+The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
+and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)
+exercise these boundaries in `hkmc2Bootstrap/test`.
+
+Host declarations must match the Scala API on the target platform. Use
+`fun empty[A]: Option[A]` for a parameterless method and preserve separate
+argument lists for curried methods. The Java emitter calls the corresponding
+JVM methods with parentheses and flattens their argument lists.
+
 ## Signatures and representations
 
 The backend keeps type parameters on classes, methods, constructors and fields
@@ -125,7 +158,7 @@ sdtest slop/java
 ```
 
 The [Java worksheets](../hkmc2/shared/src/test/mlscript/slop/java) start with
-`:.` to inherit `:java` and `#lang(0.3.x)` from the directory configuration.
+`:.` to inherit `:java` and `#lang(0.4.x)` from the directory configuration.
 Use `:sjava` to inspect the generated source for a block. The runner calls the
 JDK compiler, loads new classes in the same worksheet class loader, and checks
 `:expect`, `:ge` and `:re`. Earlier blocks retain their objects and mutations.

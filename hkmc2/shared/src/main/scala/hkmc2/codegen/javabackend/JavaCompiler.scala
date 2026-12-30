@@ -10,13 +10,24 @@ import scala.collection.mutable
 import scala.util.boundary, boundary.break
 
 object JavaCompiler:
-  val packageName = "mlscript.generated"
+  /** Both source languages consume the Java target's typed MIR. Choosing
+    * the source syntax does not change resolution, lowering or the cache. */
+  enum Language(val extension: Str, val namespace: Str):
+    case Java extends Language(".java", "mlscript.generated")
+    case Scala(pkg: Str) extends Language(".scala", pkg)
+
+    private[javabackend] def typeArgs(args: Iterator[Str]): Str =
+      if !args.hasNext then ""
+      else if this != Java then args.mkString("[", ", ", "]")
+      else args.mkString("<", ", ", ">")
+
+  val packageName = Language.Java.namespace
   final case class Source(name: Str, text: Str)
 
   /** Emit Java sources for this entry point and its MLscript dependencies. Keep generated
     * files in the build tree so a hand-written Java file beside an input is safe. */
   def compile(file: io.Path, artifact: Artifact, report: io.Path => Raise)(using CompilerCtx): Bool =
-    val session = new Session
+    val session = new Session(Language.Java)
     val dir = artifact.compilationUnit.outputPath.up / ".mls-build" / artifact.profile.directory / file.baseName
     session.module(file, artifact, report) match
       case N => false
@@ -26,12 +37,15 @@ object JavaCompiler:
 
   /** A compilation graph or worksheet. References use the original MIR symbols, so aliases
     * and diamond imports share one Java class and one initialization. */
-  final class Session:
+  final class Session(language: Language):
     private val names = mutable.HashMap.empty[Symbol, Str]
     private val compiled = mutable.HashMap.empty[Artifact, Ls[Str]]
-    private val outputs = mutable.ArrayBuffer(JavaRuntime.source)
+    private val runtime = language match
+      case Language.Java => JavaRuntime.source
+      case Language.Scala(pkg) => ScalaRuntime.source(pkg)
+    private val outputs = mutable.ArrayBuffer(runtime)
     // The output directory may be on a case-insensitive filesystem.
-    private val filenames = mutable.HashSet(JavaRuntime.source.name.toLowerCase)
+    private val filenames = mutable.HashSet(runtime.name.toLowerCase)
     def sources: collection.IndexedSeq[Source] = outputs
 
     /** Return the class to initialize, or an empty list for a declaration file
@@ -50,7 +64,7 @@ object JavaCompiler:
           // file contains only declarations. This keeps one edge per direct import.
           val result = if body.isEmpty && deps.isEmpty then S(Nil)
             else
-              val name = JavaNames.identifier(file.baseName) + "Module"
+              val name = JavaNames.identifier(file.baseName, language) + "Module"
               emit(name, art.ir, preserved, deps).map(_ => name :: Nil)
           result.foreach(compiled(art) = _)
           result
@@ -80,8 +94,8 @@ object JavaCompiler:
         break(N)
       val filename = name.toLowerCase
       if filenames(filename) then
-        reject(msg"Multiple inputs would define the same Java class '$name'", N)
-      val builder = new JavaBuilder(name, names, reject)
+        reject(msg"Multiple inputs would define the same ${language.productPrefix} class '$name'", N)
+      val builder = new JavaBuilder(language, name, names, reject)
       val out = Source(name, builder.program(program.main, preserved, dependencies))
       names ++= builder.exports
       filenames += filename
