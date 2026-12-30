@@ -418,7 +418,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           else
             val nestCtx = if isGeneric then ctx.nextLevel else ctx.nest
             tps.foreach {
-              case TyParam(_, _, targ) =>
+              case TyParam(sym = targ) =>
                 val ty = if isGeneric then freshVar(targ)(using nestCtx) else freshWildcard(targ)(using nestCtx)
                 map += targ.uid -> ty
             }
@@ -643,7 +643,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
       case _ => false
     }
     val targs = clsDef.tparams.map {
-      case TyParam(_, vce, targ) =>
+      case TyParam(vce = vce, sym = targ) =>
         val ty = vce match
           case S(v) =>
             val tv = freshVar(targ)
@@ -755,7 +755,7 @@ class InvalTyper(using codegen.Erasure)(using elState: Elaborator.State, tl: TL)
           case S(clsSym -> clsDfn) =>
             val map = HashMap[Uid[Symbol], TypeArg]()
             val targs = clsDfn.tparams.map {
-              case TyParam(_, _, targ) =>
+              case TyParam(sym = targ) =>
                 val ty = freshWildcard(targ)
                 map += targ.uid -> ty
                 ty

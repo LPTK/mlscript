@@ -43,7 +43,7 @@ class TypeRelationTest extends AnyFunSuite:
       val module = ModuleOrObjectSymbol(Tree.TypeDef(syntax.Mod, moduleName, N), moduleName)
       val symbol = TypeAliasSymbol(Tree.Ident(name))
       symbol.defn = S(TypeDef(S(module), symbol, BlockMemberSymbol(name, Nil),
-        List(TyParam(FldFlags.empty, N, formal)(N)), S(body.resolution.source), N, Nil)(N, N))
+        List(TyParam(FldFlags.empty, N, formal, arity = 0)(N)), S(body.resolution.source), N, Nil)(N, N))
       val alias = tpe(TypeShape.Alias(symbol, S(body.resolution)))
       tpe(TypeShape.Applied(alias.resolution, List(TypeArgumentResolution.Type(argument.resolution))))
     def observe(reference: ContextualType): ArrayBuffer[TermShape] =
@@ -244,7 +244,7 @@ class TypeRelationTest extends AnyFunSuite:
     val (formal, ft) = h.parameter("X")
     val symbol = TypeAliasSymbol(Tree.Ident("Identity"))
     val member = BlockMemberSymbol("Identity", Nil)
-    symbol.defn = S(TypeDef(N, symbol, member, List(TyParam(FldFlags.empty, N, formal)(N)),
+    symbol.defn = S(TypeDef(N, symbol, member, List(TyParam(FldFlags.empty, N, formal, arity = 0)(N)),
       S(ft.resolution.source), N, Nil)(N, N))
     val alias = h.tpe(TypeShape.Alias(symbol, S(ft.resolution)))
     val (argument, at) = h.parameter("A")
@@ -278,7 +278,8 @@ class TypeRelationTest extends AnyFunSuite:
     val (unused, _) = h.parameter("Unused")
     val symbol = TypeAliasSymbol(Tree.Ident("Identity"))
     val member = BlockMemberSymbol("Identity", Nil)
-    symbol.defn = S(TypeDef(N, symbol, member, List(TyParam(FldFlags.empty, N, formal)(N), TyParam(FldFlags.empty, N, unused)(N)),
+    val parameters = List(TyParam(FldFlags.empty, N, formal, arity = 0)(N), TyParam(FldFlags.empty, N, unused, arity = 0)(N))
+    symbol.defn = S(TypeDef(N, symbol, member, parameters,
       S(ft.resolution.source), N, Nil)(N, N))
     val alias = h.tpe(TypeShape.Alias(symbol, S(ft.resolution)))
     val scope = TermSymbol(Fun, N, Tree.Ident("owner"))

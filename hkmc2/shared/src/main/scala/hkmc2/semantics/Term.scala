@@ -1471,7 +1471,10 @@ final case class Spd(k: SpreadKind, term: Term, droppable: Bool) extends Elem:
   def showDbg(using DebugPrinter): Str = dropStr + k.str + term.showDbg
   def children: Vector[Located] = Vector.single(term)
 
-final case class TyParam(flags: FldFlags, vce: Opt[Bool], sym: VarSymbol)(val toLoc: Opt[Loc]) extends Declaration:
+/** A type binder. A proper type has arity zero, and a constructor such
+  * as `F: Type -> Type` takes one type argument to produce a proper type.
+  * The declaration carries this information even if the body never uses F. */
+final case class TyParam(flags: FldFlags, vce: Opt[Bool], sym: VarSymbol, arity: Int)(val toLoc: Opt[Loc]) extends Declaration:
   
   def showDbg(using DebugPrinter): Str =
     vce.fold("")(if _ then "out " else "in ") + "‹" + flags.show + "›" + sym.showDbg

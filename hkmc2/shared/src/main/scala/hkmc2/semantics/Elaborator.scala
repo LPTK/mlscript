@@ -2165,7 +2165,7 @@ extends Importer:
       val boundVars = mutable.HashMap.empty[Str, VarSymbol]
       def genSym(id: Tree.Ident) =
         val sym = VarSymbol(id, erasedType = N, mut = false)
-        sym.decl = S(TyParam(FldFlags.empty, N, sym)(id.toLoc)) // TODO vce
+        sym.decl = S(TyParam(FldFlags.empty, N, sym, arity = 0)(id.toLoc)) // TODO vce
         boundVars += id.name -> sym
         sym
       val syms = (tvs.collect:
@@ -3337,7 +3337,8 @@ extends Importer:
               given Ctx = headerCtx
               
               log(dbg"Processing term definition $nme")
-              val tps = td.typeParams.map(typeParams)
+              val tps = td.typeParams.map: ts =>
+                ts.tys.flatMap(t => typeParameter(t, allowVariance = false).map(p => Param.simple(p.sym)))
               val own = tps.iterator.flatten.map(_.sym).toList
               if newResolution then registerTypeParameters(tsym, own)
               var newCtx = headerCtx ++ own.iterator.map(p => p.name -> p)
@@ -3503,25 +3504,7 @@ extends Importer:
             case s: InnerSymbol => s
           .fold(ctx.nest(OuterCtx.NonReturnContext(S(td.symbol))))(ctx.nestInner(_))
         
-        val tps = td.typeParams match
-          case S(ts) =>
-            ts.tys.flatMap: targ =>
-              def mk(id: Ident, vce: Opt[Bool]): Ls[TyParam] =
-                val vs = VarSymbol(id, erasedType = N, mut = false)
-                val res = TyParam(FldFlags.empty, vce, vs)(targ.toLoc)
-                vs.decl = S(res)
-                res :: Nil
-              targ match
-                case id: Ident =>
-                  mk(id, N)
-                case Modified(Keywrd(Keyword.`in`), id: Ident) =>
-                  mk(id, S(false))
-                case Modified(Keywrd(Keyword.`out`), id: Ident) =>
-                  mk(id, S(true))
-                case _ =>
-                  raise(ErrorReport(msg"Unsupported type parameter shape: ${targ.describe}" -> targ.toLoc :: Nil))
-                  Nil
-          case N => Nil
+        val tps = td.typeParams.fold(Nil: Ls[TyParam])(_.tys.flatMap(typeParameter(_, allowVariance = true)))
         
         newCtx ++= tps.map(tp => tp.sym.name -> tp.sym) // TODO: correct ++?
         if newResolution && (k isnt Als) then registerTypeParameters(td.symbol, tps.map(_.sym))
@@ -4558,14 +4541,30 @@ extends Importer:
       else warnIfUnused(local.binding)
     result
   
-  private def typeParams(t: TyTup): Ls[Param] = t.tys.flatMap:
-    case id: Ident =>
+  private def typeParameter(tree: Tree, allowVariance: Bool): Opt[TyParam] =
+    val (variance, param) = tree match
+      case Modified(Keywrd(Keyword.`in`), inner) if allowVariance => (S(false), inner)
+      case Modified(Keywrd(Keyword.`out`), inner) if allowVariance => (S(true), inner)
+      case _ => (N, tree)
+    def bind(id: Ident, arity: Int): Opt[TyParam] =
       val sym = VarSymbol(id, erasedType = N, mut = false)
-      sym.decl = S(TyParam(FldFlags.empty, N, sym)(id.toLoc))
-      Param.simple(sym) :: Nil
-    case t =>
-      raise(ErrorReport(msg"Unsupported type parameter shape: ${t.describe}" -> t.toLoc :: Nil))
-      Nil
+      val decl = TyParam(FldFlags.empty, variance, sym, arity)(tree.toLoc)
+      sym.decl = S(decl)
+      S(decl)
+    param match
+      case id: Ident => bind(id, 0)
+      case InfixApp(id: Ident, Keywrd(Keyword.`:`), kind) =>
+        // Type is a kind here. A value or class named Type in the enclosing
+        // scope must not change the arity of this binder.
+        kind.deparenthesized match
+          case Ident("Type") => bind(id, 0)
+          case InfixApp(Tup(Ident("Type") :: Nil), Keywrd(Keyword.`->`), Ident("Type")) => bind(id, 1)
+          case _ =>
+            raise(ErrorReport(msg"Expected a kind of 'Type' or 'Type -> Type'." -> kind.toLoc :: Nil))
+            bind(id, 0)
+      case _ =>
+        raise(ErrorReport(msg"Unsupported type parameter shape: ${tree.describe}" -> tree.toLoc :: Nil))
+        N
   
   def importFrom(sts: Block, exports: Ls[BlockMemberSymbol]): Ctxl[(Blk, Ctx)] = rctx.resolving(raise, tl):
     given UnderCtx = UnderCtx.none

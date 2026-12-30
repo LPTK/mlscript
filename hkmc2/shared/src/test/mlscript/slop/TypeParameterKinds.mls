@@ -1,0 +1,31 @@
+:.
+
+// The middle parameter denotes an unapplied constructor. Its kind is
+// independent of the ordinary class named Type in the same scope.
+:expect 42
+class Type
+open class SeqOps[A, CC: Type -> Type, C]
+class Cell[A](val value: A)
+class Cells[A] extends SeqOps[A, Cell, Cells[A]]
+fun keep[F: Type -> Type, A](x: F[A]): F[A] = x
+keep[Cell, Int](Cell(42)).value
+//│ = 42
+
+:expect 42
+class Wrapped[out F: (Type -> Type), A: Type](val item: F[A])
+Wrapped[Cell, Int](Cell(42)).item.value
+//│ = 42
+
+// A kind is not an ordinary function signature. Keep the binder in
+// scope during recovery so the body does not report an unknown name.
+:e
+class BadInput[F: Int -> Type](val x: F[Int])
+//│ ╔══[COMPILATION ERROR] Expected a kind of 'Type' or 'Type -> Type'.
+//│ ║  l.+1: 	class BadInput[F: Int -> Type](val x: F[Int])
+//│ ╙──      	                  ^^^^^^^^^^^
+
+:e
+fun badResult[F: Type -> Int](x: F[Int]) = x
+//│ ╔══[COMPILATION ERROR] Expected a kind of 'Type' or 'Type -> Type'.
+//│ ║  l.+1: 	fun badResult[F: Type -> Int](x: F[Int]) = x
+//│ ╙──      	                 ^^^^^^^^^^^
