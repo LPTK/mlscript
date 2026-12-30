@@ -88,6 +88,12 @@ the compiler's character precedences. This keeps chains of calls and left
 associative operators iterative. Every successful choice consumes its leading
 terminal before it can recurse.
 
+A `delimited` production also says which continuations can follow its closing
+bracket. For `of` the empty `complete` rule returns control to the caller.
+For a conditional block, `consequent` admits `then` and `do`. This gives
+`if {ready} then run() else wait()` a block condition, while `+ 3` in
+`if {true then 1, else 0} + 3` adds to the result of the whole conditional.
+
 The [JVM declarations](../hkmc2Bootstrap/src/main/mlscript/descent/hkmc2.mls)
 name the compiler-facing data and actions.
 [Rules.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/Rules.scala)
@@ -133,12 +139,54 @@ This prototype deliberately leaves out unrestricted whitespace juxtaposition.
 Use `f(x)` for a call and `f(x, y)` for several arguments. After `of`,
 braces or indentation delimit a list of arguments. Write `f of { a, b }`
 for `f(a, b)`. The comma in `f of a, b` separates `f(a)` from its sibling `b`.
-These forms identify the argument boundary without guessing whether the next
-name is an operator, an argument or a new item. Indented continuations form
-one expression. Use explicit branches for alternatives that would reuse a
-left operand in several independent operator splits.
+For code shared with the default parser, use parentheses or put the arguments
+on separate indented lines. The default parser treats the braces as one
+argument. The [argument examples](../hkmc2/shared/src/test/mlscript/slop/descent/Arguments.mls)
+show where each call ends.
+
+For receiver-first calls, write `x |. foo(a, b, c)` using Predef's `|.`.
+A [declaration](../hkmc2/shared/src/test/mlscript/slop/descent/Declarations.mls)
+can give an operator an ordinary name, as in `fun (<+>) add(a, b) = a + b`.
+The optional name belongs to the declaration head. This rule does not
+introduce juxtaposition in expressions.
+
+## Operator groups
+
+The first operator determines which expression to its left the group extends.
+A closing brace keeps every operator inside the group, even a weaker one.
+In a value expression the arms form a chain. Each one works on the preceding
+result. In a conditional they are alternatives that share one evaluation of
+the left operand.
+
+```mlscript
+2 + 2 {as Int} * 3       // 12
+2 + 2 {+ 1, + 1} * 3    // 18
+
+fun classify(x) =
+  if x
+    < 0 then "negative"
+    == 0 then "zero"
+    else "positive"
+```
+
+A single hanging line keeps ordinary precedence. With several aligned
+operators, each starts a fresh arm. For example, two lines `+ 1` and
+`* 2` under `2` produce `6`. Indenting `* 2` under `+ 1` produces `4`.
+In a chain, a weaker operator on the final line can return to the enclosing
+expression. At an earlier boundary use parentheses to identify the common
+operand.
+
+In a conditional, `let` and `do` between tests run only if the preceding
+tests fail. An arm can itself split, including after `and`. See the
+[expression chains](../hkmc2/shared/src/test/mlscript/slop/descent/Continuations.mls)
+and [conditional splits](../hkmc2/shared/src/test/mlscript/slop/descent/Splits.mls)
+for nested operators, shared evaluation, indexing, and `while`.
 
 ## Selection and indexing
+
+A [projection](../hkmc2/shared/src/test/mlscript/slop/descent/Projections.mls)
+`x.Cls#m` selects one member. Type arguments, calls and further selections
+extend the projected member, as in `x.Cls#m[Int](42).value`.
 
 Use `r.field` for a named member, `r.(key)` for a computed key and `xs.[i]`
 for array indexing. An explicit `(xs as dyn).[i]` lets the runtime index an
@@ -180,5 +228,6 @@ exercise resumption, early exit and a nested call to an outer handler.
 
 The grammar is experimental and omits quasiquotation. A successful parse
 alone does not guarantee the same tree or semantics as the default parser.
-The [readiness report](decent-parser-readiness.md) compares both frontends
-on the compilation and diff-test suites and identifies source migrations.
+The [initial readiness report](decent-parser-readiness.md) compares both
+frontends before the shared library migrations. The
+[UCS and library results](decent-parser-ucs.md) describe the follow-up run.
