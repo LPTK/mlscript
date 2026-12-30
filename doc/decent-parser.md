@@ -50,22 +50,32 @@ output location.
 
 ## Regenerate the parser
 
-Edit the MLscript grammar, interpreter or declarations. Run the
-[Scala emitter](java-backend.md#emit-scala-3) from the SBT shell and review the
-changes in Git. Both compilers build the checked-in files directly. You can
-open them in the IDE and set breakpoints without running the generator.
+Both compilers build the checked-in files directly. You can open them in
+the IDE and set breakpoints. Edit the MLscript grammar, interpreter or
+declarations to change the parser. Then run the following in the SBT shell.
 
 ```text
-hkmc2JVM/Test/runMain hkmc2.GenerateJava --scala --package hkmc2.syntax.descent.generated hkmc2Bootstrap/src/main/mlscript/descent/Decent.mls hkmc2/shared/src/main/scala/hkmc2/syntax/descent/generated
+hkmc2Bootstrap/testOnly hkmc2.syntax.BootstrapSourcesTest
 ```
+
+[BootstrapSourcesTest](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/BootstrapSourcesTest.scala)
+calls the compiler API with the Java and Scala targets. The parser entry
+point leaves the target open so the same source compiles to both languages.
+The Scala build uses the package `hkmc2.syntax.descent.generated` so the
+parser can access package-private syntax definitions.
+
+Review and commit the resulting Git diff. Run `hkmc2AllTests/test` to compile
+and exercise the refreshed sources. CI runs the regeneration tests and
+reports stale files in its usual diff check.
 
 The [worksheets](../hkmc2/shared/src/test/mlscript/slop/descent) use this
 frontend for each input block. `:parseOnly` shows the trees and `:java` runs the
 compiled program. The [bootstrap test](../hkmc2Bootstrap/src/test/scala/hkmc2/syntax/DecentParserTest.scala)
 goes through a fresh compiler session, including the prelude and runtime.
 It regenerates the grammar and interpreter, then compiles them with `javac`
-against the Scala classes. Run `hkmc2Bootstrap/updateBootstrapJava` to refresh
-the [review copies](../hkmc2Bootstrap/src/test/golden/mlscript/generated).
+against the Scala classes. The bootstrap project builds the
+[checked-in Java examples](../hkmc2Bootstrap/src/main/java/mlscript/generated)
+as ordinary sources.
 
 ## Reading a rule
 

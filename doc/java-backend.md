@@ -195,9 +195,8 @@ The [experimental grammar](decent-parser.md) provides a second frontend with
 its own MLscript cursor and syntax rules. The compatibility frontend below
 shares the Scala parser's existing grammar.
 
-Run `hkmc2Bootstrap/test` in SBT. The `hkmc2Bootstrap` project uses the existing
-Scala compiler to compile [Descent.mls](../hkmc2Bootstrap/src/main/mlscript/Descent.mls).
-SBT compiles the resulting Java sources alongside
+Run `hkmc2Bootstrap/test` in SBT. The project compiles the
+[checked-in Java sources](../hkmc2Bootstrap/src/main/java/mlscript/generated) alongside
 [BootstrapParser.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/BootstrapParser.scala).
 The generated Java calls Scala APIs in
 [hkmc2ParserSupport](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax).
@@ -214,23 +213,12 @@ The grammar matches tokens such as `IDENT` and `BRACKETS` directly, inspects
 adapter imports `mlscript.generated.DescentModule.Descent` and constructs
 `new Descent(this)`.
 
-SBT compiles fresh Java sources from
-`hkmc2Bootstrap/target/scala-*/src_managed/main/mlscript/`. To review changes to
-code generation, run `hkmc2Bootstrap/updateBootstrapJava` in SBT and inspect
-the Git diff of
-[DescentModule.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/DescentModule.java)
-and [MlsRuntime.java](../hkmc2Bootstrap/src/test/golden/mlscript/generated/MlsRuntime.java).
-
-For another entry point, run the same generator from the SBT shell. Pass the
-input path and an output directory dedicated to generated sources.
-
-```text
-hkmc2JVM/Test/runMain hkmc2.GenerateJava Example.mls target/example-java
-```
-
-The generator resolves the compiler's test libraries and writes a `sources.txt`
-manifest listing the Java files for the current graph. SBT consumes exactly those
-files so a removed import cannot leave a stale source in the build.
+The [regeneration tests](decent-parser.md#regenerate-the-parser) compile
+[Descent.mls](../hkmc2Bootstrap/src/main/mlscript/Descent.mls) and
+[Decent.mls](../hkmc2Bootstrap/src/main/mlscript/descent/Decent.mls) to Java.
+They also regenerate the shared Scala parser and the Scala interoperability
+example. Review the changes in Git and include them with the MLscript or
+emitter changes that caused them.
 
 A JVM client with `hkmc2Bootstrap` on its class path selects the parser when
 creating a new compiler session.

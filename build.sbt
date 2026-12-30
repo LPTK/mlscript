@@ -202,8 +202,6 @@ lazy val hkmc2MostTests = project.in(file("hkmc2MostTests"))
     ).value
   )
 
-lazy val updateBootstrapJava = taskKey[Unit]("Refresh the checked-in Java sources of the bootstrap parser")
-
 // Keep the Scala classes referenced by generated Java in an upstream project.
 // During mixed incremental compilation Bloop masks invalidated class files for
 // forked javac, even when scalac has already rebuilt them in the same target.
@@ -219,32 +217,6 @@ lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
   .settings(
     scalaVersion := scala3Version,
     libraryDependencies += "org.scalatest" %%% "scalatest" % scalaTestVersion % "test",
-    Compile / sourceGenerators += Def.task {
-      val sources = (Compile / sourceDirectory).value / "mlscript"
-      val inputs = Seq(sources / "Descent.mls", sources / "descent" / "Decent.mls")
-      val output = (Compile / sourceManaged).value / "mlscript"
-      val classpath = (hkmc2JVM / Test / fullClasspath).value.files
-      (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
-        inputs.map(_.getAbsolutePath) :+ output.getAbsolutePath, streams.value.log).get
-      IO.readLines(output / "sources.txt").map(file)
-    }.taskValue,
-    // Compile a Scala client of a freshly emitted test module. This task
-    // only runs in the bootstrap test project and never writes into src/.
-    Test / sourceGenerators += Def.task {
-      val input = (Test / sourceDirectory).value / "mlscript" / "Interop.mls"
-      val output = (Test / sourceManaged).value / "mlscript"
-      val classpath = (hkmc2JVM / Test / fullClasspath).value.files
-      (hkmc2JVM / Test / runner).value.run("hkmc2.GenerateJava", classpath,
-        Seq("--scala", input.getAbsolutePath, output.getAbsolutePath), streams.value.log).get
-      Seq(output / "MlsRuntime.scala", output / "InteropModule.scala")
-    }.taskValue,
-    updateBootstrapJava := {
-      val output = (Test / sourceDirectory).value / "golden" / "mlscript" / "generated"
-      IO.createDirectory(output)
-      (Compile / managedSources).value.filter(_.getName.endsWith(".java")).foreach { source =>
-        IO.copyFile(source, output / source.getName)
-      }
-    },
   )
 
 lazy val hkmc2AllTests = project.in(file("hkmc2AllTests"))

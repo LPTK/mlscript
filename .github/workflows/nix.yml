@@ -32,6 +32,11 @@ jobs:
         continue-on-error: true
       - name: Check no changes
         run: |
+          # Include new files introduced by imports in the bootstrap source graphs.
+          git add --intent-to-add -- \
+            hkmc2/shared/src/main/scala/hkmc2/syntax/descent/generated \
+            hkmc2Bootstrap/src/main/java/mlscript/generated \
+            hkmc2Bootstrap/src/test/scala/mlscript/scalagen
           git update-index -q --refresh
           git diff-files -p --exit-code
       - name: Fail if tests failed
