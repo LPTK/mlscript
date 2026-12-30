@@ -38,7 +38,7 @@ class Descent(parser: BootstrapContext) {
     else
       if skip do parser.advance()
       parser.expected(rule, input)
-      Option.empty()
+      Option.empty
 
   fun tryExpr[A](prec: Int, rule: ParseRule[A], lines: Bool): Option[A] =
     if rule.exprAlt.isDefined then parser.afterExpr(rule, primary(prec, lines), prec, lines)
@@ -123,7 +123,7 @@ class Descent(parser: BootstrapContext) {
       parser.advance()
       Tree.Def.apply(lhs, expr(1, lines))
     else lhs
-    let annotated = Parser.annotate(annotations, result)
+    let annotated = Parser.annotate(annotations)(result)
     more(grammar, lines).prepended(annotated)
 
   fun statements(grammar: Grammar, annotations: Nodes, lines: Bool): Nodes =
@@ -186,7 +186,7 @@ class Descent(parser: BootstrapContext) {
 
   fun unexpected(grammar: Grammar, input: Tokens, annotations: Nodes, lines: Bool): Nodes =
     parser.expected(grammar, input)
-    let error = Parser.annotate(annotations, parser.errExpr)
+    let error = Parser.annotate(annotations)(parser.errExpr)
     more(grammar, lines).prepended(error)
 
   fun ident(name: Str, input: Tokens): Tree.Ident =

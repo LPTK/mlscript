@@ -112,7 +112,7 @@ declare module hkmc2 {
       fun opPrec(name: Str): Tuple2[Int, Int]
       fun isKey(id: IDENT, rest: Tokens): Bool
       fun bracketContents(group: BRACKETS): Tokens
-      fun annotate(annotations: Nodes, tree: Tree): Tree
+      fun annotate(annotations: Nodes)(tree: Tree): Tree
     }
 
     class BootstrapContext {

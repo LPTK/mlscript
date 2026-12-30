@@ -20,7 +20,7 @@ declare module scala {
     fun get: A
   }
   module Option {
-    fun empty[A](): Option[A]
+    fun empty[A]: Option[A]
   }
   class Some[A] extends Option[A] {
     constructor(value: A)

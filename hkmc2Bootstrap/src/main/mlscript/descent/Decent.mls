@@ -76,7 +76,7 @@ class Decent(context: Context) {
     let choice = grammar.start(rest.head._1)
     if choice.isEmpty then context.unexpected(take())
     else
-      let first = read(choice.get, Option.empty())
+      let first = read(choice.get, Option.empty)
       climb(first, choice.get.after(grammar), power)
 
   // A direct left reference becomes a loop. Only the right operand and
