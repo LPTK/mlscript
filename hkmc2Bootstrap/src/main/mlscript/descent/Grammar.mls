@@ -97,7 +97,9 @@ module Grammar {
   bare.binary("extends", term, Build.infix)
   bare.binary("restricts", term, Build.infix)
   bare.binary("with", term, Build.infix)
-  bare.binary("#", term, Build.infix)
+  // A projection names one member. Calls, type arguments and selections
+  // after the name continue the projected value.
+  bare.binary("#", identifier, Build.infix)
   bare.binary("\\", term, Build.infix)
   bare.binary("=>", term, Build.arrow)
   // The result and the optional effect have the same right binding power.

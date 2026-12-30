@@ -1,0 +1,27 @@
+:.
+:js
+
+:expect 42
+fun read(box) = box.Box#item + box.Box#get().value
+class Box(val item) {
+  fun get() = {value: item}
+}
+read(Box(21))
+//│ = 42
+
+:expect 42
+class Parent {
+  fun echo[T](x: T): T = x
+}
+class Child extends Parent {}
+new Child().Child#echo[Int](42)
+//│ = 42
+
+:parseOnly
+:pe
+x.Cls#(m)
+//│ ╔══[PARSE ERROR] Unexpected parenthesis section at the start of an expression
+//│ ║  l.+1: 	x.Cls#(m)
+//│ ╙──      	      ^^^
+//│ Parsed:
+//│ 	InfixApp(Sel(Ident(x),Ident(Cls)),Keywrd(keyword '#'),Error())
