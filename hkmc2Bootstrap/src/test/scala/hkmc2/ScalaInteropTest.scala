@@ -3,7 +3,7 @@ package hkmc2
 import mlscript.scalagen.InteropModule.*
 import org.scalatest.funsuite.AnyFunSuite
 
-/** Compile a Scala caller against a freshly emitted MLscript module. An
+/** Compile a Scala caller against the generated MLscript module. An
   * MLscript worksheet cannot check which generic signatures scalac sees. */
 class ScalaInteropTest extends AnyFunSuite:
   test("read and update a generated generic cell from Scala"):
@@ -23,6 +23,8 @@ class ScalaInteropTest extends AnyFunSuite:
     assert(outer.value.value == 42)
     val holder = new Holder(new Cell[Integer](0))
     assert(transfer(holder, text) eq text)
+    val replaced: Cell[String] = replaceLocal("before", "after")
+    assert(replaced.value == "after")
 
   test("run a generated tail-call loop with reassigned arguments"):
     assert(count(100000, 2) == 100002)

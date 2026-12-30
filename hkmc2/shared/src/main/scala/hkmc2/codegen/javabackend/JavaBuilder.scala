@@ -53,7 +53,8 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
     reject(msg"The ${language.displayName} backend has no binding for '${sym.nme}'", sym.toLoc)
   private val types = new JavaTypes(language, lookup, typeName)
 
-  // Wildcards are valid for type tests and unknown API arguments.
+  // Use the same erasure for locals, type tests and unknown API arguments.
+  // A wildcard accepts any instantiation, even for bounded and higher-kinded parameters.
   private def typeName(raw: Str): Str =
     if !scalaOutput then raw
     else raw match
@@ -63,16 +64,6 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         case S(cls) if cls.asObj.isDefined && cls.defn.exists(Inheritance.isExternal) => raw + ".type"
         case S(cls) => raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "?")))
         case _ => raw
-
-  // Generated classes have unbounded, first-order parameters. Erase them
-  // to Any once at the local binding, so reads and writes use the same
-  // type. External classes can have bounds or higher-kinded parameters.
-  private def localType(raw: Str): Str =
-    if !scalaOutput then raw
-    else classes.get(raw) match
-      case S(cls) if !cls.defn.exists(Inheritance.isExternal) =>
-        raw + language.typeArgs(cls.defn.iterator.flatMap(_.tparams.iterator.map(_ => "Any")))
-      case _ => raw
 
   private def declaration(id: Str, tpe: Str): Str =
     if scalaOutput then s"$id: ${typeName(tpe)}" else s"$tpe $id"
@@ -167,7 +158,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
       if !scalaOutput then line(s"private $unit() {}")
       globals.toVector.sortBy(_.uid).foreach:
         case v: LocalVarSymbol =>
-          line((if scalaOutput then "" else "public static ") + storage(identifier(v.nme), localType(types.raw(v.erasedType))))
+          line((if scalaOutput then "" else "public static ") + storage(identifier(v.nme), types.raw(v.erasedType)))
         case _ => ()
       members(unit)
       // Static entry points may be called directly by Java. Force dependencies to
@@ -350,10 +341,8 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
           val arg = local(p.sym)
           val id = fresh(identifier(p.sym.nme))
           locals(p.sym) = id
-          val tpe = localType(types.raw(p.sym.erasedType))
-          val init = convert(arg, parameters(p.sym).signature, tpe)
           parameters.remove(p.sym)
-          line(s"var ${declaration(id, tpe)} = $init")
+          line(s"var ${declaration(id, types.raw(p.sym.erasedType))} = $arg")
 
     // Use the declarations visible to javac. MIR can infer a narrower result
     // for a call or field read through an erased type parameter.
@@ -372,11 +361,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         selections.put(sel, tpe)
         tpe
       case Value.This(sym) if receiver.contains(sym) => selfType
-      case Value.SimpleRef(v: LocalVarSymbol) =>
-        parameters.getOrElse(v, {
-          val raw = types.raw(v.erasedType)
-          JavaType(raw, localType(raw), Map.empty, N)
-        })
+      case Value.SimpleRef(v: LocalVarSymbol) => parameters.getOrElse(v, JavaType.plain(types.raw(v.erasedType)))
       case _ => referenceType(path)
 
     private def referenceType(path: Path): JavaType = path.targetSymbol match
@@ -454,13 +439,11 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         case _ => "Object"
       case _ => "Object"
 
-    // An external collection can have higher-kinded parameters. Use
-    // wildcards for the positions that the operation does not write.
+    // A write through C[?] needs a concrete argument for the captured
+    // parameter. Keep unrelated positions (possibly higher-kinded) existential.
     private def erasedOwner(cls: BaseTypeSymbol, writes: Set[VarSymbol]): Str =
       val params = cls.defn.iterator.flatMap(_.tparams.iterator)
-      if cls.defn.exists(Inheritance.isExternal) then
-        name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
-      else localType(name(cls))
+      name(cls) + language.typeArgs(params.map(p => if writes(p.sym) then "Any" else "?"))
 
     private def slot(r: Result, tpe: Str): Str = r match
       // A cast to List[A] already checks List at runtime. Avoid emitting
@@ -471,13 +454,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         adaptToSlot(r, r.toLoc)(result(r))(
           (value, _) =>
             val from = resultType(r)
-            // Scala can infer a fresh constructor's type arguments from
-            // the expected type. No existing value needs a checked cast.
-            val freshLocal = scalaOutput && localType(from.raw) == tpe && (r match
-              case _: Instantiate => true
-              case Call(fun, _) => fun.classSymbol.nonEmpty
-              case _ => false)
-            if scalaOutput && (freshLocal || from.signature == tpe || typeName(from.raw) == tpe) then value
+            if scalaOutput && (from.signature == tpe || typeName(from.raw) == tpe) then value
             else convert(value, from.valueType, tpe),
           effect => effect.fold("null")(x => convert(s"MlsRuntime.discard($x)", "Object", tpe)))
 
@@ -706,7 +683,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
             val tpe = sym match
               case v: LocalVarSymbol => types.raw(v.erasedType)
               case _ => "Object"
-            if scalaOutput then line(s"var ${declaration(local(sym), localType(tpe))} = null")
+            if scalaOutput then line(s"var ${declaration(local(sym), tpe)} = null")
             else line(s"$tpe ${local(sym)} = null;")
         block(body)
       case Label(label, loop, body, rest) =>
@@ -757,7 +734,7 @@ private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, import
         line(s"MlsRuntime.discard(${result(rhs)});")
         block(rest)
       case Assign(v: LocalVarSymbol, rhs, rest) =>
-        line(s"${variable(v)} = ${slot(rhs, localType(types.raw(v.erasedType)))};")
+        line(s"${variable(v)} = ${slot(rhs, types.raw(v.erasedType))};")
         block(rest)
       case a @ AssignField(lhs, id, rhs, rest) =>
         a.symbol match

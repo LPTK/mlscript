@@ -70,17 +70,24 @@ val box = new ExampleModule.Box("hello")
 val value: String = ExampleModule.unbox(box)
 ```
 
-Public signatures keep the representable type arguments. An erased local
-of a generated class uses `Box[Any]`. The body can read and write that box
-without casting it at each operation. Passing it back through an invariant
-`Box[T]` interface can require a cast. For external classes, the generator
-uses `?` because a parameter can have bounds or require a type constructor.
+Public signatures keep representable type arguments. Erased locals use
+wildcards for both generated and external classes. A local of type `Box[?]`
+can hold any `Box[T]`, including when `Box` is invariant.
 
-A field write and a call that consumes a class parameter follow the same
-rule. If the receiver's declared type cannot accept the operand directly,
-the emitter uses an erased receiver at the call site. For a method taking
-`Box[T]`, this can also require a `Box[Any]` view of the operand. These
-unchecked casts preserve the object and do not validate its type arguments.
+Field writes and method arguments follow the same rule. Given a `Sink[?]`,
+Scala requires the sink's particular element type for `take(x: T)` and
+that same type inside `Box` for `takeBox(x: Box[T])`. An independent
+`Box[?]` gives no such guarantee. When erasure loses that relationship,
+the emitter uses explicit casts at the write.
+
+```scala
+sink.asInstanceOf[Sink[Any]].take(value)
+sink.asInstanceOf[Sink[Any]].takeBox(box.asInstanceOf[Box[Any]])
+```
+
+These unchecked casts preserve object identity and do not validate type
+arguments. A method with its own `def takeBox[U](x: Box[U])` can accept
+the same `Box[?]` directly because Scala can infer `U` from the argument.
 
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)

@@ -8,10 +8,10 @@ object InteropModule {
     return new InteropModule.Cell(on$2).asInstanceOf[InteropModule.Cell[java.lang.Boolean]]
   }
   def replace[T](first$3: T, second$4: T): InteropModule.Cell[T] = {
-    var local$5: InteropModule.Cell[Any] = null
+    var local$5: InteropModule.Cell[?] = null
     local$5 = new InteropModule.Cell(first$3)
-    local$5.value = second$4
-    MlsRuntime.discard(local$5.put(second$4))
+    local$5.asInstanceOf[InteropModule.Cell[Any]].value = second$4
+    MlsRuntime.discard(local$5.asInstanceOf[InteropModule.Cell[Any]].put(second$4))
     return local$5.asInstanceOf[InteropModule.Cell[T]]
   }
   def nested(c$6: InteropModule.Cell[InteropModule.Cell[Integer]], x$7: InteropModule.Cell[String]): InteropModule.Cell[?] = {
@@ -19,7 +19,7 @@ object InteropModule {
     return c$6.asInstanceOf[InteropModule.Cell[Any]].put(x$7).asInstanceOf[InteropModule.Cell[?]]
   }
   def localCell(c$8: InteropModule.Cell[InteropModule.Cell[Integer]], x$9: Integer): InteropModule.Cell[?] = {
-    var local$10: InteropModule.Cell[Any] = null
+    var local$10: InteropModule.Cell[?] = null
     local$10 = new InteropModule.Cell(x$9)
     c$8.asInstanceOf[InteropModule.Cell[Any]].value = local$10
     return c$8.asInstanceOf[InteropModule.Cell[Any]].put(local$10).asInstanceOf[InteropModule.Cell[?]]
@@ -54,36 +54,52 @@ object InteropModule {
     }
     throw new AssertionError("Unreachable")
   }
-  class Cell[T](value$22: T) {
+  def replaceLocal[T](first$22: T, second$23: T): InteropModule.Cell[T] = {
+    var holder$24: InteropModule.Holder[?] = null
+    var next$25: InteropModule.Cell[?] = null
+    var tmp$26: InteropModule.Cell[?] = null
+    var tmp$27: InteropModule.Cell[?] = null
+    tmp$26 = new InteropModule.Cell(first$22)
+    holder$24 = new InteropModule.Holder(tmp$26)
+    next$25 = new InteropModule.Cell(second$23)
+    tmp$27 = holder$24.keep(next$25)
+    holder$24.asInstanceOf[InteropModule.Holder[Any]].cell = tmp$27.asInstanceOf[InteropModule.Cell[Any]]
+    return holder$24.asInstanceOf[InteropModule.Holder[Any]].replaceCell(holder$24.cell.asInstanceOf[InteropModule.Cell[Any]]).asInstanceOf[InteropModule.Cell[T]]
+  }
+  class Cell[T](value$28: T) {
     InteropModule.$init()
     var value: T = scala.compiletime.uninitialized
-    this.value = value$22
-    def put(x$23: T): T = {
-      this.value = x$23
+    this.value = value$28
+    def put(x$29: T): T = {
+      this.value = x$29
       return this.value
     }
   }
-  class Holder[T](cell$24: InteropModule.Cell[T]) {
+  class Holder[T](cell$30: InteropModule.Cell[T]) {
     InteropModule.$init()
     var cell: InteropModule.Cell[T] = scala.compiletime.uninitialized
-    this.cell = cell$24
-    def replaceCell(next$25: InteropModule.Cell[T]): InteropModule.Cell[T] = {
-      this.cell = next$25
-      return next$25
+    this.cell = cell$30
+    def replaceCell(next$31: InteropModule.Cell[T]): InteropModule.Cell[T] = {
+      this.cell = next$31
+      return next$31
+    }
+    def keep[U](other$32: InteropModule.Cell[U]): InteropModule.Cell[U] = {
+      return other$32
     }
   }
   def $init(): Unit = ()
   val $result: Any = $entry()
   private def $entry(): Any = {
-    var localCell$26: Any = null
-    var count$27: Any = null
-    var replace$28: Any = null
-    var Holder$29: Any = null
-    var flags$30: Any = null
-    var unwrap$31: Any = null
-    var Cell$32: Any = null
-    var transfer$33: Any = null
-    var nested$34: Any = null
+    var localCell$33: Any = null
+    var count$34: Any = null
+    var replace$35: Any = null
+    var Holder$36: Any = null
+    var flags$37: Any = null
+    var unwrap$38: Any = null
+    var Cell$39: Any = null
+    var nested$40: Any = null
+    var transfer$41: Any = null
+    var replaceLocal$42: Any = null
     return MlsRuntime.Unit.INSTANCE
   }
 }

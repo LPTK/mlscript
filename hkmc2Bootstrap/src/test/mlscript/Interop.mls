@@ -11,6 +11,9 @@ class Holder[T](mut val cell: Cell[T]) {
   fun replaceCell(next: Cell[T]): Cell[T] =
     set cell = next
     next
+
+  // U belongs to the method. The caller can pass any cell directly.
+  fun keep[U](other: Cell[U]): Cell[U] = other
 }
 
 fun unwrap[A](holder: Holder[A]): Cell[A] = holder.cell
@@ -42,3 +45,11 @@ fun transfer(holder: Holder[Int], other: Cell[Str]) =
 fun count(n: Int, acc: Int): Int =
   if n === 0 then acc
   else count(n - 1, acc + 1)
+
+// The two locals have independent wildcard arguments in Scala. Both
+// the field and the method require a cell of the holder's element type.
+fun replaceLocal[T](first: T, second: T): Cell[T] =
+  let holder = Holder(Cell(first))
+  let next = Cell(second)
+  set holder.cell = holder.keep(next)
+  holder.replaceCell(holder.cell)
