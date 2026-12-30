@@ -55,7 +55,7 @@ object Build:
   val refinement = action(p => Reft(p.left, Block(p.items).withLoc(S(p.loc))))
   val select = action: p =>
     p.token match
-      case SELECT(s, false) => Sel(p.left, new Ident(s).withLoc(S(p.loc)))
+      case SELECT(s, false) => Sel(p.previous.getOrElse(Empty()), new Ident(s).withLoc(S(p.loc)))
       case _ => lastWords("Expected a selection terminal")
   val access = action: p =>
     p.arg(0) match

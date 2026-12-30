@@ -25,3 +25,27 @@ x.Cls#(m)
 //│ ╙──      	      ^^^
 //│ Parsed:
 //│ 	InfixApp(Sel(Ident(x),Ident(Cls)),Keywrd(keyword '#'),Error())
+
+:expect [42, 21]
+class Color(val value: Int)
+module Color with
+  val red = Color(42)
+  fun shade(n: Int) = Color(n)
+fun read(c: Color) = c.value
+[read(.red), read(.shade(21))]
+//│ = [42, 21]
+
+// Aligned names are separate arguments. An indented selection extends
+// the preceding receiver.
+:expect [42, 21]
+fun colors(a: Color, b: Color) = [a.value, b.value]
+colors of
+  .red
+  .shade(21)
+//│ = [42, 21]
+
+:expect 42
+Color
+  .red
+  .value
+//│ = 42

@@ -100,14 +100,11 @@ fun check(x) = if x is Nonzero as y then y else 0
 :pe
 @pkg
 .trace(true) fun f(x) = x
-//│ ╔══[PARSE ERROR] Expected statement after operator
-//│ ║  l.+1: 	@pkg
-//│ ╙──      	 ^
 //│ ╔══[PARSE ERROR] Expected a comma or newline before 'fun' keyword
 //│ ║  l.+2: 	.trace(true) fun f(x) = x
 //│ ╙──      	             ^^^
 //│ Parsed:
-//│ 	App(Sel(Error(),Ident(trace)),Tup(List(BoolLit(true))))
+//│ 	Annotated(Ident(pkg),App(Sel(Empty(),Ident(trace)),Tup(List(BoolLit(true)))))
 
 :expect [true, false]
 pattern Positive = x where { class Check(v) with { fun ok = v > 0 }, Check(x).ok }

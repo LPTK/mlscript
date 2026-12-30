@@ -192,6 +192,7 @@ public final class GrammarModule {
     GrammarModule.Grammar.field.group(hkmc2.syntax.BracketKind.Indent$.MODULE$, 0, GrammarModule.Grammar.statement, hkmc2.syntax.descent.Build.block());
     GrammarModule.Grammar.field.group(hkmc2.syntax.BracketKind.Curly$.MODULE$, 0, GrammarModule.Grammar.statement, hkmc2.syntax.descent.Build.block());
     GrammarModule.Grammar.bare.token(hkmc2.syntax.descent.Syntax.name(), 0, GrammarModule.Grammar.end, hkmc2.syntax.descent.Build.name());
+    GrammarModule.Grammar.bare.token(hkmc2.syntax.descent.Syntax.selection(), 0, GrammarModule.Grammar.end, hkmc2.syntax.descent.Build.select());
     tmp$30 = GrammarModule.Grammar.identifier.at(GrammarModule.Grammar.bottom);
     GrammarModule.Grammar.bare.prefix("=", tmp$30, hkmc2.syntax.descent.Build.pun());
     tmp$31 = GrammarModule.Grammar.identifier.at(GrammarModule.Grammar.bottom);

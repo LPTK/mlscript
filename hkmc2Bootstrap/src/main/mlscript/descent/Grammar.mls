@@ -56,6 +56,7 @@ module Grammar {
   field.group(Curly, 0, statement, Build.block)
 
   bare.token(Syntax.name, 0, end, Build.name)
+  bare.token(Syntax.selection, 0, end, Build.select)
   bare.prefix("=", identifier.at(bottom), Build.pun)
   bare.prefix(":", identifier.at(bottom), Build.pun)
   bare.token(Syntax.literal, 0, end, Build.literal)
