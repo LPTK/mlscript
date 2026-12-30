@@ -4,13 +4,14 @@ package descent
 
 import hkmc2.utils.*, shorthands.*
 import semantics.Elaborator.State
-import Parser.TokLoc
+import Parser.{LTL, TokLoc}
 import scala.collection.mutable
 
-/** A terminal tests a lexer token. Only word terminals compare spellings.
+/** A terminal tests a lexer token. Words and suffixes match by spelling.
   * A group consumes one balanced token and parses its contents as a fresh list. */
 enum Terminal:
   case Word(text: Str)
+  case Suffix(text: Str, finalOnly: Bool)
   case Group(bracket: BracketKind)
   case Name, Literal, Operator, Selection, Period, Spread, Quote
 
@@ -72,8 +73,11 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
 
   private def insert(entry: Production): Unit =
     val table = if entry.left == 0 then starts else extensions
-    require(entry.left >= 0 && !table.contains(entry.terminal), s"Ambiguous choice in $name for ${entry.terminal}")
-    table(entry.terminal) = entry
+    val key = entry.terminal match
+      case Terminal.Suffix(s, _) => Terminal.Word(s)
+      case other => other
+    require(entry.left >= 0 && !table.contains(key), s"Ambiguous choice in $name for ${entry.terminal}")
+    table(key) = entry
 
   def at(power: Int): Tail = Syntax.end.ref(this, power)
 
@@ -115,6 +119,23 @@ final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   def start(token: Stroken): Opt[Production] = lookup(token, true)
   def next(token: Stroken): Opt[Production] = lookup(token, false)
 
+  private def symbolic: Opt[Production] =
+    extensions.get(Terminal.Operator).orElse(parent.flatMap(_.symbolic))
+
+  /** An attached suffix and a symbolic operator can share a spelling.
+    * Check the full left operand's extent before applying binding powers,
+    * so the marker in a union parameter such as Int | Str? wraps the union. */
+  def nextAfter(lhs: Tree, input: LTL): Opt[Production] =
+    val choice = next(input.head._1)
+    choice match
+      case S(Production(terminal = Terminal.Suffix(_, finalOnly))) =>
+        val atEnd = input.tail match
+          case Nil | (NEWLINE | COMMA, _) :: _ => true
+          case _ => false
+        if (!finalOnly || atEnd) && lhs.toLoc.exists(_.spanEnd == input.head._2.spanStart)
+        then choice else symbolic
+      case _ => choice
+
 object Syntax:
   val annotationPower: Int = Keyword.maxPrec.get + 1
   def leftPower(word: Str): Int = Keyword.all(word).assumeLeftPrec
@@ -122,6 +143,7 @@ object Syntax:
   val end = new Tail(Vector.empty)
   val name = Terminal.Name
   val literal = Terminal.Literal
+  def suffix(word: Str, finalOnly: Bool): Terminal = Terminal.Suffix(word, finalOnly)
   val operator = Terminal.Operator
   val selection = Terminal.Selection
   val period = Terminal.Period

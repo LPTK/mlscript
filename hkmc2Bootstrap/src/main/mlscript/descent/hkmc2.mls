@@ -25,6 +25,7 @@ declare module hkmc2 {
         fun name: Terminal
         fun literal: Terminal
         fun selection: Terminal
+        fun suffix(word: Str, finalOnly: Bool): Terminal
         fun operator: Terminal
         fun period: Terminal
         fun spread: Terminal
@@ -43,6 +44,7 @@ declare module hkmc2 {
         fun token(lead: Terminal, power: Int, tail: Tail, action: Action)
         fun start(t: Stroken): Option[Production]
         fun next(t: Stroken): Option[Production]
+        fun nextAfter(lhs: Tree, input: Tokens): Option[Production]
         fun follows(lhs: Tree, token: Located): Bool
       }
       class Tail {

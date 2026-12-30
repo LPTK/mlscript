@@ -16,6 +16,8 @@ object GrammarDiagrams:
   private def production(p: Production): Str =
     val first = p.terminal match
       case Terminal.Word(s) => quote(s)
+      case Terminal.Suffix(s, finalOnly) =>
+        quote(s + (if finalOnly then " (attached, end of item)" else " (attached)"))
       case Terminal.Group(k) =>
         val (l, r) = if k == BracketKind.Indent then "INDENT" -> "DEDENT" else k.beg -> k.end
         array(Iterator(quote(l), quote(p.inside.get.name), quote(r)))

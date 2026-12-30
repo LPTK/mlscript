@@ -253,7 +253,7 @@ public final class DecentModule {
             at$66 = this.aligned();
             t$67 = ((hkmc2.syntax.Stroken) (((scala.Tuple2) (at$66.head()))._1()));
             group$68 = this.context.continuation(t$67, GrammarModule.Grammar.bare);
-            choice$69 = grammar$61.next(t$67);
+            choice$69 = grammar$61.nextAfter(acc$63, at$66);
             scrut$70 = grammar$61.follows(acc$63, ((scala.Tuple2) (at$66.head())));
             Object match$98 = scrut$70;
             if (MlsRuntime.same(match$98, false)) {
@@ -421,7 +421,7 @@ public final class DecentModule {
             }
             else {
               at$124 = this.rest.head();
-              choice$125 = grammar$116.next(((hkmc2.syntax.Stroken) (at$124._1())));
+              choice$125 = grammar$116.nextAfter(acc$119, this.rest);
               Object match$144 = choice$125.isEmpty();
               if (MlsRuntime.same(match$144, false)) {
                 scrut$126 = grammar$116.follows(acc$119, at$124);

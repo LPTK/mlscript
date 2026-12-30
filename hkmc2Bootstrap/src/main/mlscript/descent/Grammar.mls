@@ -85,8 +85,10 @@ module Grammar {
   bare.group(Curly, application, statement, Build.refinement)
   bare.token(Syntax.selection, selection, end, Build.select)
   bare.token(Syntax.period, selection, field.at(bottom), Build.access)
-  bare.infix("?", selection, end, Build.optional)
-  bare.infix("?:", Syntax.leftPower(":"), term.at(Syntax.rightPower(":")), Build.optionalType)
+  // The optional marker applies to a whole parameter. A gap before the
+  // marker leaves the same spelling available to user-defined operators.
+  bare.token(Syntax.suffix("?", true), Syntax.leftPower("="), end, Build.optional)
+  bare.token(Syntax.suffix("?:", false), Syntax.leftPower("="), term.at(Syntax.rightPower(":")), Build.optionalType)
   // A delimited argument list ends at its closing bracket. The next
   // continuation belongs to the call, as it does after f(a, b).
   argument.delimited(Curly, branch, complete, Build.block)

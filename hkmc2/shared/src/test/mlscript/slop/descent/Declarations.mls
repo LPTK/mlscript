@@ -68,3 +68,16 @@ import
 //│ Parsed:
 //│ 	PrefixApp(Keywrd(keyword 'import'),Jux(Keywrd(keyword 'dyn'),StrLit(./Lazy.mls)))
 //│ 	PrefixApp(Keywrd(keyword 'import'),InfixApp(StrLit(./Eager.mls),Keywrd(keyword 'as'),Ident(Eager)))
+
+// An attached marker at the end of a parameter applies to the whole type.
+:parseOnly
+fun accept(f: (Int | Str?) -> Int, count?: Int) = f()
+//│ Parsed:
+//│ 	TermDef(Fun,App(Ident(accept),Tup(List(InfixApp(Ident(f),Keywrd(keyword ':'),InfixApp(Tup(List(Optional(InfixApp(Ident(Int),Keywrd(keyword '|'),Ident(Str))))),Keywrd(keyword '->'),Ident(Int))), InfixApp(Optional(Ident(count)),Keywrd(keyword ':'),Ident(Int))))),Some(App(Ident(f),Tup(List()))))
+
+:expect [42, 42, 42]
+fun (?:) fallback(x, y) = if x is null then y else x
+fun (?) combine(x, y) = x + y
+fun answer(x?: Int) = x ?: 42
+[answer(), answer(42), 40?2]
+//│ = [42, 42, 42]

@@ -80,7 +80,7 @@ class Decent(context: Context) {
       let at = aligned
       let t = at.head._1
       let group = context.continuation(t, Grammar.bare)
-      let choice = grammar.next(t)
+      let choice = grammar.nextAfter(acc, at)
       // The newline itself can touch the preceding token. Check the position
       // of the proposed continuation, including across aligned lines.
       if grammar.follows(acc, at.head) is false then set more = false
@@ -121,7 +121,7 @@ class Decent(context: Context) {
       if boundary then take()
       else
         let at = rest.head
-        let choice = grammar.next(at._1)
+        let choice = grammar.nextAfter(acc, rest)
         if choice.isEmpty || (grammar.follows(acc, at) is false) then
           if Grammar.branch.next(at._1).isDefined then context.weakerArm(take())
           else context.expectedArm(take())
