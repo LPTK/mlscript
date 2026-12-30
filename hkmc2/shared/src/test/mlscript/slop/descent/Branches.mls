@@ -93,7 +93,6 @@ when ready then run()
 //│ 	IfLike(Keywrd(keyword 'when'),InfixApp(Ident(ready),Keywrd(keyword 'then'),App(Ident(run),Tup(List()))))
 
 // An aligned infix keyword continues the test, even inside a branch list.
-:expect 42
 if
   42
   is

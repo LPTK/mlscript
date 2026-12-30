@@ -1482,25 +1482,55 @@ extends Importer:
     // * Each branch scrutinee `rhs` is elaborated as the tree `lhs op rhs`, as in the non-split form,
     // * so that, eg, the RHS of `|>` delimits underscore lambdas (see `underscoreDelimitingSides`).
     case OpApp(lhs, ident: Ident, rhs :: Nil) =>
-      val lhsTerm = if underscoreDelimitingSides(ident)._1 then delimitedTerm(lhs, Trm, alwaysLambda = false) else term(lhs, Trm)
-      val split = lhsTerm.reference: lhs =>
-        termSplit(rhs :: Nil, ((rhs: Tree) => OpApp(Tree.Trm(lhs()), ident, rhs :: Nil)) andThen mk)
-      (ctx, split)
+      (ctx, binarySplit(lhs, ident, rhs, Nil, mk))
     case OpSplit(lhs, rhss) =>
-      val split = term(mk(lhs), Trm).reference: lhs =>
-        val (_, splits) = rhss.foldLeft((ctx, Ls[SimpleSplit]())):
-          case ((curCtx, splits), t) =>
-            operatorBranch(lhs, t)(using curCtx).mapSecond(_ :: splits)
-        concatenate(splits)
-      (ctx, split)
+      (ctx, term(mk(lhs), Trm).sharedOperand(operatorBranches(_, rhss, identity)))
     // Unrecognized term split.
     case _ =>
       error(msg"Unrecognized term split (${t.describe})" -> t.toLoc)
       (ctx, End)
   
-  private def operatorBranch(scrutinee: Reference, rhs: Tree): Ctxl[(Ctx, SimpleSplit)] =
-    branch.appOrElse(rhs): rhsTree =>
-      termBranch(rhsTree.splitOn(Tree.Trm(scrutinee())), identity)
+  // In 'if a + b' with arms '* c == d then ...', share a and b in source
+  // order. Each attempted arm then tests a + (b * c) == d. Parentheses
+  // around a + b make the sum itself the shared operand.
+  private type PendingOp = (Reference, Ident)
+
+  private def binarySplit(lhs: Tree, op: Ident, rhs: Tree, outer: Ls[PendingOp], mk: Tree => Tree): Ctxl[SimpleSplit] =
+    val left = if underscoreDelimitingSides(op)._1 then delimitedTerm(lhs, Trm, alwaysLambda = false) else term(lhs, Trm)
+    left.sharedOperand: ref =>
+      val pending = (ref, op) :: outer
+      rhs match
+        case OpApp(l, id: Ident, r :: Nil) => binarySplit(l, id, r, pending, mk)
+        case OpSplit(shared, arms) if lang.useDescentParser =>
+          val ops = pending.reverse
+          term(shared, Trm).sharedOperand: operand =>
+            operatorBranches(operand, arms, test => mk(resumeTest(ops, test)))
+        case _ =>
+          // An explicit operand block delimits each alternative.
+          termSplit(rhs :: Nil, test => mk(pending.foldLeft(test):
+            case (arg, (left, ident)) => OpApp(Tree.Trm(left()), ident, arg :: Nil)
+          ))
+
+  // Merge the pending operators with the left spine of the test using the
+  // same binding powers as the parser. Each step consumes one operator.
+  private def resumeTest(ops: Ls[PendingOp], test: Tree): Tree = ops match
+    case Nil => test
+    case (left, op) :: rest =>
+      val power = Parser.opPrec(op.name)._2
+      test match
+        case OpApp(lhs, id: Ident, args) if Parser.opPrec(id.name)._1 <= power =>
+          OpApp(resumeTest(ops, lhs), id, args)
+        case InfixApp(lhs, kw, rhs) if kw.kw.assumeLeftPrec <= power =>
+          InfixApp(resumeTest(ops, lhs), kw, rhs)
+        case _ => OpApp(Tree.Trm(left()), op, resumeTest(rest, test) :: Nil)
+
+  private def operatorBranches(scrutinee: Reference, arms: Ls[Tree], mk: Tree => Tree): Ctxl[SimpleSplit] =
+    val (_, splits) = arms.foldLeft((ctx, Ls[SimpleSplit]())):
+      case ((curCtx, splits), t) =>
+        val branchSplit = branch(using curCtx).appOrElse(t): rhs =>
+          termBranch(rhs.splitOn(Tree.Trm(scrutinee())), mk)(using curCtx)
+        branchSplit.mapSecond(_ :: splits)
+    concatenate(splits)
   
   private def patternBranch(scrutinee: Reference, t: Tree, mk: Tree => Tree): Ctxl[SimpleSplit] = t match
     case prefix: PrefixOpApp => patternBranch(scrutinee, prefix.toApp, mk)
@@ -1532,6 +1562,17 @@ extends Importer:
       Else(Term.Error().withLocOf(t))(N).withLocOf(t) // To inspect the source of errors.
   
   extension (term: Term)
+    private def bindScrutinee(continuation: Reference => SimpleSplit): SimpleSplit =
+      val symbol = TempSymbol(N, initErasedType = N, "scrut")
+      mkSplitLet(symbol, term) ~: continuation(() => syntheticLocalRef(symbol))
+
+    // A failing test or an interleaved statement may assign to a local.
+    // Both operands must retain the values read on entry to the split.
+    private def sharedOperand(continuation: Reference => SimpleSplit): SimpleSplit =
+      term.withoutCaptures match
+        case Term.SimpleRef(v: VarSymbol) if v.mut && lang.useDescentParser => term.bindScrutinee(continuation)
+        case _ => term.reference(continuation)
+
     private inline def reference(continuation: Reference => SimpleSplit): SimpleSplit =
       term match
         // Local bindings already name the scrutinee; other legacy references can
@@ -1542,9 +1583,7 @@ extends Importer:
         case _ => term.withoutCaptures match
           case Term.SimpleRef(_: LocalVarSymbol) => continuation(() => term)
           // Member references can invoke getters; evaluate those only once.
-          case _ =>
-            val symbol = TempSymbol(N, initErasedType = N, "scrut")
-            mkSplitLet(symbol, term) ~: continuation(() => syntheticLocalRef(symbol))
+          case _ => term.bindScrutinee(continuation)
   
   private type TT = (Tree, Tree)
   

@@ -22,6 +22,7 @@ module Grammar {
   val consequent: Kind = syntax.define("consequent")
   val complete: Kind = syntax.define("complete")
   val operand: Kind = syntax.derive("operand", patternBody)
+  val testOperand: Kind = syntax.derive("test-operand", operand)
   val argument: Kind = syntax.derive("argument", term)
   val source: Kind = syntax.derive("source", term)
   val ascription: Kind = syntax.derive("ascription", term)
@@ -141,6 +142,10 @@ module Grammar {
     kind.binary("then", term, Build.infix)
     kind.binary("do", term, Build.infix)
     ()
+  // Within a test, an operator's right operand can itself split. Let the
+  // branch grammar read each complete arm, including its conclusion.
+  branch.token(Syntax.operator, 1, testOperand.at(bottom), Build.operator)
+  testOperand.token(Syntax.operator, 1, testOperand.at(bottom), Build.operator)
   conclusions(branch)
   conclusions(consequent)
   branch.prefix("else", value, Build.prefix)

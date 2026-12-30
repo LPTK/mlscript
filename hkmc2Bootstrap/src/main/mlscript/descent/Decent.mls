@@ -38,7 +38,7 @@ class Decent(context: Context) {
 
   // The outer loop owns separators and error recovery. Even a malformed item
   // consumes its first token. Never let recovery swallow the next sibling.
-  private fun items(input: Tokens, grammar: Kind, continuations: Bool, grouped: Bool): Nodes =
+  private fun items(input: Tokens, grammar: Kind, continuations: Bool, grouped: Bool, armPower: Int): Nodes =
     let saved = rest
     set rest = input
     let trees = context.items()
@@ -49,20 +49,28 @@ class Decent(context: Context) {
         // f(a, <newline>   b, c). Unwrap each such group only once.
         if sep._1 is COMMA and rest.isEmpty is false do unwrapSiblings()
       else
-        if continuations then
-          // An arm extends the common operand, except for standalone
-          // clauses such as a local binding or a final default.
-          if Grammar.interlude.start(rest.head._1).isDefined then
-            trees.add(parse(Grammar.interlude, 0))
-          else if Grammar.bare.next(rest.head._1).isDefined then
-            trees.add(climb(context.point(), grammar, 0))
-          else trees.add(context.expectedArm(take()))
+        if continuations then trees.add(arm(armPower))
         else trees.add(parse(grammar, 0))
         if boundary is false and (grouped && unwrapSiblings()) is false do
           context.separated(rest)
           while boundary is false do take()
     set rest = saved
     trees.result()
+
+  // An arm extends the common operand, except for standalone
+  // clauses such as a local binding or a final default.
+  private fun arm(power: Int): Tree =
+    if Grammar.interlude.start(rest.head._1).isDefined then parse(Grammar.interlude, 0)
+    else if Grammar.bare.next(rest.head._1).isEmpty then context.expectedArm(take())
+    else
+      // All the arms must start on the same operand. Weaker operators
+      // inside an arm can complete the pending expression before then.
+      let point = context.point()
+      if extendsAt(point, rest, Grammar.branch, power) then climb(point, Grammar.branch, 0)
+      else
+        let err = context.weakerArm(take())
+        while boundary is false do take()
+        err
 
   private fun parse(grammar: Kind, power: Int): Tree =
     let choice = grammar.start(rest.head._1)
@@ -94,8 +102,8 @@ class Decent(context: Context) {
           else
             set rest = at.tail
             let lines = context.separateLines(group)
-            if grammar === Grammar.branch then
-              let arms = items(lines, grammar, true, false)
+            if grammar === Grammar.branch || grammar === Grammar.testOperand then
+              let arms = items(lines, Grammar.branch, true, false, power)
               set acc = context.split(acc, arms)
             else set acc = chain(acc, lines, grammar, if indent then power else 0)
         else set more = false
@@ -158,7 +166,7 @@ class Decent(context: Context) {
   private fun read(rule: Production, lhs: Option[Tree]): Tree =
     let head = take()
     let children = if rule.inside.isDefined then
-      items(context.contents(head._1), rule.inside.get, false, true)
+      items(context.contents(head._1), rule.inside.get, false, true, 0)
     else Nil
     let parts = new Parts(head, lhs, children, rule.size)
     let i = 0
@@ -191,5 +199,5 @@ class Decent(context: Context) {
       parts.put(i, head, context.missingClause(step.marker.get, at, parts))
     ()
 
-  fun program(input: Tokens): Nodes = items(input, Grammar.statement, false, false)
+  fun program(input: Tokens): Nodes = items(input, Grammar.statement, false, false, 0)
 }
