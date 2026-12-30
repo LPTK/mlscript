@@ -94,52 +94,91 @@ object InteropModule {
     (sink$38: InteropModule.Sink[??]).box = other$39.asInstanceOf[InteropModule.Cell[??]]
     return ((sink$38: InteropModule.Sink[??]).take(other$39.asInstanceOf[InteropModule.Cell[??]]): InteropModule.Cell[??])
   }
-  class Cell[T](value$40: T) {
+  def keep[F[_], A](value$40: F[A]): F[A] = {
+    return value$40
+  }
+  def unpack[F[_], A](c$41: InteropModule.Carrier[F, A]): F[A] = {
+    return c$41.item
+  }
+  def suffix[A](values$42: scala.collection.SeqOps[A, scala.collection.immutable.List, scala.collection.immutable.List[A]], n$43: Integer): scala.collection.SeqOps[A, scala.collection.immutable.List, scala.collection.immutable.List[A]] = {
+    var values$44: scala.collection.SeqOps[??, [A] =>> ??, ??] = values$42
+    var n$45: Integer = n$43
+    scala.util.boundary[Unit] { loopLabel$46 ?=>
+      while true do {
+        scala.util.boundary[Unit] { loopLabel$46$next ?=>
+          var scrut$47: Any = null
+          var tmp$48: Integer = null
+          scrut$47 = MlsRuntime.same(n$45, 0)
+          val match$49: Any = scrut$47
+          if MlsRuntime.same(match$49, true) then {
+            return values$44
+          }
+          else {
+            tmp$48 = MlsRuntime.subtract(n$45, 1).asInstanceOf[Integer]
+            values$44 = values$44.tail.asInstanceOf[scala.collection.SeqOps[?, ?, ?]]
+            n$45 = tmp$48
+            scala.util.boundary.break(())(using loopLabel$46$next)
+          }
+        }
+      }
+    }
+    throw new AssertionError("Unreachable")
+  }
+  class Cell[T](value$50: T) {
     InteropModule.$init()
     var value: T = scala.compiletime.uninitialized
-    this.value = value$40
-    def put(x$41: T): T = {
-      this.value = x$41
+    this.value = value$50
+    def put(x$51: T): T = {
+      this.value = x$51
       return this.value
     }
   }
-  class Holder[T](cell$42: InteropModule.Cell[T]) {
+  class Holder[T](cell$52: InteropModule.Cell[T]) {
     InteropModule.$init()
     var cell: InteropModule.Cell[T] = scala.compiletime.uninitialized
-    this.cell = cell$42
-    def replaceCell(next$43: InteropModule.Cell[T]): InteropModule.Cell[T] = {
-      this.cell = next$43
-      return next$43
+    this.cell = cell$52
+    def replaceCell(next$53: InteropModule.Cell[T]): InteropModule.Cell[T] = {
+      this.cell = next$53
+      return next$53
     }
-    def keep[U](other$44: InteropModule.Cell[U]): InteropModule.Cell[U] = {
-      return other$44
+    def keep[U](other$54: InteropModule.Cell[U]): InteropModule.Cell[U] = {
+      return other$54
     }
   }
-  class Sink[T](box$45: InteropModule.Cell[InteropModule.Cell[T]]) {
+  class Sink[T](box$55: InteropModule.Cell[InteropModule.Cell[T]]) {
     InteropModule.$init()
     var box: InteropModule.Cell[InteropModule.Cell[T]] = scala.compiletime.uninitialized
-    this.box = box$45
-    def take(x$46: InteropModule.Cell[InteropModule.Cell[T]]): InteropModule.Cell[InteropModule.Cell[T]] = {
-      return x$46
+    this.box = box$55
+    def take(x$56: InteropModule.Cell[InteropModule.Cell[T]]): InteropModule.Cell[InteropModule.Cell[T]] = {
+      return x$56
     }
+  }
+  class Carrier[F[_], A](item$57: F[A]) {
+    InteropModule.$init()
+    var item: F[A] = scala.compiletime.uninitialized
+    this.item = item$57
   }
   def $init(): Unit = ()
   val $result: Any = $entry()
   private def $entry(): Any = {
-    var localCell$47: Any = null
-    var count$48: Any = null
-    var replace$49: Any = null
-    var Holder$50: Any = null
-    var flags$51: Any = null
-    var unwrap$52: Any = null
-    var deep$53: Any = null
-    var deepErased$54: Any = null
-    var cross$55: Any = null
-    var nested$56: Any = null
-    var Sink$57: Any = null
-    var Cell$58: Any = null
-    var transfer$59: Any = null
-    var replaceLocal$60: Any = null
+    var localCell$58: Any = null
+    var count$59: Any = null
+    var replace$60: Any = null
+    var Holder$61: Any = null
+    var flags$62: Any = null
+    var keep$63: Any = null
+    var unpack$64: Any = null
+    var suffix$65: Any = null
+    var unwrap$66: Any = null
+    var deep$67: Any = null
+    var deepErased$68: Any = null
+    var cross$69: Any = null
+    var nested$70: Any = null
+    var Carrier$71: Any = null
+    var Sink$72: Any = null
+    var Cell$73: Any = null
+    var transfer$74: Any = null
+    var replaceLocal$75: Any = null
     return MlsRuntime.Unit.INSTANCE
   }
 }

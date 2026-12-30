@@ -36,9 +36,11 @@ private object JavaNames:
 private final case class JavaType(raw: Str, signature: Str, arguments: Map[VarSymbol, JavaType], parameter: Opt[VarSymbol]):
   def valueType: Str = if raw == "Object" then signature else raw
 
-  /** Class parameters consumed by this declaration, including occurrences inside type arguments. */
-  def parameters: Iterator[VarSymbol] =
-    if arguments.isEmpty then parameter.iterator else arguments.valuesIterator.flatMap(_.parameters)
+  /** Whether this slot depends on a type parameter, including occurrences
+    * inside type arguments. Both T and F[A] erase to Object. Only a bare
+    * T can be replaced by looking up its binder in the receiver. */
+  def hasParameters: Bool =
+    raw == "Object" && signature != raw || arguments.valuesIterator.exists(_.hasParameters)
 
   // Substitute by binder identity. A shadowing method parameter with the
   // same spelling as a class parameter has a different symbol.
@@ -52,6 +54,10 @@ private object JavaType:
 private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => Opt[Str], typeName: Str => Str)
     (using ctx: Ctx, state: State):
   private val b = ctx.builtins
+
+  def parameterArity(v: VarSymbol): Int = v.decl match
+    case S(p: TyParam) => p.arity
+    case _ => 0
 
   def nominal(sym: Symbol): Opt[Str] =
     if sym == b.Int || sym == b.Int31 || sym == b.Int32 then S("Integer")
@@ -71,38 +77,58 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
     case S(ErasedType.Primitive(prim)) => nominal(prim.sym).get
     case _ => "Object"
 
-  private def signature(term: Term, bound: Set[VarSymbol], receiver: JavaType): Opt[JavaType] =
+  // The constructor argument of SeqOps[A, List, List[A]] must remain List.
+  // Applying the wildcard fallback for a value type here would yield List[?].
+  private def argumentName(p: TyParam, arg: JavaType): Str =
+    if p.arity == 0 then typeName(arg.signature) else arg.signature
+
+  private def signature(term: Term, bound: Set[VarSymbol], receiver: JavaType, expectedArity: Int): Opt[JavaType] =
+    def argument(arg: TypeArgumentResolution, seen: Set[TypeResolution], expandAlias: Bool, arity: Int): Opt[JavaType] =
+      arg match
+        case TypeArgumentResolution.Type(node) =>
+          read(node, Nil, seen, expandAlias, arity).flatMap: t =>
+            // A member such as Node[A].next: Node[Pair[A, A]] can double
+            // a compound argument at every selection. Only propagate atoms
+            // inside applications. A direct read of A keeps its full type.
+            val actual = t.through(receiver)
+            // An application of an abstract F has no nominal argument map,
+            // but its signature can contain the same compound substitutions.
+            Opt.when(t.parameter.isEmpty || actual.parameter.nonEmpty || actual.raw == actual.signature)(actual)
+        case _ => N
     def read(res: TypeResolution, args: Ls[TypeArgumentResolution], seen: Set[TypeResolution],
-        expandAlias: Bool): Opt[JavaType] =
+        expandAlias: Bool, arity: Int): Opt[JavaType] =
       if seen(res) then N
       else res.shapes.toList match
+        case TypeShape.Reference(base = base) :: Nil => read(base, args, seen + res, expandAlias, arity)
+        // Expand one alias per path. Repeatedly substituting a shared alias
+        // such as Pair[Previous, Previous] can produce exponentially large headers.
+        case TypeShape.Alias(_, S(body)) :: Nil if args.isEmpty && expandAlias =>
+          read(body, Nil, seen + res, expandAlias = false, arity = arity)
+        case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res, expandAlias, arity)
+        case TypeShape.Parameter(symbol = v) :: Nil if bound(v) =>
+          args match
+            case Nil if parameterArity(v) == arity => S(JavaType.parameter(v, language))
+            case arg :: Nil if language != CompilationTarget.Java && arity == 0 && parameterArity(v) == 1 =>
+              argument(arg, seen + res, expandAlias, 0).map: actual =>
+                val ctor = JavaType.parameter(v, language).through(receiver)
+                JavaType("Object", s"${ctor.signature}[${typeName(actual.signature)}]", Map.empty, N)
+            case _ => N
+        case TypeShape.Nominal(cls) :: Nil if arity != 0 =>
+          if args.isEmpty && cls.tparams.sizeIs == arity then nameOf(cls.sym).map(JavaType.plain) else N
         // Generated and declared classes have the source's generic arity. A built-in such
         // as Array[T] can have a non-generic representation in the Java runtime.
         case TypeShape.Nominal(cls) :: Nil if args.nonEmpty && cls.tparams.length == args.length =>
           nameOf(cls.sym).map: name =>
-            val params = args.map:
-              case TypeArgumentResolution.Type(arg) =>
-                read(arg, Nil, seen + res, expandAlias).flatMap: t =>
-                  // A member such as Node[A].next: Node[Pair[A, A]] can double
-                  // a compound argument at every selection. Only propagate atoms
-                  // inside applications. A direct read of A keeps its full type.
-                  val actual = t.through(receiver)
-                  Opt.when(t.parameter.isEmpty || actual.arguments.isEmpty)(actual)
-              case _ => N
-            val bindings = cls.tparams.lazyZip(params).flatMap((p, arg) => arg.map(p.sym -> _)).toMap
-            val argsText = language.typeArgs(params.iterator.map(_.fold("?")(arg => typeName(arg.signature))))
+            val next = seen + res
+            val bindings = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
+              argument(arg, next, expandAlias, p.arity).map(p.sym -> _)
+            .toMap
+            val argsText = language.typeArgs(cls.tparams.iterator.map: p =>
+              bindings.get(p.sym).fold("?")(argumentName(p, _)))
             JavaType(name, name + argsText, bindings, N)
         case TypeShape.Nominal(cls) :: Nil => nominal(cls.sym).map(JavaType.plain)
-        case TypeShape.Parameter(symbol = v) :: Nil if args.isEmpty && bound(v) =>
-          S(JavaType.parameter(v, language))
-        case TypeShape.Reference(base = base) :: Nil => read(base, args, seen + res, expandAlias)
-        // Expand one alias per path. Repeatedly substituting a shared alias
-        // such as Pair[Previous, Previous] can produce exponentially large headers.
-        case TypeShape.Alias(_, S(body)) :: Nil if args.isEmpty && expandAlias =>
-          read(body, Nil, seen + res, expandAlias = false)
-        case TypeShape.Applied(base, actual) :: Nil if args.isEmpty => read(base, actual, seen + res, expandAlias)
         case _ => N
-    term.typeInterpretation.flatMap(read(_, Nil, Set.empty, expandAlias = true))
+    term.typeInterpretation.flatMap(read(_, Nil, Set.empty, expandAlias = true, arity = expectedArity))
 
   /** The Java type of a read through a parameterized receiver. A member whose
     * declared type is a class parameter (e.g. Box[A].value) has the corresponding
@@ -125,14 +151,15 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
 
   private def checkedSlot(tpe: Opt[ErasedValueType], sign: Opt[Term], bound: Set[VarSymbol], receiver: JavaType): JavaType =
     val erased = raw(tpe)
-    sign.flatMap(signature(_, bound, receiver)).filter(_.raw == erased).getOrElse(JavaType.plain(erased))
+    sign.flatMap(signature(_, bound, receiver, 0)).filter(_.raw == erased).getOrElse(JavaType.plain(erased))
 
   /** A Java superclass requires concrete arguments. Use its raw name if the source
     * would require a wildcard or if lifting changed its parameter list. */
   def parent(name: Str, base: BaseTypeSymbol, ext: Opt[Term.New], bound: Set[VarSymbol]): Str =
-    ext.map(_.cls.withoutCaptures) match
-      case S(Term.TyApp(_, args)) if args.nonEmpty && base.defn.exists(_.tparams.length == args.length) =>
-        val params = args.flatMap(signature(_, bound, JavaType.any).map(t => typeName(t.signature)))
+    (ext.map(_.cls.withoutCaptures), base.defn) match
+      case (S(Term.TyApp(_, args)), S(cls)) if args.nonEmpty && cls.tparams.length == args.length =>
+        val params = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
+          signature(arg, bound, JavaType.any, p.arity).map(argumentName(p, _))
         if params.length != args.length || params.exists(_.contains('?')) then name
         else name + language.typeArgs(params.iterator)
       case _ => name

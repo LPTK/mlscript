@@ -1,6 +1,10 @@
 #lang(0.4.x)
 #config(target: Scala)
 
+import "../../main/mlscript/scala.mls"
+open scala.collection.{ SeqOps }
+open scala.collection.immutable.{ List }
+
 class Cell[T](mut val value: T) {
   fun put(x: T): T =
     set value = x
@@ -77,3 +81,15 @@ fun deep(sink: Sink[Int], other: Cell[Cell[Str]]): Cell[Cell[Str]] =
 fun deepErased(sink: Sink[Int], other: Any): Cell[Cell[Str]] =
   set sink.box = other
   sink.take(other)
+
+// A Scala caller can instantiate the same method with different constructors.
+fun keep[F: Type -> Type, A](value: F[A]): F[A] = value
+
+class Carrier[F: Type -> Type, A](val item: F[A])
+fun unpack[F: Type -> Type, A](c: Carrier[F, A]): F[A] = c.item
+
+// List occurs as a constructor and as a fully applied result type.
+// The loop needs an erased SeqOps local for the changing suffix.
+fun suffix[A](values: SeqOps[A, List, List[A]], n: Int): SeqOps[A, List, List[A]] =
+  if n === 0 then values
+  else suffix(values.tail, n - 1)

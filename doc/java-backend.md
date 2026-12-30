@@ -71,7 +71,7 @@ val value: String = ExampleModule.unbox(box)
 ```
 
 Public signatures keep representable type arguments. For erased locals
-of generated classes, Scala output uses a private type member `??` with
+of both generated and external classes, Scala uses a private type member `??` with
 bounds `>: Any <: Nothing`. These contradictory bounds let Scala accept
 any element type in either direction, even under an invariant constructor.
 For example, the generated code can pass two cells to each other's setters.
@@ -91,10 +91,25 @@ same unchecked access as a Java raw type. A field write or method call on
 a typed receiver can use a type ascription such as `(c: Cell[??]).put(x)`.
 A value arriving as `Any` needs a runtime cast to the outer class.
 
-Missing public type arguments, type tests and erased locals of external
-classes use `?`. A host declaration can hide a higher-kinded parameter,
-such as the collection constructor in `scala.collection.SeqOps`, where
-a value type like `??` would have the wrong kind.
+Missing public type arguments and type tests use `?`.
+
+Use `F: Type -> Type` in a class or function header to declare a unary
+type constructor. Plain parameters such as `A` have kind `Type`. The
+[Scala declarations](../hkmc2Bootstrap/src/main/mlscript/scala.mls)
+use this distinction for the collection constructor in `SeqOps`.
+
+```mlscript
+open class SeqOps[A, CC: Type -> Type, C] extends IterableOnce[A]
+fun keep[F: Type -> Type, A](value: F[A]): F[A] = value
+```
+
+Scala emits `def keep[F[_], A](value: F[A]): F[A]`. In a signature such
+as `SeqOps[A, List, List[A]]`, the second argument stays unapplied.
+An erased local has type `SeqOps[??, [A] =>> ??, ??]`. The type lambda
+accepts one argument and returns the erasure witness. Java approximates
+an abstract application `F[A]` by its erased type, usually `Object`.
+The annotation supplies the arity for code generation. MLscript does
+not perform general kind inference or checking.
 
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)

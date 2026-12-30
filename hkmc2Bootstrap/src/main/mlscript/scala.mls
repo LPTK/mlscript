@@ -38,7 +38,7 @@ declare module scala {
     // SeqOps supplies the generic methods behind List's bridge methods.
     // The input methods have their own type parameter. The parser uses
     // only same-element calls, so the result collection is C.
-    open class SeqOps[A, CC, C] extends IterableOnce[A] {
+    open class SeqOps[A, CC: Type -> Type, C] extends IterableOnce[A] {
       fun tail: C
       fun prepended[B](value: B): C
       fun appendedAll[B](values: IterableOnce[B]): C

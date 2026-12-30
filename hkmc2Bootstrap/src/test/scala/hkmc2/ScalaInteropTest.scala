@@ -37,3 +37,15 @@ class ScalaInteropTest extends AnyFunSuite:
 
   test("run a generated tail-call loop with reassigned arguments"):
     assert(count(100000, 2) == 100002)
+
+  test("pass constructors through Scala signatures and an erased SeqOps loop"):
+    val xs = List("one", "two", "three")
+    val kept: List[String] = keep[List, String](xs)
+    val option: Option[Int] = keep[Option, Int](Some(42))
+    val unpacked: List[String] = unpack(new Carrier(xs))
+    assert(kept eq xs)
+    assert(option.contains(42))
+    assert(unpacked eq xs)
+    val rest: scala.collection.SeqOps[String, List, List[String]] = suffix(xs, 1)
+    val last: List[String] = rest.tail
+    assert(last eq xs.tail.tail)
