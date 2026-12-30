@@ -20,10 +20,10 @@ fun getOrElse(x, defaultValue) = if x is
   None then defaultValue
   Some of value then value
 
-None getOrElse(42)
+None |. getOrElse(42)
 //│ = 42
 
-Some(0) getOrElse(42)
+Some(0) |. getOrElse(42)
 //│ = 0
 
 let getOr42 = case
@@ -31,10 +31,10 @@ let getOr42 = case
   None then 42
 //│ getOr42 = fun
 
-None getOr42()
+None |. getOr42()
 //│ = 42
 
-Some(0) getOr42()
+Some(0) |. getOr42()
 //│ = 0
 
 fun check(x) = x is Some of 42
@@ -58,13 +58,19 @@ fun getBothOrElse(either, defaultValue) = if either is
     Right of value then value
 
 :expect 42
-getBothOrElse of None, 42
+getBothOrElse of
+  None
+  42
 //│ = 42
 
 :expect 7
-getBothOrElse of Some(Left(7)), 42
+getBothOrElse of
+  Some(Left(7))
+  42
 //│ = 7
 
 :expect "noice"
-getBothOrElse of Some(Left("noice")), 42
+getBothOrElse of
+  Some(Left("noice"))
+  42
 //│ = "noice"

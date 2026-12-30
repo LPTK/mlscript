@@ -10,9 +10,9 @@ open Stack.{ * }
 
 fun par(a) = "(" + a + ")"
 
-fun showList(xs) = "[" + xs Iter.fromStack() Iter.joined(", ") + "]"
+fun showList(xs) = "[" + (xs |. Iter.fromStack() |. Iter.joined(", ")) + "]"
 
-fun contains(xs, x) = xs Iter.fromStack() Iter.some of => _ === x
+fun contains(xs, x) = xs |. Iter.fromStack() |. Iter.some(=> _ === x)
 
 contains("x" :: "y" :: "z" :: Nil, "y")
 //│ = true
@@ -167,10 +167,10 @@ showList of alphabet
 fun nextVar[T](n: Int, alphabet: Stack[T], used: Stack[Str]): Option[Str] =
   fun enumerate(n, acc, alphabet) =
     if n <= 0 then
-      let x = reverse(acc) Iter.fromStack() Iter.joined("")
-      if used contains(x) then None else Some(x)
+      let x = reverse(acc) |. Iter.fromStack() |. Iter.joined("")
+      if used |. contains(x) then None else Some(x)
     else
-      alphabet Iter.fromStack() Iter.firstDefined of x =>
+      alphabet |. Iter.fromStack() |. Iter.firstDefined of x =>
         nextVar(n - 1, x :: acc, alphabet)
   enumerate(n, Nil, alphabet)
 

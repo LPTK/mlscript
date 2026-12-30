@@ -7,7 +7,7 @@ import "../../../mlscript-compile/StrOps.mls"
 
 open Stack.{ * }
 
-fun showList(xs) = "[" + xs Iter.fromStack() Iter.joined(", ") + "]"
+fun showList(xs) = "[" + (xs |. Iter.fromStack() |. Iter.joined(", ")) + "]"
 
 private fun foldLeft(f)(z) =
   fun aux(acc, xs) =
@@ -17,7 +17,7 @@ private fun foldLeft(f)(z) =
   (xs) => aux(z, xs)
 
 fun showLists(xs) = print of
-  "[\n" + xs Iter.fromStack() Iter.mapping(showList) Iter.mapping(s => "  " + s) Iter.joined(",\n") + "\n]"
+  "[\n" + (xs |. Iter.fromStack() |. Iter.mapping(showList) |. Iter.mapping(s => "  " + s) |. Iter.joined(",\n")) + "\n]"
 
 fun (~>..) insertAllPositions(z, xs) =
   fun go(prev, lists, next) =
@@ -41,8 +41,8 @@ fun permutations(xs) =
     Nil then Nil
     x :: Nil then (x :: Nil) :: Nil
     x :: xs' then permutations(xs')
-      Iter.fromStack()
-      Iter.folded of Nil, (acc, ys) => acc ::: (x ~>.. ys)
+      |. Iter.fromStack()
+      |. Iter.folded(Nil, (acc, ys) => acc ::: (x ~>.. ys))
 
 permutations(Nil) |> showLists
 //│ > [
@@ -74,11 +74,12 @@ fun permutations'(xs) = if xs is
   Nil then Nil
   Cons(x, Nil) then (x :: Nil) :: Nil
   else xs
-    Iter.fromStack()
-    Iter.folded of Nil, (acc, x) => acc ::: permutations'(xs filter of (y) => x != y)
-      Iter.fromStack()
-      Iter.mapping((ys) => x :: ys)
-      Iter.toStack()
+    |. Iter.fromStack()
+    |. Iter.folded of
+      Nil
+      (acc, x) =>
+        let rest = permutations'(xs |. filter(y => x != y))
+        acc ::: (rest |. Iter.fromStack() |. Iter.mapping(ys => x :: ys) |. Iter.toStack())
 
 permutations'(Nil) |> showLists
 //│ > [
