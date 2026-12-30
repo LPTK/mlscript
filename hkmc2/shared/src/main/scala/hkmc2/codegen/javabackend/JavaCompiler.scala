@@ -10,39 +10,49 @@ import scala.collection.mutable
 import scala.util.boundary, boundary.break
 
 object JavaCompiler:
-  /** Both source languages consume the Java target's typed MIR. Choosing
-    * the source syntax does not change resolution, lowering or the cache. */
-  enum Language(val extension: Str, val namespace: Str):
-    case Java extends Language(".java", "mlscript.generated")
-    case Scala(pkg: Str) extends Language(".scala", pkg)
+  /** The two source targets share a typed MIR and one traversal of its declarations and bodies. */
+  type Target = CompilationTarget.Java.type | CompilationTarget.Scala
+  val packageName = "mlscript.generated"
+
+  extension (target: Target)
+    private[javabackend] def namespace: Str = target match
+      case CompilationTarget.Java => packageName
+      case CompilationTarget.Scala(pkg) => pkg
 
     private[javabackend] def typeArgs(args: Iterator[Str]): Str =
       if !args.hasNext then ""
-      else if this != Java then args.mkString("[", ", ", "]")
-      else args.mkString("<", ", ", ">")
+      else if target == CompilationTarget.Java then args.mkString("<", ", ", ">")
+      else args.mkString("[", ", ", "]")
 
-  val packageName = Language.Java.namespace
   final case class Source(name: Str, text: Str)
 
-  /** Emit Java sources for this entry point and its MLscript dependencies. Keep generated
-    * files in the build tree so a hand-written Java file beside an input is safe. */
+  /** Render a complete source graph in the entry point's target language. */
+  def sources(file: io.Path, artifact: Artifact, report: io.Path => Raise)(using CompilerCtx): Opt[collection.IndexedSeq[Source]] =
+    val session = artifact.config.target match
+      case CompilationTarget.Java => new Session(CompilationTarget.Java)
+      case target: CompilationTarget.Scala => new Session(target)
+      case _ => lastWords("Expected a Java or Scala compilation target")
+    session.module(file, artifact, report).map(_ => session.sources)
+
+  /** Emit Java or Scala sources for this entry point and its MLscript dependencies.
+    * Keep each profile in the build tree to protect hand-written files beside the input. */
   def compile(file: io.Path, artifact: Artifact, report: io.Path => Raise)(using CompilerCtx): Bool =
-    val session = new Session(Language.Java)
     val dir = artifact.compilationUnit.outputPath.up / ".mls-build" / artifact.profile.directory / file.baseName
-    session.module(file, artifact, report) match
+    sources(file, artifact, report) match
       case N => false
-      case S(_) =>
-        artifact.materialize(session.sources.iterator.map(s => dir / (s.name + ".java") -> s.text).toList)
+      case S(files) =>
+        val extension = "." + artifact.profile.backend.id
+        artifact.materialize(files.iterator.map(s => dir / (s.name + extension) -> s.text).toList)
         true
 
   /** A compilation graph or worksheet. References use the original MIR symbols, so aliases
     * and diamond imports share one Java class and one initialization. */
-  final class Session(language: Language):
+  final class Session(target: Target):
     private val names = mutable.HashMap.empty[Symbol, Str]
     private val compiled = mutable.HashMap.empty[Artifact, Ls[Str]]
-    private val runtime = language match
-      case Language.Java => JavaRuntime.source
-      case Language.Scala(pkg) => ScalaRuntime.source(pkg)
+    private val runtime = target match
+      case CompilationTarget.Java => JavaRuntime.source
+      case CompilationTarget.Scala(pkg) => ScalaRuntime.source(pkg)
     private val outputs = mutable.ArrayBuffer(runtime)
     // The output directory may be on a case-insensitive filesystem.
     private val filenames = mutable.HashSet(runtime.name.toLowerCase)
@@ -51,7 +61,7 @@ object JavaCompiler:
     /** Return the class to initialize, or an empty list for a declaration file
       * with no runtime dependencies. A failed compilation returns None. */
     def module(file: io.Path, art: Artifact, report: io.Path => Raise): Opt[Ls[Str]] =
-      if art.hasErrors || art.profile.backend != Backend.Java then N
+      if art.hasErrors || art.profile.backend != target.backend then N
       else compiled.get(art).orElse:
         given Ctx = art.ctx
         given State = art.state
@@ -64,7 +74,7 @@ object JavaCompiler:
           // file contains only declarations. This keeps one edge per direct import.
           val result = if body.isEmpty && deps.isEmpty then S(Nil)
             else
-              val name = JavaNames.identifier(file.baseName, language) + "Module"
+              val name = JavaNames.identifier(file.baseName, target) + "Module"
               emit(name, art.ir, preserved, deps).map(_ => name :: Nil)
           result.foreach(compiled(art) = _)
           result
@@ -74,7 +84,7 @@ object JavaCompiler:
       val symbols = imports.iterator.map(_.sym).toSet
       program.imports.find(i => i.local != State.runtimeSymbol && !symbols(i.local)) match
         case S(imp) =>
-          raise(ErrorReport(msg"The Java backend requires an MLscript source import" -> imp.local.toLoc :: Nil,
+          raise(ErrorReport(msg"The ${target.displayName} backend requires an MLscript source import" -> imp.local.toLoc :: Nil,
             source = Diagnostic.Source.Compilation))
           N
         case N =>
@@ -94,8 +104,8 @@ object JavaCompiler:
         break(N)
       val filename = name.toLowerCase
       if filenames(filename) then
-        reject(msg"Multiple inputs would define the same ${language.productPrefix} class '$name'", N)
-      val builder = new JavaBuilder(language, name, names, reject)
+        reject(msg"Multiple inputs would define the same ${target.displayName} class '$name'", N)
+      val builder = new JavaBuilder(target, name, names, reject)
       val out = Source(name, builder.program(program.main, preserved, dependencies))
       names ++= builder.exports
       filenames += filename

@@ -1,6 +1,6 @@
 #lang(0.4.x)
 
-// Both JS and Wasm import this file without a target directive.
+// Backend profiles can share this source because it has no target directive.
 module PortableCounter with
   let count = 0
   fun next() =

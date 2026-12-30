@@ -38,7 +38,7 @@ abstract class JavaDiffMaker extends WasmDiffMaker:
       ws.session.worksheet(pgrm, symbolsToPreserve, inputs).foreach(ws.evaluate)
 
   private final class Worksheet:
-    val session = new JavaCompiler.Session(JavaCompiler.Language.Java)
+    val session = new JavaCompiler.Session(CompilationTarget.Java)
     private val dir = os.temp.dir()
     private val loader = new URLClassLoader(Array(dir.toNIO.toUri.toURL), ClassLoader.getPlatformClassLoader)
     private var emitted = 0

@@ -1,5 +1,4 @@
 #lang(0.3.x)
-#config(target: Java)
 
 import "../hkmc2.mls" as compiler
 import "../scala.mls"

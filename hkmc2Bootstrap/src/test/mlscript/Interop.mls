@@ -1,5 +1,5 @@
 #lang(0.4.x)
-#config(target: Java)
+#config(target: Scala)
 
 class Cell[T](mut val value: T) {
   fun put(x: T): T =

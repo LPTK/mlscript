@@ -38,6 +38,27 @@ const mixed = compiler.compile("/VersionedArguments.mls");
 assert.deepEqual(mixed.diagnostics, []);
 assert.equal(mixed.compiled, true);
 
+// A source directive selects a whole output graph, including unpinned imports.
+// A cached request must restore a missing file in the same profile.
+for (const [target, suffix] of [["Scala", "scala"], ["CompilationTarget.Java", "java"]]) {
+  setFile("/Source.mls", `#lang(0.4.x)
+#config(target: ${target})
+import "./LegacyArguments.mls"
+fun Source(x, y) = LegacyArguments(x, y)
+`);
+  const source = compiler.compile("/Source.mls");
+  assert.deepEqual(source.diagnostics, []);
+  assert.equal(source.compiled, true);
+  const dir = `/.mls-build/abi1_${suffix}_fastopt/Source`;
+  const entry = `${dir}/SourceModule.${suffix}`;
+  assert.ok(files.has(entry));
+  assert.ok(files.has(`${dir}/LegacyArgumentsModule.${suffix}`));
+  assert.ok(files.has(`${dir}/MlsRuntime.${suffix}`));
+  files.delete(entry);
+  assert.equal(compiler.compile("/Source.mls").compiled, true);
+  assert.ok(files.has(entry));
+}
+
 setFile("/Broken.mls", "#lang(0.3.x)\nval Broken = missingName\n");
 assert.ok(compiler.compile("/Broken.mls").diagnostics.length > 0);
 setFile("/Clean.mls", "#lang(0.3.x)\nval Clean = 1\n");

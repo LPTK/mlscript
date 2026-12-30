@@ -70,7 +70,7 @@ class BootstrapParserTest extends AnyFunSuite:
         check(parser, input)
 
   test("using the bootstrap parser for every compilation unit reproduces its own Java source"):
-    val generated = GenerateJava.sources(parser, Parser.Default, codegen.javabackend.JavaCompiler.Language.Java)
+    val generated = BootstrapSources.compile(parser, Parser.Default, CompilationTarget.Java)
       .map(s => s.name + ".java" -> s.text).toMap
     val dir = os.temp.dir()
     try

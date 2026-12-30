@@ -7,15 +7,16 @@ import semantics.*, Elaborator.{Ctx, State}
 import syntax.{Tree, Literal, MachineNum, MachineNumType, Keyword}
 import Message.MessageContext
 import scala.collection.mutable
+import JavaCompiler.{namespace, typeArgs}
 
 /** Generate a Java or Scala compilation unit from optimized, explicitly returning MIR.
   * Static declarations must be known before rendering signatures or forward references.
   * Keep Java names local to the emission request, including references to imported symbols. */
-private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, imported: collection.Map[Symbol, Str],
+private final class JavaBuilder(language: JavaCompiler.Target, unit: Str, imported: collection.Map[Symbol, Str],
     reject: (Message, Opt[Loc]) => Nothing)(using ctx: Ctx, state: State):
   import TypedBackend.*
 
-  private val scalaOutput = language != JavaCompiler.Language.Java
+  private val scalaOutput = language != CompilationTarget.Java
   private def identifier(id: Str): Str = JavaNames.identifier(id, language)
   private def binders(vs: Ls[VarSymbol]): Str = language.typeArgs(vs.iterator.map(v => identifier(v.nme)))
 
@@ -26,7 +27,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
   private def hostIdentifier(sym: Symbol): Str =
     val id = sym.nme
     if id.isEmpty || id.head.isDigit || !id.forall(c => c.isLetterOrDigit || c == '_' || c == '$') then
-      reject(msg"'${sym.nme}' is not a Java identifier", sym.toLoc)
+      reject(msg"'${sym.nme}' is not a ${language.displayName} identifier", sym.toLoc)
     id
 
   // Lowering erases declarations. Follow the declaration owners across imports
@@ -49,7 +50,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       case _ => ()
     path
   private def name(sym: Symbol): Str = lookup(sym).getOrElse:
-    reject(msg"The Java backend has no binding for '${sym.nme}'", sym.toLoc)
+    reject(msg"The ${language.displayName} backend has no binding for '${sym.nme}'", sym.toLoc)
   private val types = new JavaTypes(language, lookup, typeName)
 
   // Wildcards are valid for type tests and unknown API arguments.
@@ -129,7 +130,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         val path = parent + "." + identifier(c.sym.nme)
         c.companion match
           case S(mod) if isStandaloneModule(mod) => exports(mod.isym) = path
-          case S(_) => reject(msg"Class companions are not supported by the Java backend", c.sym.toLoc)
+          case S(_) => reject(msg"Class companions are not supported by the ${language.displayName} backend", c.sym.toLoc)
           case N =>
             exports(c.isym) = path
             if c.isSingleton then exports(c.sym) = path + ".$instance"
@@ -187,29 +188,29 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
     // Java field access selects storage statically. Hiding an inherited field
     // would let a base-typed reader see a different value from a derived reader.
     if sym.defn.exists(Inheritance.isOpen) then
-      reject(msg"The Java backend does not support open fields", sym.toLoc)
+      reject(msg"The ${language.displayName} backend does not support open fields", sym.toLoc)
     val t = types.slot(sym.erasedType, types.fieldSignature(sym), bound)
     line(visibility(sym) + staticModifier(static) + storage(member(sym), t.signature))
 
   private def fixedParams(ps: LoweredParamList): Ls[Param] =
-    if ps.restParam.nonEmpty then reject(msg"Java methods require fixed parameter lists", ps.toLoc)
+    if ps.restParam.nonEmpty then reject(msg"${language.displayName} methods require fixed parameter lists", ps.toLoc)
     ps.params
 
   private def classParams(cls: ClsLikeDefn): Ls[Param] =
     (cls.paramsOpt.toList ::: cls.auxParams).flatMap(fixedParams)
 
   private def clazz(cls: ClsLikeDefn): Unit =
-    if cls.methodKeys.nonEmpty then reject(msg"Java requires statically named methods", cls.sym.toLoc)
+    if cls.methodKeys.nonEmpty then reject(msg"${language.displayName} requires statically named methods", cls.sym.toLoc)
     val id = identifier(cls.sym.nme)
     val source = cls.isym.defn
     val vars = source.toList.flatMap(_.tparams.map(_.sym))
     val bound = vars.toSet
     val parent = cls.parentPath.map(p => p.classSymbol.getOrElse:
-      reject(msg"Java requires a statically known superclass", p.toLoc))
+      reject(msg"${language.displayName} requires a statically known superclass", p.toLoc))
     val ext = parent.fold("")(p => " extends " + types.parent(name(p), p, source.flatMap(_.ext), bound))
     val abstractMethods = source.toList.flatMap(_.body.methods.filter(Inheritance.isAbstract))
     abstractMethods.find(_.k != syntax.Fun).foreach: field =>
-      reject(msg"The Java backend does not support abstract fields", field.tsym.toLoc)
+      reject(msg"The ${language.displayName} backend does not support abstract fields", field.tsym.toLoc)
     val modifier = if abstractMethods.nonEmpty || Inheritance.hasModifier(cls.annotations, Keyword.`abstract`)
       then "abstract " else ""
     val body = new Body(S(cls.isym), JavaType.any)
@@ -219,9 +220,9 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       case _ => false
     val baseArgs = parent.fold(""): p =>
       val (prefix, args) = splitSuperTail(cls.preCtor).getOrElse:
-        reject(msg"Java requires a direct parent constructor call", cls.sym.toLoc)
-      if !prefix.isEmpty then reject(msg"Java requires simple parent constructor arguments", cls.sym.toLoc)
-      val base = p.irClsLikeDefn.getOrElse(reject(msg"Java requires a compiled parent class", cls.sym.toLoc))
+        reject(msg"${language.displayName} requires a direct parent constructor call", cls.sym.toLoc)
+      if !prefix.isEmpty then reject(msg"${language.displayName} requires simple parent constructor arguments", cls.sym.toLoc)
+      val base = p.irClsLikeDefn.getOrElse(reject(msg"${language.displayName} requires a compiled parent class", cls.sym.toLoc))
       body.arguments(args, classParams(base), cls.sym.toLoc, Set.empty).mkString("(", ", ", ")")
     val declaration = s"${modifier}class $id${binders(vars)}"
     val classHeader = if scalaOutput then
@@ -262,7 +263,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
 
   private def method(f: FunDefn, static: Bool, enclosing: Set[VarSymbol]): Unit =
     val sym = f.dSym
-    if f.generator || f.async then reject(msg"Java does not support generators or async functions", sym.toLoc)
+    if f.generator || f.async then reject(msg"${language.displayName} does not support generators or async functions", sym.toLoc)
     val tparams = sym.defn.toList.flatMap(_.signatureHeader.typeParamSymbols)
     val bound = enclosing ++ tparams
     val ret = types.slot(sym.declaredResultType, sym.defn.flatMap(_.resultSignature), bound)
@@ -304,7 +305,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
 
   private def literal(lit: Literal): Str = lit match
     case Tree.IntLit(n) =>
-      if !n.isValidInt then reject(msg"Java integer literals must fit in a signed 32-bit integer", lit.toLoc)
+      if !n.isValidInt then reject(msg"${language.displayName} integer literals must fit in a signed 32-bit integer", lit.toLoc)
       n.toString
     case Tree.DecLit(n) => n.toDouble.toString
     case Tree.BoolLit(b) => b.toString
@@ -398,7 +399,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         var erase = false
         physical(sym).lazyZip(argss).foreach: (ps, args) =>
           val padded = OptionalParams.pad(fixedParams(ps), args).getOrElse:
-            reject(msg"Missing required argument for Java call", fun.toLoc)
+            reject(msg"Missing required argument for ${language.displayName} call", fun.toLoc)
           ps.params.lazyZip(padded).foreach: (p, a) =>
             val tpe = types.slot(p.sym.erasedType, p.sign, bound)
             writes ++= tpe.parameters
@@ -488,10 +489,10 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         val external = sym.asDefnSym.defn.exists(Inheritance.isExternal)
         if external && scalaOutput then name(sym)
         else name(sym) + (if external then ".MODULE$" else ".$instance")
-      else reject(msg"Java cannot access this enclosing receiver", sym.toLoc)
+      else reject(msg"${language.displayName} cannot access this enclosing receiver", sym.toLoc)
 
     private def variable(sym: ScopedSymbol): Str = lookup(sym).getOrElse:
-      locals.getOrElse(sym, reject(msg"Java cannot access the local binding '${sym.nme}' here", sym.toLoc))
+      locals.getOrElse(sym, reject(msg"${language.displayName} cannot access the local binding '${sym.nme}' here", sym.toLoc))
 
     private def access(sym: TermSymbol, qual: Opt[Path], erase: Set[VarSymbol]): Str =
       fieldOwner(sym) match
@@ -512,7 +513,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
             else qual.fold(self(cls))(slot(_, ownerType))
           base + "." + member(sym)
         case N if sym.owner.isEmpty => name(sym)
-        case N => reject(msg"Java requires a class or module for '${sym.nme}'", sym.toLoc)
+        case N => reject(msg"${language.displayName} requires a class or module for '${sym.nme}'", sym.toLoc)
 
     private def read(sym: TermSymbol, qual: Opt[Path]): Str =
       val ref = access(sym, qual, erase = Set.empty)
@@ -524,7 +525,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       val args = fresh("args")
       val ps = physical(sym) match
         case ps :: Nil => ps
-        case _ => reject(msg"Java function values require a single parameter list", sym.toLoc)
+        case _ => reject(msg"${language.displayName} function values require a single parameter list", sym.toLoc)
       val params = fixedParams(ps)
       val actual = params.iterator.zipWithIndex.map: (p, i) =>
         val v = if scalaOutput then
@@ -536,14 +537,14 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       else s"((MlsRuntime.Fn) ($args -> { $check return $ref(${actual.mkString(", ")}); }))"
 
     private def operand(arg: Arg): Str =
-      if arg.spread.nonEmpty then reject(msg"Spread arguments are not supported by the Java backend", arg.value.toLoc)
+      if arg.spread.nonEmpty then reject(msg"Spread arguments are not supported by the ${language.displayName} backend", arg.value.toLoc)
       result(arg.value)
 
     def arguments(args: Ls[Arg], ps: Ls[Param], loc: Opt[Loc], writes: Set[VarSymbol]): Ls[Str] =
-      if args.exists(_.spread.nonEmpty) then reject(msg"Java calls require fixed argument lists", loc)
-      if args.length > ps.length then reject(msg"Too many arguments for Java call", loc)
+      if args.exists(_.spread.nonEmpty) then reject(msg"${language.displayName} calls require fixed argument lists", loc)
+      if args.length > ps.length then reject(msg"Too many arguments for ${language.displayName} call", loc)
       val padded = OptionalParams.pad(ps, args).getOrElse:
-        reject(msg"Missing required argument for Java call", loc)
+        reject(msg"Missing required argument for ${language.displayName} call", loc)
       ps.lazyZip(padded).map: (p, a) =>
         slot(a.value, types.input(p.sym.erasedType, p.sign, writes))
 
@@ -553,7 +554,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         case N => cls.defn match
           case S(cd: ClassDef) if Inheritance.isExternal(cd) =>
             (cd.paramsOpt.toList ::: cd.auxParams).flatMap(ps => fixedParams(LoweredParamList.callingConvention(ps)))
-          case _ => reject(msg"Java cannot construct '${cls.nme}'", loc)
+          case _ => reject(msg"${language.displayName} cannot construct '${cls.nme}'", loc)
       s"new ${name(cls)}(${arguments(args, params, loc, Set.empty).mkString(", ")})"
 
     private def operator(op: Str, args: Ls[Arg], loc: Opt[Loc]): Str =
@@ -579,7 +580,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
           s"MlsRuntime.$method(${number(x)}, ${number(y)})"
         case ("<" | ">" | "<=" | ">=", x :: y :: Nil) =>
           s"(${double(x)} $op ${double(y)})"
-        case _ => reject(msg"The Java backend does not support the operator '$op' here", loc)
+        case _ => reject(msg"The ${language.displayName} backend does not support the operator '$op' here", loc)
 
     private def array(values: Str): Str =
       if scalaOutput then s"Array[Any]($values)" else s"new Object[]{$values}"
@@ -605,7 +606,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
           // Pad each list before flattening. In f()(42) the second argument
           // must never fill an omitted optional slot in the first list.
           val lists = physical(sym)
-          if lists.length != argss.length then reject(msg"Java requires a fully applied method", loc)
+          if lists.length != argss.length then reject(msg"${language.displayName} requires a fully applied method", loc)
           val values = lists.lazyZip(argss).map((ps, args) => arguments(args, fixedParams(ps), loc, erase))
           // Scala host methods, including extensions, expose the original
           // argument lists. JVM calls use their flattened bytecode signature.
@@ -613,7 +614,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
             callee + values.iterator.map(_.mkString("(", ", ", ")")).mkString
           else s"$callee(${values.iterator.flatten.mkString(", ")})"
         case _ =>
-          if argss.tail.nonEmpty then reject(msg"Java function values accept a single argument list", loc)
+          if argss.tail.nonEmpty then reject(msg"${language.displayName} function values accept a single argument list", loc)
           val values = argss.head.iterator.map(operand).mkString(", ")
           s"${slot(fun, "MlsRuntime.Fn")}.apply(${array(values)})"
 
@@ -634,30 +635,30 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
         case _ => sel.symbol match
           case S(obj: ModuleOrObjectSymbol) => self(obj)
           case S(sym: TermSymbol) => read(sym, S(sel.qual))
-          case _ => reject(msg"Java requires a resolved member for '${sel.name.name}'", sel.toLoc)
+          case _ => reject(msg"${language.displayName} requires a resolved member for '${sel.name.name}'", sel.toLoc)
       case DynSelect(q, i, DynSelectKind.ArrayIdx) => s"${tuple(q)}.get(${index(i)})"
       case Call(fun, argss) => call(fun, argss, r.toLoc)
       case Instantiate(_, cls, argss) =>
         cls.classSymbol match
           case S(sym) => construct(sym, argss.flatten, r.toLoc)
-          case _ => reject(msg"Java requires a statically known constructor", r.toLoc)
+          case _ => reject(msg"${language.displayName} requires a statically known constructor", r.toLoc)
       case Cast(value, target, _) => slot(value, types.raw(S(target)))
       case Tuple(mut, elems) =>
         s"new MlsRuntime.Tuple($mut, ${array(elems.iterator.map(operand).mkString(", "))})"
-      case _: Record => reject(msg"Records are not supported by the Java backend", r.toLoc)
-      case _: Lambda => reject(msg"Java requires lifted functions", r.toLoc)
-      case _ => reject(msg"The Java backend cannot translate this expression", r.toLoc)
+      case _: Record => reject(msg"Records are not supported by the ${language.displayName} backend", r.toLoc)
+      case _: Lambda => reject(msg"${language.displayName} requires lifted functions", r.toLoc)
+      case _ => reject(msg"The ${language.displayName} backend cannot translate this expression", r.toLoc)
 
     private def test(value: Str, pat: Case): Str = pat match
       case Case.Lit(lit) => s"MlsRuntime.same($value, ${literal(lit)})"
       case Case.Cls(cls, path) =>
-        val t = types.nominal(cls).getOrElse(reject(msg"Java cannot test for '${cls.nme}'", path.toLoc))
+        val t = types.nominal(cls).getOrElse(reject(msg"${language.displayName} cannot test for '${cls.nme}'", path.toLoc))
         if scalaOutput then s"$value.isInstanceOf[${typeName(t)}]" else s"$value instanceof $t"
       case Case.Tup(n, inf) =>
         val cmp = if inf then ">=" else "=="
         if scalaOutput then s"$value.isInstanceOf[MlsRuntime.Tuple] && $value.asInstanceOf[MlsRuntime.Tuple].length $cmp $n"
         else s"$value instanceof MlsRuntime.Tuple && ((MlsRuntime.Tuple) $value).length() $cmp $n"
-      case Case.Field(id, _) => reject(msg"Java cannot test for the field '${id.name}'", id.toLoc)
+      case Case.Field(id, _) => reject(msg"${language.displayName} cannot test for the field '${id.name}'", id.toLoc)
 
     private def define(d: Defn): Unit = d match
       case ValDefn(sym, binding, rhs) =>
@@ -667,7 +668,7 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
       case c: ClsLikeDefn if c.isSingleton => line(s"${name(c.sym)} = new ${name(c.isym)}();")
       case c: ClsLikeDefn if exports.contains(c.isym) => ()
       case f: FunDefn if exports.contains(f.dSym) => ()
-      case _ => reject(msg"Java requires lifted declarations", d.sym.toLoc)
+      case _ => reject(msg"${language.displayName} requires lifted declarations", d.sym.toLoc)
 
     private val exits = mutable.Set.empty[LabelSymbol]
 
@@ -768,12 +769,12 @@ private final class JavaBuilder(language: JavaCompiler.Language, unit: Str, impo
             val tpe = if scalaOutput && erase.isEmpty then types.member(f, base).signature
               else types.input(f.erasedType, sign, erase)
             line(s"${access(f, S(lhs), erase)} = ${slot(rhs, tpe)};")
-          case _ => reject(msg"Java requires a resolved field for '${id.name}'", id.toLoc)
+          case _ => reject(msg"${language.displayName} requires a resolved field for '${id.name}'", id.toLoc)
         block(rest)
       case AssignDynField(q, i, DynSelectKind.ArrayIdx, rhs, rest) =>
         line(s"${tuple(q)}.set(${index(i)}, ${result(rhs)});")
         block(rest)
-      case AssignDynField(_, _, _, rhs, _) => reject(msg"Java requires a static member or tuple index", rhs.toLoc)
+      case AssignDynField(_, _, _, rhs, _) => reject(msg"${language.displayName} requires a static member or tuple index", rhs.toLoc)
       case Define(d, rest) =>
         define(d)
         block(rest)

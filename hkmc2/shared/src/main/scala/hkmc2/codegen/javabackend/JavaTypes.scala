@@ -4,6 +4,7 @@ package javabackend
 
 import hkmc2.utils.*, shorthands.*
 import semantics.*, Elaborator.{Ctx, State}
+import JavaCompiler.typeArgs
 
 private object JavaNames:
   private val reserved =
@@ -21,13 +22,13 @@ private object JavaNames:
 
   /** Escape a UTF-16 code unit at a time. Reserving '$' for escapes and synthetic
     * names keeps ordinary identifiers readable and prevents collisions. */
-  def identifier(name: Str, language: JavaCompiler.Language): Str =
+  def identifier(name: Str, language: JavaCompiler.Target): Str =
     val out = new StringBuilder
     name.foreach: ch =>
       if ch == '_' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' ||
           out.nonEmpty && ch >= '0' && ch <= '9' then out += ch
       else out ++= f"$$${ch.toInt}%04x"
-    if out.isEmpty || reserved(name) || language != JavaCompiler.Language.Java && scalaReserved(name) then out += '$'
+    if out.isEmpty || reserved(name) || language != CompilationTarget.Java && scalaReserved(name) then out += '$'
     out.result()
 
 /** The JVM erasure used by a body and the Java source type exposed at its boundary.
@@ -46,9 +47,9 @@ private final case class JavaType(raw: Str, signature: Str, arguments: Map[VarSy
 private object JavaType:
   val any = plain("Object")
   def plain(name: Str): JavaType = JavaType(name, name, Map.empty, N)
-  def parameter(v: VarSymbol, language: JavaCompiler.Language): JavaType = JavaType("Object", JavaNames.identifier(v.nme, language), Map.empty, S(v))
+  def parameter(v: VarSymbol, language: JavaCompiler.Target): JavaType = JavaType("Object", JavaNames.identifier(v.nme, language), Map.empty, S(v))
 
-private final class JavaTypes(language: JavaCompiler.Language, nameOf: Symbol => Opt[Str], typeName: Str => Str)
+private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => Opt[Str], typeName: Str => Str)
     (using ctx: Ctx, state: State):
   private val b = ctx.builtins
 
@@ -125,7 +126,7 @@ private final class JavaTypes(language: JavaCompiler.Language, nameOf: Symbol =>
   /** The parameter of a field setter or method on an erased Scala receiver.
     * A parameter of type Box[T] on Owner[Any] must accept Box[Any]. */
   def input(tpe: Opt[ErasedValueType], sign: Opt[Term], writes: Set[VarSymbol]): Str =
-    if language == JavaCompiler.Language.Java then raw(tpe)
+    if language == CompilationTarget.Java then raw(tpe)
     else if writes.isEmpty then slot(tpe, sign, Set.empty).signature
     else
       val erased = JavaType.any.copy(arguments = writes.iterator.map(_ -> JavaType.any).toMap)

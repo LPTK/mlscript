@@ -93,7 +93,7 @@ class MLsCompiler
     config.target match
       case CompilationTarget.Wasm =>
         new codegen.wasm.WasmCompiler(using cctx, compilerTL).compile(file, artifact, mkRaise).isDefined
-      case CompilationTarget.Java =>
+      case CompilationTarget.Java | CompilationTarget.Scala(_) =>
         codegen.javabackend.JavaCompiler.compile(file, artifact, mkRaise)
       case CompilationTarget.JS(_) => emitJsGraph(file, artifact, compilerTL, request)
 

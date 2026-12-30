@@ -471,7 +471,8 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
       val start = new CountDownLatch(2)
       def request(backend: Backend): CompilerCache.Artifact =
         cctx.requestArtifact(file, prelude, Some(cctx.rootConfig.profile.copy(backend = backend)), cctx.outermostRequest(_ => summon[Raise]))
-      val jobs = List(Backend.Wasm, Backend.JS, Backend.JS, Backend.Wasm).map: backend =>
+      val jobs = List(Backend.Wasm, Backend.JS, Backend.JS, Backend.Wasm,
+        Backend.Java, Backend.Scala, Backend.Scala, Backend.Java).map: backend =>
         Future:
           start.countDown()
           assert(start.await(startupTimeout.toMillis, TimeUnit.MILLISECONDS))
@@ -479,7 +480,12 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
       val artifacts = Await.result(Future.sequence(jobs), completionTimeout)
       val js = cctx.getElaboratedBlock(file, prelude)
       val wasm = request(Backend.Wasm)
-      assert(artifacts == List(wasm, js, js, wasm))
+      val java = request(Backend.Java)
+      val scala = request(Backend.Scala)
+      assert(artifacts == List(wasm, js, js, wasm, java, scala, scala, java))
+      assert(java.state ne scala.state)
+      assert(java.config.target == CompilationTarget.Java)
+      assert(scala.config.target == CompilationTarget.defaultScala)
       assert(js.state ne wasm.state)
       assert(js.compilationUnit.outputPath == (file.up / "PortableCounter.mjs"))
       assert(wasm.compilationUnit.outputPath == (file.up / ".mls-build" / "abi1_wasm_fastopt" / "PortableCounter.mjs"))

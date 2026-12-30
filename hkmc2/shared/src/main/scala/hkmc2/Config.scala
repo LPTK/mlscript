@@ -35,6 +35,7 @@ enum Backend(val displayName: Str, val id: Str):
   case JS extends Backend("JavaScript", "js")
   case Wasm extends Backend("Wasm", "wasm")
   case Java extends Backend("Java", "java")
+  case Scala extends Backend("Scala", "scala")
 
 /** The compilation target of a program, with a name for diagnostics independent of its backend options. */
 enum CompilationTarget(val backend: Backend):
@@ -42,11 +43,17 @@ enum CompilationTarget(val backend: Backend):
   case JS(emitCastComments: Bool) extends CompilationTarget(Backend.JS)
   case Wasm extends CompilationTarget(Backend.Wasm)
   case Java extends CompilationTarget(Backend.Java)
+  // A Scala entry point chooses one package for all the units emitted together.
+  case Scala(packageName: Str) extends CompilationTarget(Backend.Scala)
 
   def displayName: Str = backend.displayName
 
   /** Compares backend choices, ignoring options such as JavaScript cast comments. */
   def sameBackend(that: CompilationTarget): Bool = backend == that.backend
+
+
+object CompilationTarget:
+  val defaultScala: Scala = Scala("mlscript.scalagen")
 
 
 def config(using Config): Config = summon
@@ -96,6 +103,7 @@ case class Config(
     val requested = if target.backend == profile.backend then target else profile.backend match
       case Backend.Wasm => CompilationTarget.Wasm
       case Backend.Java => CompilationTarget.Java
+      case Backend.Scala => CompilationTarget.defaultScala
       case Backend.JS => CompilationTarget.JS(emitCastComments = false)
     val initial = if optimizer.preset == profile.preset then optimizer else profile.preset.options
     copy(target = requested, targetDirective = N, optimizer = initial,
@@ -595,8 +603,10 @@ object ConfigParser:
       S(CompilationTarget.Wasm)
     case Sel(Ident("CompilationTarget"), Ident("Java")) | Ident("Java") =>
       S(CompilationTarget.Java)
+    case Sel(Ident("CompilationTarget"), Ident("Scala")) | Ident("Scala") =>
+      S(CompilationTarget.defaultScala)
     case _ =>
-      expect("CompilationTarget.JS, CompilationTarget.Wasm or CompilationTarget.Java")(tree)
+      expect("CompilationTarget.JS, CompilationTarget.Wasm, CompilationTarget.Java or CompilationTarget.Scala")(tree)
       N
 
   private def parseVersionName(tree: Tree)(using Raise): Opt[Str] = tree match

@@ -48,18 +48,21 @@ imported source, even when several paths reach it.
 
 ## Emit Scala 3
 
-The same generator can write a Scala source tree for the JVM or Scala.js.
-It uses `#config(target: Java)` for lowering and selects the output syntax
-when rendering the sources. Run this in the SBT shell.
+To emit Scala for the JVM or Scala.js, select the Scala target in
+`Example.mls` and call `MLsCompiler.compileModule` as above.
 
-```text
-hkmc2JVM/Test/runMain hkmc2.GenerateJava --scala Example.mls target/example-scala
+```mlscript
+#config(target: Scala)
 ```
 
-Compile the resulting `.scala` files together, including `MlsRuntime.scala`.
-The default package is `mlscript.scalagen`. An optional `--package` immediately
-after `--scala` selects a different package. For example, a Scala caller can
-use the generic interface of the example above.
+The Java and Scala targets share lowering, declaration processing and the
+walk over the optimized IR. Each target has its own cache profile and
+output directory. Compile the resulting `.scala` files together, including
+`MlsRuntime.scala`. The default package is `mlscript.scalagen`. A host
+compiling an unpinned entry point can choose the package by setting
+`target = CompilationTarget.Scala("my.generated.code")` in its `Config`.
+
+A Scala caller can use the generic interface of the example above.
 
 ```scala
 import mlscript.scalagen.ExampleModule

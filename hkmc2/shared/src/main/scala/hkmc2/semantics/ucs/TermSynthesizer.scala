@@ -94,7 +94,7 @@ trait TermSynthesizer(using State):
       case CompilationTarget.JS(_) =>
         internalCall(sel(ref(ctx.builtins.Object), "is"), args, "same match value")
       // Wasm compares boxed values by reference and i31 integers by value.
-      case CompilationTarget.Wasm | CompilationTarget.Java =>
+      case CompilationTarget.Wasm | CompilationTarget.Java | CompilationTarget.Scala(_) =>
         app(State.builtinOpsMap("===").safeRef, args, "reference equality")
 
   protected final def `new`(cls: Term, args: Ls[Term], label: Str): Term.New = 
@@ -194,7 +194,7 @@ trait TermSynthesizer(using State):
     config.target match
       case CompilationTarget.JS(_) =>
         app(Term.SimpleRef(BuiltinSymbol.StringPattern(program))(N), tup(fld(input)), "whole string match")
-      case CompilationTarget.Wasm | CompilationTarget.Java =>
+      case CompilationTarget.Wasm | CompilationTarget.Java | CompilationTarget.Scala(_) =>
         app(strPatMatchWhole, tup(fld(str(program.table)), fld(input)), "whole string match")
 
   /** Parse a string, returning suspended output and bindings plus the strict
@@ -209,7 +209,7 @@ trait TermSynthesizer(using State):
         // Only the parser reads this array. Transforms receive their
         // arguments, never the array itself, so JS can skip Object.freeze.
         app(Term.SimpleRef(BuiltinSymbol.StringPattern(program))(N), tup(fld(Term.Mut(actions)), fld(input)), "string parse")
-      case CompilationTarget.Wasm | CompilationTarget.Java =>
+      case CompilationTarget.Wasm | CompilationTarget.Java | CompilationTarget.Scala(_) =>
         val parse = if program.mode == ups.StringCompiler.Mode.Whole then strPatParseWhole else strPatParsePrefix
         app(parse, tup(fld(str(program.table)), fld(actions), fld(input)), "string parse")
 

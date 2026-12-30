@@ -19,7 +19,7 @@ class DecentParserTest extends AnyFunSuite:
 
   test("compile the MLscript grammar and interpreter through their own frontend"):
     val main = os.pwd / "hkmc2Bootstrap" / "src" / "main" / "mlscript" / "descent"
-    val sources = GenerateJava.sources(main / "Decent.mls", JavaParser, codegen.javabackend.JavaCompiler.Language.Java)
+    val sources = BootstrapSources.compile(main / "Decent.mls", JavaParser, CompilationTarget.Java)
     val dir = os.temp.dir()
     try
       val files = sources.map: source =>
