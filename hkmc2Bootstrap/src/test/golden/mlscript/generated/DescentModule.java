@@ -60,8 +60,8 @@ public final class DescentModule {
   }
   public static class Descent {
     static { DescentModule.$init(); }
-    private hkmc2.syntax.BootstrapParser parser;
-    public Descent(hkmc2.syntax.BootstrapParser parser$15) {
+    private hkmc2.syntax.BootstrapContext parser;
+    public Descent(hkmc2.syntax.BootstrapContext parser$15) {
       this.parser = parser$15;
     }
     public hkmc2.syntax.Tree tree(scala.Option<hkmc2.syntax.Tree> result$16) {

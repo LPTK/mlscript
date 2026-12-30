@@ -207,9 +207,17 @@ lazy val hkmc2MostTests = project.in(file("hkmc2MostTests"))
 
 lazy val updateBootstrapJava = taskKey[Unit]("Refresh the checked-in Java sources of the bootstrap parser")
 
+// Keep the Scala classes referenced by generated Java in an upstream project.
+// During mixed incremental compilation Bloop masks invalidated class files for
+// forked javac, even when scalac has already rebuilt them in the same target.
+lazy val hkmc2ParserSupport = project.in(file("hkmc2ParserSupport"))
+  .dependsOn(hkmc2JVM)
+  .settings(scalaVersion := scala3Version)
+
 // Compile the MLscript parser with the existing compiler before compiling its Scala
 // adapter. The compiler itself remains independent of the generated classes.
 lazy val hkmc2Bootstrap = project.in(file("hkmc2Bootstrap"))
+  .dependsOn(hkmc2ParserSupport)
   .dependsOn(hkmc2JVM % "compile->compile;test->test")
   .settings(
     scalaVersion := scala3Version,

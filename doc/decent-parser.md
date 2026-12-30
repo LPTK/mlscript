@@ -96,16 +96,16 @@ For a conditional block, `consequent` admits `then` and `do`. This gives
 
 The [JVM declarations](../hkmc2Bootstrap/src/main/mlscript/descent/hkmc2.mls)
 name the compiler-facing data and actions.
-[Rules.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/Rules.scala)
+[Rules.scala](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Rules.scala)
 represents productions, including their operand kinds and binding powers.
-[Build.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/Build.scala)
+[Build.scala](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Build.scala)
 constructs the compiler's trees, including the singleton keyword types and
 declarations that need the compilation unit's elaboration state. These actions
 receive completed operands and have no cursor access.
 
 ## Layout and alternatives
 
-[Layout preprocessing](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/descent/DecentParser.scala)
+[Layout preprocessing](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax/descent/Context.scala)
 uses the lexer's balanced indentation groups. It removes spaces and comments,
 collapses runs of newlines and treats a final `...` followed by another line
 as an implicit group containing the remaining siblings. Explicit brackets

@@ -156,7 +156,11 @@ Run `hkmc2Bootstrap/test` in SBT. The `hkmc2Bootstrap` project uses the existing
 Scala compiler to compile [Descent.mls](../hkmc2Bootstrap/src/main/mlscript/Descent.mls).
 SBT compiles the resulting Java sources alongside
 [BootstrapParser.scala](../hkmc2Bootstrap/src/main/scala/hkmc2/syntax/BootstrapParser.scala).
-This ordering keeps the compiler build independent of its own generated parser.
+The generated Java calls Scala APIs in
+[hkmc2ParserSupport](../hkmc2ParserSupport/src/main/scala/hkmc2/syntax).
+Building those APIs first keeps them visible to incremental Java compilation.
+Bloop can otherwise put empty files for invalidated Scala classes ahead of
+their replacements on the classpath of a forked `javac`.
 
 The MLscript parser imports [hkmc2.mls](../hkmc2Bootstrap/src/main/mlscript/hkmc2.mls)
 and [scala.mls](../hkmc2Bootstrap/src/main/mlscript/scala.mls). These files

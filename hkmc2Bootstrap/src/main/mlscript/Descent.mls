@@ -25,7 +25,7 @@ fun separator(t: Stroken | null, lines: Bool): Bool =
 fun bindingPower(kw: Keyword): Int =
   if kw.rightPrec.isDefined then kw.rightPrec.get else 1
 
-class Descent(parser: BootstrapParser) {
+class Descent(parser: BootstrapContext) {
   fun tree(result: Option[Tree]): Tree =
     if result.isDefined then result.get else parser.errExpr
 

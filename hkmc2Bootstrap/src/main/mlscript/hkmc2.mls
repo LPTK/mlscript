@@ -115,7 +115,7 @@ declare module hkmc2 {
       fun annotate(annotations: Nodes, tree: Tree): Tree
     }
 
-    class BootstrapParser {
+    class BootstrapContext {
       fun rules: ParseRules
       fun current: Tokens
       fun skipSpaces(): Tokens
