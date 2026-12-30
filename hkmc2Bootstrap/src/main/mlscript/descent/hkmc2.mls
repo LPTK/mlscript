@@ -118,6 +118,7 @@ declare module hkmc2 {
         fun directive: Action
         fun pun: Action
         fun modifier: Action
+        fun bounds: Action
         fun binding: Action
         fun definition: Action
         fun declaration: Action

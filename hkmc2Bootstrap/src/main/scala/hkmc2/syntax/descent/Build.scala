@@ -121,6 +121,11 @@ object Build:
       case k: Keyword.Modifier => Modified(key(k, p.loc), p.arg(0))
       case _ => lastWords("Expected a modifier")
 
+  val bounds = action: p =>
+    p.opt(1) match
+      case S(output) => InOut(p.arg(0), output).mkLocWith(p)
+      case N => modifier(p)
+
   val binding = action: p =>
     word(p) match
       case k: Keyword.LetLike =>

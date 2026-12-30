@@ -23,3 +23,18 @@ fun changeOne(record: {mut count: Int, label: Str}) =
   [record.count, record.label]
 changeOne({mut count: 41, label: "fixed"})
 //│ = [42, "fixed"]
+
+:expect ["before", 42]
+fun replace(record: {mut value: in Int out (Str | Int)}) =
+  let before = record.value
+  set record.value = 42
+  [before, record.value]
+replace({mut value: "before"})
+//│ = ["before", 42]
+
+:parseOnly
+type Limits = Pair[in Int out Num, out Str]
+type Sink = mut {value: in [Int, Int]}
+//│ Parsed:
+//│ 	TypeDef(Als,Ident(Limits),Some(App(Ident(Pair),TyTup(List(InOut(Ident(Int),Ident(Num)), Modified(Keywrd(keyword 'out'),Ident(Str)))))))
+//│ 	TypeDef(Als,Ident(Sink),Some(Modified(Keywrd(keyword 'mut'),Bra(Curly,Block(List(InfixApp(Ident(value),Keywrd(keyword ':'),Modified(Keywrd(keyword 'in'),Tup(List(Ident(Int), Ident(Int)))))))))))

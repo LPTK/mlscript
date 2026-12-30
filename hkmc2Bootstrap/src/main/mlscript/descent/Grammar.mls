@@ -223,6 +223,11 @@ module Grammar {
   statement.prefix("mut", statement.at(Syntax.leftPower(":")), Build.modifier)
   statement.prefix("sync", body, Build.modifier)
   statement.prefix("staged", body, Build.modifier)
-  statement.prefix("in", value, Build.modifier)
-  statement.prefix("out", value, Build.modifier)
+  // Type arguments and mutable field types admit the same one- or two-sided bounds.
+  private fun bounds(kind: Kind) =
+    kind.prefix("in", value.maybe("out", term, bottom), Build.bounds)
+    kind.prefix("out", value, Build.modifier)
+    ()
+  bounds(statement)
+  bounds(ascription)
 }
