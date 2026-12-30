@@ -62,6 +62,36 @@ final class Context(report: Raise)(using State):
     case BRACKETS(_, tokens) => tokens
     case _ => lastWords("Expected a grouped token")
 
+  /** A continuation group starts with a term operator. Calls and type
+    * arguments have their own brackets. An exact prefix like an annotation
+    * wins over a generic symbolic operator at the start of a member list. */
+  def continuation(group: Stroken, operators: Kind): LTL = group match
+    case BRACKETS(BracketKind.Curly | Indent, input @ ((t, _) :: _)) =>
+      operators.next(t) match
+        case S(rule) if rule.inside.isEmpty =>
+          if rule.terminal == Terminal.Operator && operators.start(t).exists(_.terminal != Terminal.Operator)
+          then Nil else input
+        case _ => Nil
+    case _ => Nil
+
+  def multiple(input: LTL): Bool = input.exists:
+    case (NEWLINE | COMMA, _) => true
+    case _ => false
+
+  // A separator between extensions starts a fresh arm even when the
+  // following terminal (such as a selection) can only be infix.
+  def separateLines(input: LTL): LTL = input.map:
+    case (NEWLINE, loc) => COMMA -> loc
+    case token => token
+
+  def point(): Tree = Tree.SplitPoint()
+
+  /** A single test uses its operand directly. Alternative tests share
+    * a reference so elaboration evaluates the operand only once. */
+  def split(lhs: Tree, arms: Ls[Tree]): Tree = arms match
+    case single :: Nil => single.splitOn(lhs)(using report)
+    case _ => Tree.OpSplit(lhs, arms)
+
   def indented(group: Stroken): LTL = group match
     case BRACKETS(Indent, tokens) => tokens
     case _ => Nil
@@ -93,6 +123,12 @@ final class Context(report: Raise)(using State):
 
   def unexpected(input: TokLoc): Tree =
     error(msg"Unexpected ${input._1.describe} at the start of an expression", input._2)
+
+  def expectedArm(input: TokLoc): Tree =
+    error(msg"Expected an operator or branch clause here", input._2)
+
+  def weakerArm(input: TokLoc): Tree =
+    error(msg"This continuation would bind outside the group. Parenthesize the common operand.", input._2)
 
   def separated(input: LTL): Unit =
     error(msg"Expected a comma or newline before ${input.head._1.describe}", input.head._2)

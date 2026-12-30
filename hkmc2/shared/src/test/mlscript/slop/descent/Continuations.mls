@@ -1,0 +1,71 @@
+:.
+:js
+
+:expect 12
+2 + 2 {as Int} * 3
+//│ = 12
+
+:expect 18
+2 + 2 {+ 1, + 1} * 3
+//│ = 18
+
+:expect 71
+1 + 2 {* 3 + 1} * 10
+//│ = 71
+
+:expect 241
+1 + 2 {* 3, * 4} * 10
+//│ = 241
+
+:expect 26
+2 {+ 2} {* 3 + 1} * 2
+//│ = 26
+
+:expect 42
+let r = {inner: {n: 20}}
+r {.inner, .n + 1} * 2
+//│ = 42
+//│ r = {inner: {n: 20}}
+
+:expect [1, 2, 3]
+fun classify(x) = if x + 1 { == 2 then 1, == 3 then 2 } else 3
+[classify(1), classify(2), classify(3)]
+//│ = [1, 2, 3]
+
+:parseOnly
+:pe
+a {+ 1, b}
+after()
+//│ ╔══[PARSE ERROR] Expected an operator or branch clause here
+//│ ║  l.+1: 	a {+ 1, b}
+//│ ╙──      	        ^
+//│ Parsed:
+//│ 	OpApp(Ident(a),Ident(+),List(IntLit(1)))
+//│ 	App(Ident(after),Tup(List()))
+
+:expect 5
+10 - 2
+  * 3
+  + 1
+//│ = 5
+
+:expect 61
+fun sameNumber(n) = n
+1 + 2
+  * 3
+  * 10 |> sameNumber
+//│ = 61
+
+:parseOnly
+:pe
+10 - 2
+  * 3
+  + 1
+  * 4
+after()
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
+//│ ║  l.+3: 	  + 1
+//│ ╙──      	  ^
+//│ Parsed:
+//│ 	OpApp(IntLit(10),Ident(-),List(OpApp(OpApp(IntLit(2),Ident(*),List(IntLit(3))),Ident(*),List(IntLit(4)))))
+//│ 	App(Ident(after),Tup(List()))

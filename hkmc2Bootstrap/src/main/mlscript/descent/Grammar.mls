@@ -18,6 +18,7 @@ module Grammar {
   val statement: Kind = syntax.derive("statement", term)
   val patternBody: Kind = syntax.derive("pattern", term)
   val branch: Kind = syntax.derive("branch", patternBody)
+  val interlude: Kind = syntax.define("interlude")
   val operand: Kind = syntax.derive("operand", patternBody)
   val argument: Kind = syntax.derive("argument", term)
   val source: Kind = syntax.derive("source", term)
@@ -93,8 +94,10 @@ module Grammar {
   // Binary keyword productions reuse the compiler's two binding powers.
   bare.binary("as", term, Build.infix)
   bare.binary("is", operand, Build.infix)
-  bare.binary("and", operand, Build.infix)
-  bare.binary("or", operand, Build.infix)
+  // A logical connective can introduce another conditional split.
+  // Its binding power keeps a following 'then' on the whole test.
+  bare.binary("and", branch, Build.infix)
+  bare.binary("or", branch, Build.infix)
   bare.binary("|", term, Build.infix)
   bare.binary("&", term, Build.infix)
   bare.binary(":", term, Build.infix)
@@ -142,6 +145,10 @@ module Grammar {
   // Clauses are ordinary required or optional references. A new prefix
   // can reuse a tail without adding a case to the recursive descent.
   val binding: Tail = value.maybe("=", term, bottom).maybe("in", term, bottom)
+  // Standalone items between operator arms have no left operand.
+  interlude.prefix("let", binding, Build.binding)
+  interlude.prefix("do", value, Build.prefix)
+  interlude.prefix("else", value, Build.prefix)
   bare.prefix("let", binding, Build.binding)
   bare.prefix("set", binding, Build.binding)
   bare.prefix("region", value.need("in", term, bottom), Build.regionScope)

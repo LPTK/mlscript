@@ -71,6 +71,13 @@ declare module hkmc2 {
       }
       class Context {
         fun contents(group: Stroken): Tokens
+        fun continuation(group: Stroken, operators: Kind): Tokens
+        fun multiple(input: Tokens): Bool
+        fun expectedArm(input: Located): Tree
+        fun weakerArm(input: Located): Tree
+        fun separateLines(input: Tokens): Tokens
+        fun point(): Tree
+        fun split(lhs: Tree, arms: Nodes): Tree
         fun indented(group: Stroken): Tokens
         fun join(input: Tokens, grammar: Kind, suffix: Tokens): Tokens
         fun finish(rule: Production, parts: Parts): Tree

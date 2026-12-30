@@ -28,7 +28,7 @@ class Decent(context: Context) {
 
   // The outer loop owns separators and error recovery. Even a malformed item
   // consumes its first token. Never let recovery swallow the next sibling.
-  private fun items(input: Tokens, grammar: Kind): Nodes =
+  private fun items(input: Tokens, grammar: Kind, continuations: Bool): Nodes =
     let saved = rest
     set rest = input
     let trees = context.items()
@@ -41,7 +41,15 @@ class Decent(context: Context) {
           let inner = context.indented(rest.head._1)
           if inner.isEmpty is false do set rest = inner.appendedAll(rest.tail)
       else
-        trees.add(parse(grammar, 0))
+        if continuations then
+          // An arm extends the common operand, except for standalone
+          // clauses such as a local binding or a final default.
+          if Grammar.interlude.start(rest.head._1).isDefined then
+            trees.add(parse(Grammar.interlude, 0))
+          else if Grammar.bare.next(rest.head._1).isDefined then
+            trees.add(climb(context.point(), grammar, 0))
+          else trees.add(context.expectedArm(take()))
+        else trees.add(parse(grammar, 0))
         if boundary is false do
           context.separated(rest)
           while boundary is false do take()
@@ -63,10 +71,26 @@ class Decent(context: Context) {
     while more and rest.isEmpty is false do
       let at = aligned
       let t = at.head._1
+      let group = context.continuation(t, Grammar.bare)
       let choice = grammar.next(t)
       // The newline itself can touch the preceding token. Check the position
       // of the proposed continuation, including across aligned lines.
       if grammar.follows(acc, at.head) is false then set more = false
+      // The opening operator decides which left operand the group
+      // captures. Closing the group delimits even a weaker operator.
+      else if group.isEmpty is false then
+        if extendsAt(group, grammar, power) and continues(grammar) then
+          let indent = context.indented(t).isEmpty is false
+          if indent and context.multiple(group) is false then
+            set rest = group.appendedAll(at.tail)
+          else
+            set rest = at.tail
+            let lines = context.separateLines(group)
+            if grammar === Grammar.branch then
+              let arms = items(lines, grammar, true)
+              set acc = context.split(acc, arms)
+            else set acc = chain(acc, lines, grammar, if indent then power else 0)
+        else set more = false
       else if choice.isDefined and choice.get.leftPower(t) > power and continues(grammar) then
         set rest = at
         set acc = read(choice.get, new Some(acc))
@@ -75,6 +99,35 @@ class Decent(context: Context) {
         if inner.isEmpty is false and extendsAt(inner, grammar, power) then
           set rest = context.join(inner, grammar, at.tail)
         else set more = false
+    acc
+
+  // In an ordinary expression each line acts on the preceding result.
+  // In an indent a weaker operator returns to the caller, as it would on
+  // one line. Explicit braces reset the threshold until the closing brace.
+  private fun chain(first: Tree, lines: Tokens, grammar: Kind, power: Int): Tree =
+    let saved = rest
+    set rest = lines
+    let acc = first
+    let more = true
+    while more and rest.isEmpty is false do
+      if boundary then take()
+      else
+        let at = rest.head
+        let choice = grammar.next(at._1)
+        if choice.isEmpty || (grammar.follows(acc, at) is false) then
+          if Grammar.branch.next(at._1).isDefined then context.weakerArm(take())
+          else context.expectedArm(take())
+          while boundary is false do take()
+        else if choice.get.leftPower(at._1) > power then
+          let next = read(choice.get, new Some(acc))
+          set acc = climb(next, grammar, power)
+        else if context.multiple(rest) then
+          // Only a final suffix can return to the caller. Returning earlier
+          // would turn the remaining lines into unrelated outer siblings.
+          context.weakerArm(take())
+          while boundary is false do take()
+        else set more = false
+    set rest = rest.appendedAll(saved)
     acc
 
   // Layout has removed trailing newlines. An aligned sibling takes
@@ -97,7 +150,7 @@ class Decent(context: Context) {
   private fun read(rule: Production, lhs: Option[Tree]): Tree =
     let head = take()
     let children = if rule.inside.isDefined then
-      items(context.contents(head._1), rule.inside.get)
+      items(context.contents(head._1), rule.inside.get, false)
     else Nil
     let parts = new Parts(head, lhs, children, rule.size)
     let i = 0
@@ -130,5 +183,5 @@ class Decent(context: Context) {
       parts.put(i, head, context.missingClause(step.marker.get, at, parts))
     ()
 
-  fun program(input: Tokens): Nodes = items(input, Grammar.statement)
+  fun program(input: Tokens): Nodes = items(input, Grammar.statement, false)
 }

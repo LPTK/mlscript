@@ -1,0 +1,108 @@
+:.
+:js
+
+// Ordinary arms transform the previous result. A deeper indent continues
+// the operand of the pending operator.
+:expect 6
+2
+  + 1
+  * 2
+//│ = 6
+
+:expect 4
+2
+  + 1
+    * 2
+//│ = 4
+
+// Conditional arms share the evaluation of their common prefix.
+:expect [20, 1]
+let calls = 0
+fun read() =
+  set calls += 1
+  2
+fun choose() =
+  if read()
+    == 1 then 10
+    == 2 then 20
+    else 30
+[choose(), calls]
+//│ = [20, 1]
+//│ calls = 1
+
+:expect ["negative", "zero", "large", "small", "medium"]
+fun classify(x) =
+  if x
+    |> Math.sign
+      < 0 then "negative"
+      == 0 then "zero"
+    |> Math.abs
+      > 100 then "large"
+      < 10 then "small"
+      else "medium"
+[classify(-1), classify(0), classify(103), classify(1), classify(10)]
+//│ = ["negative", "zero", "large", "small", "medium"]
+
+:expect [42, 2, 0]
+data class Box(value)
+object Empty
+fun sum(x, y) =
+  if x is
+    Box(a) and y
+      is Box(b) then a + b
+      is Empty then a
+    Empty then 0
+[sum(Box(40), Box(2)), sum(Box(2), Empty), sum(Empty, Empty)]
+//│ = [42, 2, 0]
+
+:expect [1, 21, 4, 2]
+let log = 0
+fun check(x) =
+  if x
+    < 0 then 1
+    do set log += 1
+    let twice = x * 2
+    > 10 then twice - 1
+    else twice
+[check(-1), check(11), check(2), log]
+//│ = [1, 21, 4, 2]
+//│ log = 2
+
+:expect [0, 1, 2]
+fun compare(x) =
+  if x >
+    10 then 0
+    5 then 1
+    else 2
+[compare(11), compare(6), compare(0)]
+//│ = [0, 1, 2]
+
+:expect 42
+let i = 0
+while i
+  < 40 do set i += 2
+  == 40 do set i += 2
+i
+//│ = 42
+//│ i = 42
+
+:expect [0, 1, 2]
+fun route(x) = if (x + 2)
+  * 3 == 9 then 0
+  + 4 == 8 then 1
+  else 2
+[route(1), route(2), route(0)]
+//│ = [0, 1, 2]
+
+:parseOnly
+:pe
+if 1 + 2
+  * 3 then 0
+  + 4 then 1
+next()
+//│ ╔══[PARSE ERROR] This continuation would bind outside the group. Parenthesize the common operand.
+//│ ║  l.+2: 	  * 3 then 0
+//│ ╙──      	      ^^^^
+//│ Parsed:
+//│ 	IfLike(Keywrd(keyword 'if'),InfixApp(OpApp(OpApp(IntLit(1),Ident(+),List(OpApp(IntLit(2),Ident(*),List(IntLit(3))))),Ident(+),List(IntLit(4))),Keywrd(keyword 'then'),IntLit(1)))
+//│ 	App(Ident(next),Tup(List()))
