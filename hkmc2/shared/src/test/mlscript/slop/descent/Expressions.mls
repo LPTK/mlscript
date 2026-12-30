@@ -80,3 +80,11 @@ new! C(x)
 //│ Parsed:
 //│ 	PrefixApp(Keywrd(keyword 'yield*'),Ident(stream))
 //│ 	App(PrefixApp(Keywrd(keyword 'new!'),Ident(C)),Tup(List(Ident(x))))
+
+-42
++(x, y)
+++[Int](xs, ys)
+//│ Parsed:
+//│ 	PrefixOpApp(Ident(-),IntLit(42))
+//│ 	App(Ident(+),Tup(List(Ident(x), Ident(y))))
+//│ 	App(App(Ident(++),TyTup(List(Ident(Int)))),Tup(List(Ident(xs), Ident(ys))))

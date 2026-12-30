@@ -54,10 +54,14 @@ A derived kind can override either role independently. For example,
 continuations. An ordinary term used as the body of a branch stops before
 the next branch delimiter.
 
+A `bare` term can start without an argument list. After a symbolic operator,
+`(…)` and `[…]` apply to that operator, so `~(0) => 42` transforms the result
+of the negated pattern. A prefix operand like `42` in `-42` starts a bare term.
+
 ```mlscript
 val split: Tail = branch.at(bottom).maybe("else", term, bottom)
-term.prefix("if", split, Build.conditional)
-term.prefix("try", value.need("finally", term, bottom), Build.tryFinally)
+bare.prefix("if", split, Build.conditional)
+bare.prefix("try", value.need("finally", term, bottom), Build.tryFinally)
 ```
 
 A tail lists the operands still to parse. `at` begins a reference, `ref`

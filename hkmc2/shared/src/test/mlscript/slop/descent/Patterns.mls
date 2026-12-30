@@ -87,3 +87,11 @@ x is @compile(1 | 2)
 //│ ╙──      	      ^
 //│ Parsed:
 //│ 	InfixApp(Ident(x),Keywrd(keyword 'is'),Annotated(App(Ident(compile),Tup(List(InfixApp(IntLit(1),Keywrd(keyword '|'),IntLit(2))))),Error()))
+
+// The operator call is the pattern on the left of the transformation.
+pattern Nonzero = ~(0) => 42
+
+:expect [0, 42]
+fun check(x) = if x is Nonzero as y then y else 0
+[check(0), check(1)]
+//│ = [0, 42]
