@@ -14,10 +14,12 @@ declare module hkmc2 {
       class Syntax {
         constructor()
         fun define(name: Str): Kind
+        fun adjacent(name: Str): Kind
         fun derive(name: Str, parent: Kind): Kind
       }
       module Syntax {
         fun end: Tail
+        fun annotationPower: Int
         fun leftPower(word: Str): Int
         fun rightPower(word: Str): Int
         fun name: Terminal
@@ -39,6 +41,7 @@ declare module hkmc2 {
         fun token(lead: Terminal, power: Int, tail: Tail, action: Action)
         fun start(t: Stroken): Option[Production]
         fun next(t: Stroken): Option[Production]
+        fun follows(lhs: Tree, token: Located): Bool
       }
       class Tail {
         fun ref(grammar: Kind, power: Int): Tail

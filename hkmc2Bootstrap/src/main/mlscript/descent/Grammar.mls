@@ -12,11 +12,12 @@ module Grammar {
   val syntax: Syntax = new Syntax()
   val term: Kind = syntax.define("term")
   val statement: Kind = syntax.derive("statement", term)
-  val branch: Kind = syntax.derive("branch", term)
-  val operand: Kind = syntax.derive("operand", term)
+  val patternBody: Kind = syntax.derive("pattern", term)
+  val branch: Kind = syntax.derive("branch", patternBody)
+  val operand: Kind = syntax.derive("operand", patternBody)
   val source: Kind = syntax.derive("source", term)
   val identifier: Kind = syntax.define("identifier")
-  val path: Kind = syntax.define("path")
+  val path: Kind = syntax.adjacent("path")
   val field: Kind = syntax.define("field")
   val suite: Kind = syntax.define("suite")
 
@@ -27,8 +28,8 @@ module Grammar {
   val value: Tail = term.at(bottom)
   val body: Tail = statement.at(bottom)
 
-  // Paths stop before another name. They can therefore introduce an
-  // annotation without using whitespace as an operator.
+  // An annotation path includes attached argument lists. In @compile (P | Q)
+  // the space makes the group the target of the annotation.
   identifier.token(Syntax.name, 0, end, Build.name)
   path.token(Syntax.name, 0, end, Build.name)
   path.token(Syntax.selection, selection, end, Build.select)
@@ -94,6 +95,15 @@ module Grammar {
   term.binary("=>", term, Build.arrow)
   term.binary("->", term, Build.arrow)
 
+  // A leading junction introduces an ordinary expression. Its subsequent
+  // aligned bars or ampersands continue that expression with their usual
+  // precedence. Nested groups can start another list of alternatives.
+  patternBody.prefix("|", value, Build.prefix)
+  patternBody.prefix("&", value, Build.prefix)
+  patternBody.group(Indent, 0, patternBody, Build.block)
+  patternBody.group(Round, 0, patternBody, Build.group)
+  patternBody.group(Curly, 0, patternBody, Build.record)
+
   // A split is a term with branch continuations. A predicate or symbolic
   // operator can take a group of alternatives as its operand. A default
   // is a branch in a list and an optional clause after a single split.
@@ -131,7 +141,7 @@ module Grammar {
   term.prefix("drop", value, Build.prefix)
   term.prefix("not", term.at(Syntax.rightPower("not")), Build.prefix)
   term.prefix("=>", value, Build.prefix)
-  term.prefix("@", path.at(bottom).ref(term, bottom), Build.annotation)
+  term.prefix("@", path.at(bottom).ref(term, Syntax.annotationPower), Build.annotation)
 
   // Only an item can define a name. An '=' at the end of a signature
   // therefore belongs to the declaration that requested that signature.
@@ -141,7 +151,7 @@ module Grammar {
   statement.prefix("val", definition, Build.definition)
   statement.prefix("using", definition, Build.definition)
   statement.prefix("type", definition, Build.declaration)
-  statement.prefix("pattern", definition, Build.declaration)
+  statement.prefix("pattern", value.maybe("=", patternBody, bottom), Build.declaration)
   statement.prefix("class", value, Build.declaration)
   statement.prefix("module", value, Build.declaration)
   statement.prefix("object", value, Build.declaration)

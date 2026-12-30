@@ -133,7 +133,17 @@ name is an operator, an argument or a new item. Indented continuations form
 one expression. Use explicit branches for alternatives that would reuse a
 left operand in several independent operator splits.
 
-The grammar is experimental. In particular, quasiquotation, specialized
-pattern syntax and some effect and type forms need further work. A successful
-parse alone does not guarantee the same tree or semantics as the default
-parser. Keep the default frontend for programs that depend on those forms.
+## Patterns
+
+A pattern uses the ordinary expression operators. A pattern definition or a
+branch can also start with `|` or `&`. The first marker introduces the chain,
+and subsequent aligned markers combine the arms at their normal precedence.
+An attached argument list belongs to an annotation. A gap ends its path,
+so `@compile (P | Q) as x` annotates the grouped alternatives and binds `x`
+to the result. The [pattern examples](../hkmc2/shared/src/test/mlscript/slop/descent/Patterns.mls)
+exercise these rules with guards, transformations, tuple spreads, records
+and recursive string patterns.
+
+The grammar is experimental. Quasiquotation and some effect and type forms
+need further work. A successful parse alone does not guarantee the same
+tree or semantics as the default parser.

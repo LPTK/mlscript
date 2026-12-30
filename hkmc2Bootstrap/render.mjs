@@ -98,15 +98,22 @@ function section(kind) {
   const parent = kind.parent
     ? `<p>Also accepts <a href="#${kind.parent}">${kind.parent}</a>. Local choices take priority for the same terminal and role.</p>`
     : ""
+  const spacing = kind.adjacent ? "<p>Each continuation must touch the preceding token.</p>" : ""
   const start = choices(kind, false)
   const next = choices(kind, true)
-  const link = (role, local) => rr.NonTerminal(role, {
-    href: `#${local ? kind.name : kind.parent}-${role}`
-  })
-  const loop = next || kind.parent
-    ? diagram(kind.name + "-rule", link("start", start), rr.ZeroOrMore(link("continue", next)))
+  // A derived kind may inherit either half of the rule through several parents.
+  function link(role) {
+    let owner = kind
+    while (owner && !owner.rules.some(rule => Boolean(rule.left) === (role === "continue"))) {
+      owner = grammar.find(candidate => candidate.name === owner.parent)
+    }
+    return owner && rr.NonTerminal(role, { href: `#${owner.name}-${role}` })
+  }
+  const continuation = link("continue")
+  const loop = continuation
+    ? diagram(kind.name + "-rule", link("start"), rr.ZeroOrMore(continuation))
     : ""
-  return `<section id="${kind.name}"><h2>${kind.name}<small>(p)</small></h2>${parent}
+  return `<section id="${kind.name}"><h2>${kind.name}<small>(p)</small></h2>${parent}${spacing}
     ${loop}${start}${next}</section>`
 }
 

@@ -60,7 +60,7 @@ final case class Production(terminal: Terminal, left: Int, inside: Opt[Kind], ta
 
 /** The two halves of one Pratt rule. A derived kind can add choices to a
   * more general one without copying its tables or expanding recursive references. */
-final class Kind(val name: Str, val parent: Opt[Kind]):
+final class Kind(val name: Str, val parent: Opt[Kind], val adjacent: Bool):
   private val starts = mutable.LinkedHashMap.empty[Terminal, Production]
   private val extensions = mutable.LinkedHashMap.empty[Terminal, Production]
 
@@ -98,10 +98,14 @@ final class Kind(val name: Str, val parent: Opt[Kind]):
       case _ => N
     exact.orElse(Terminal.of(token).flatMap(table.get)).orElse(parent.flatMap(_.lookup(token, prefix)))
 
+  def follows(lhs: Tree, token: TokLoc): Bool =
+    !adjacent || lhs.toLoc.exists(_.spanEnd == token._2.spanStart)
+
   def start(token: Stroken): Opt[Production] = lookup(token, true)
   def next(token: Stroken): Opt[Production] = lookup(token, false)
 
 object Syntax:
+  val annotationPower: Int = Keyword.maxPrec.get + 1
   def leftPower(word: Str): Int = Keyword.all(word).assumeLeftPrec
   def rightPower(word: Str): Int = Keyword.all(word).assumeRightPrec
   val end = new Tail(Vector.empty)
@@ -119,14 +123,15 @@ final class Syntax:
   private val definitions = mutable.ArrayBuffer.empty[Kind]
   def kinds: Iterator[Kind] = definitions.iterator
 
-  private def add(name: Str, parent: Opt[Kind]): Kind =
+  private def add(name: Str, parent: Opt[Kind], adjacent: Bool): Kind =
     require(!definitions.exists(_.name == name))
-    val kind = new Kind(name, parent)
+    val kind = new Kind(name, parent, adjacent)
     definitions += kind
     kind
 
-  def define(name: Str): Kind = add(name, N)
-  def derive(name: Str, parent: Kind): Kind = add(name, S(parent))
+  def define(name: Str): Kind = add(name, N, adjacent = false)
+  def adjacent(name: Str): Kind = add(name, N, adjacent = true)
+  def derive(name: Str, parent: Kind): Kind = add(name, S(parent), parent.adjacent)
 
 /** Reductions have no access to the token cursor. The grammar has already
   * selected and parsed every operand, including any nested lists. */

@@ -37,7 +37,7 @@ object GrammarDiagrams:
     val data = array(Grammar.syntax.kinds.map: kind =>
       val parent = kind.parent.fold("null")(k => quote(k.name))
       val rules = array((kind.prefixes ++ kind.continuations).map(production))
-      s"""{"name":${quote(kind.name)},"parent":$parent,"rules":$rules}"""
+      s"""{"name":${quote(kind.name)},"parent":$parent,"adjacent":${kind.adjacent},"rules":$rules}"""
     )
     os.proc("node", project / "render.mjs", output).call(stdin = data)
     println(output / "index.html")

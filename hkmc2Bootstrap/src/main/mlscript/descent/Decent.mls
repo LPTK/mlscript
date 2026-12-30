@@ -58,7 +58,7 @@ class Decent(context: Context) {
   private fun climb(first: Tree, grammar: Kind, power: Int): Tree =
     let acc = first
     let more = true
-    while more and rest.isEmpty is false do
+    while more and rest.isEmpty is false and grammar.follows(acc, rest.head) do
       let at = aligned
       let t = at.head._1
       let choice = grammar.next(t)

@@ -1,0 +1,89 @@
+:.
+:js
+
+open annotations.{ compile }
+
+// Alternatives can start with a junction, including a transformation on each arm.
+pattern Score: Int -> Int =
+  | 0 => 10
+  | 1 => 20
+  | _ => 30
+
+:expect [10, 20, 30]
+[Score.apply(0), Score.apply(1), Score.apply(2)]
+//│ = [10, 20, 30]
+
+pattern InRange =
+  & 0 ..< 10
+  & ~(4 | 6)
+
+:expect [true, false, false, false]
+[1 is InRange, 4 is InRange, 6 is InRange, 10 is InRange]
+//│ = [true, false, false, false]
+
+// A parenthesized pattern following an annotation is its target. The
+// alias and the second test both belong to the enclosing branch.
+:expect [42, 0, 0]
+fun matchNumber(n) = if n is @compile (41 | 42) as x and x > 41 then x else 0
+[matchNumber(42), matchNumber(41), matchNumber(40)]
+//│ = [42, 0, 0]
+
+:expect [true, false]
+fun small(n) = n is (
+  | 0
+  | 1
+  | 2
+)
+[small(2), small(3)]
+//│ = [true, false]
+
+data class Pair(left, right)
+pattern Ordered(pattern P, a, b) = Pair(P as a, P as b) where a < b
+
+:expect [42, 0]
+fun sum(p) = if p is Ordered(Int, x, y) then x + y else 0
+[sum(Pair(10, 32)), sum(Pair(32, 10))]
+//│ = [42, 0]
+
+pattern Middle(xs) = [_, ...xs, _]
+pattern Total = [x, y] => x + y
+pattern MiddleTotal = Middle >> Total
+
+:expect 42
+if [1, 20, 22, 4] is MiddleTotal as value then value else 0
+//│ = 42
+
+:expect [42, 0]
+fun fields(r) = if r is
+  { :x, y: b } then x + b
+  else 0
+[fields({x: 40, y: 2}), fields({x: 0})]
+//│ = [42, 0]
+
+pattern Letters = ("a" ..= "z") ~ (Letters | "")
+
+:expect [true, false]
+["abc" is @compile Letters, "ab1" is @compile Letters]
+//│ = [true, false]
+
+:expect [42, 0]
+let classify = case
+  @compile (0 | 1) then 42
+  else 0
+[classify(1), classify(2)]
+//│ = [42, 0]
+//│ classify = fun
+
+:parseOnly
+@pkg.trace(true) fun foo(x) = x
+//│ Parsed:
+//│ 	Annotated(App(Sel(Ident(pkg),Ident(trace)),Tup(List(BoolLit(true)))),TermDef(Fun,App(Ident(foo),Tup(List(Ident(x)))),Some(Ident(x))))
+
+:parseOnly
+:pe
+x is @compile(1 | 2)
+//│ ╔══[PARSE ERROR] Expected term after operator
+//│ ║  l.+1: 	x is @compile(1 | 2)
+//│ ╙──      	      ^
+//│ Parsed:
+//│ 	InfixApp(Ident(x),Keywrd(keyword 'is'),Annotated(App(Ident(compile),Tup(List(InfixApp(IntLit(1),Keywrd(keyword '|'),IntLit(2))))),Error()))
