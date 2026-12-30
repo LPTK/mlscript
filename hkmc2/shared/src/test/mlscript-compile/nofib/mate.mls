@@ -219,7 +219,8 @@ val emptyBoard = Board(Nil, Nil)
 fun showMove(withPiece, m) = if m is MoveInFull([c, k], sq, Move(sq_, mcp, mpp)) then
   let capt = mcp is Some(_)
   let prom = mpp is Some(_)
-  (if withPiece then
+  (
+    if withPiece then
       showPiece([c, k]) +:
       if ((k === King) || (k is Pawn and not(capt || prom))) then Nil else "/" :: showSquare(c, sq)
     else Nil
