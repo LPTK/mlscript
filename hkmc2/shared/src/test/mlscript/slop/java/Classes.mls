@@ -112,3 +112,36 @@ class Carrier[F: [Type] -> Type, A](val item: F[A])
 fun unpack(c: Carrier[Payload, Int]): Payload[Int] = c.item
 unpack(Carrier[Payload, Int](Payload(42))).value
 //│ = 42
+
+// A selection can mention its own receiver twice in the type of its result.
+:noInline
+:sjava
+class Fork[A, B]
+class Node[A](val next: Node[Fork[Node[A], Node[A]]])
+fun project(n: Node[Int]): Any = n.next.next.next.next.next.next.next.next.next.next
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet9 {
+//│   private Worksheet9() {}
+//│   public static Object project(Worksheet9.Node<Integer> n$1) {
+//│     return n$1.next.next.next.next.next.next.next.next.next.next;
+//│   }
+//│   public static class Fork<A, B> {
+//│     static { Worksheet9.$init(); }
+//│     public Fork() {
+//│     }
+//│   }
+//│   public static class Node<A> {
+//│     static { Worksheet9.$init(); }
+//│     public Worksheet9.Node<Worksheet9.Fork<Worksheet9.Node<A>, Worksheet9.Node<A>>> next;
+//│     public Node(Worksheet9.Node<Worksheet9.Fork<Worksheet9.Node<A>, Worksheet9.Node<A>>> next$2) {
+//│       this.next = next$2;
+//│     }
+//│   }
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     return MlsRuntime.Unit.INSTANCE;
+//│   }
+//│ }
+//│ = ()

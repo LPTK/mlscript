@@ -386,7 +386,7 @@ object DecentModule {
                           if MlsRuntime.same(match$119, true) then {
                             this.rest = at$72
                             tmp$101 = new scala.Some(acc$69)
-                            tmp$102 = this.read(choice$75.get, (tmp$101: scala.Option[??]))
+                            tmp$102 = this.read(choice$75.get, tmp$101)
                             acc$69 = tmp$102
                             scala.util.boundary.break(())(using $03c3$0024x$116)
                           }
@@ -525,7 +525,7 @@ object DecentModule {
                     val match$159: Any = scrut$136
                     if MlsRuntime.same(match$159, true) then {
                       tmp$146 = new scala.Some(acc$127)
-                      next$137 = this.read(choice$133.get, (tmp$146: scala.Option[??]))
+                      next$137 = this.read(choice$133.get, tmp$146)
                       tmp$147 = this.climb(next$137, grammar$124, power$125)
                       acc$127 = tmp$147
                       scala.util.boundary.break(())(using lbl$130$next)

@@ -109,6 +109,11 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
       domain(kind) + " =>> ??"
     else arg.signature
 
+  private def applied(name: Str, params: Ls[TyParam], bindings: Map[VarSymbol, JavaType]): JavaType =
+    val args = language.typeArgs(params.iterator.map: p =>
+      bindings.get(p.sym).fold("?")(argumentName(p.kind, _)))
+    JavaType(name, name + args, bindings, N)
+
   private def signature(term: Term, bound: Set[VarSymbol], receiver: JavaType, expectedArity: Int): Opt[JavaType] =
     def argument(arg: TypeArgumentResolution, seen: Set[TypeResolution], expandAlias: Bool, arity: Int): Opt[JavaType] =
       arg match
@@ -118,10 +123,12 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
             // a compound argument at every selection. Only propagate atoms
             // inside applications. A direct read of A keeps its full type.
             val actual = t.through(receiver)
-            // An application of an abstract F has no nominal argument map,
-            // but its signature can contain the same compound substitutions.
-            Opt.when(t.parameter.isEmpty || actual.parameter.nonEmpty || (actual eq JavaType.witness) ||
-              actual.raw == actual.signature)(actual)
+            // A self reference can also duplicate the entire receiver,
+            // as in Node[Pair[Node[A], Node[A]]]. Only reuse it at the root.
+            // An abstract F[A] can contain substitutions even though it
+            // has no nominal argument map.
+            Opt.when((t ne receiver) && (t.parameter.isEmpty || actual.parameter.nonEmpty ||
+              (actual eq JavaType.witness) || actual.raw == actual.signature))(actual)
         case _ => N
     def read(res: TypeResolution, args: Ls[TypeArgumentResolution], seen: Set[TypeResolution],
         expandAlias: Bool, arity: Int): Opt[JavaType] =
@@ -162,15 +169,26 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
               val bindings = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
                 argument(arg, next, expandAlias, p.kind.arity).map(p.sym -> _)
               .toMap
-              val argsText = language.typeArgs(cls.tparams.iterator.map: p =>
-                bindings.get(p.sym).fold("?")(argumentName(p.kind, _)))
-              JavaType(name, name + argsText, bindings, N)
+              applied(name, cls.tparams, bindings)
         case TypeShape.Nominal(cls) :: Nil => nominal(cls.sym).map(JavaType.plain)
         case _ => N
     term.typeInterpretation.flatMap(read(_, Nil, Set.empty, expandAlias = true, arity = expectedArity))
 
+  // Each direct parent argument is an independent slot. In particular,
+  // SeqOps[A, List, List[A]].tail can return the original List[A] even
+  // when A is compound, without copying it into a nested member type.
+  private def parentType(name: Str, base: BaseTypeSymbol, ext: Opt[Term.New],
+      bound: Set[VarSymbol], receiver: JavaType): Opt[JavaType] =
+    (ext.map(_.cls.withoutCaptures), base.defn) match
+      case (S(Term.TyApp(_, args)), S(cls)) if args.nonEmpty && cls.tparams.length == args.length =>
+        val bindings = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
+          signature(arg, bound, receiver, p.kind.arity).map(t => p.sym -> t.through(receiver))
+        S(applied(name, cls.tparams, bindings.toMap))
+      case _ => N
+
   def parentView(cls: BaseTypeSymbol, receiver: JavaType): Opt[JavaType] =
-    cls.defn.flatMap(_.ext).flatMap(ext => signature(ext.cls.withoutCaptures, receiver.arguments.keySet, receiver, 0))
+    cls.irClassHeader.flatMap(_.parent.knownSymbol).flatMap(_.asClsOrMod).flatMap: base =>
+      nameOf(base).flatMap(parentType(_, base, cls.defn.flatMap(_.ext), receiver.arguments.keySet, receiver))
 
   /** The Java type of a read through a parameterized receiver. A member whose
     * declared type is a class parameter (e.g. Box[A].value) has the corresponding
@@ -198,10 +216,6 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
   /** A Java superclass requires concrete arguments. Use its raw name if the source
     * would require a wildcard or if lifting changed its parameter list. */
   def parent(name: Str, base: BaseTypeSymbol, ext: Opt[Term.New], bound: Set[VarSymbol]): Str =
-    (ext.map(_.cls.withoutCaptures), base.defn) match
-      case (S(Term.TyApp(_, args)), S(cls)) if args.nonEmpty && cls.tparams.length == args.length =>
-        val params = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
-          signature(arg, bound, JavaType.any, p.kind.arity).map(argumentName(p.kind, _))
-        if params.length != args.length || params.exists(_.contains('?')) then name
-        else name + language.typeArgs(params.iterator)
+    parentType(name, base, ext, bound, JavaType.any) match
+      case S(t) if !t.signature.contains('?') => t.signature
       case _ => name
