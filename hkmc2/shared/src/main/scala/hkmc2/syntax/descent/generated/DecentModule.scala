@@ -266,7 +266,7 @@ object DecentModule {
             var scrut$83: java.lang.Boolean = null
             var scrut$84: java.lang.Boolean = null
             var scrut$85: java.lang.Boolean = null
-            var scrut$86: Any = null
+            var scrut$86: java.lang.Boolean = null
             var inner$87: scala.collection.immutable.List[??] = null
             var scrut$88: java.lang.Boolean = null
             var scrut$89: java.lang.Boolean = null
@@ -446,7 +446,7 @@ object DecentModule {
             var choice$133: scala.Option[??] = null
             var scrut$134: java.lang.Boolean = null
             var scrut$135: java.lang.Boolean = null
-            var scrut$136: Any = null
+            var scrut$136: java.lang.Boolean = null
             var next$137: hkmc2.syntax.Tree = null
             var scrut$138: java.lang.Boolean = null
             var scrut$139: java.lang.Boolean = null
@@ -638,7 +638,7 @@ object DecentModule {
       var head$186: scala.Tuple2[??, ??] = null
       var scrut$187: java.lang.Boolean = null
       var parts$188: hkmc2.syntax.descent.Parts = null
-      var i$189: Any = null
+      var i$189: Integer = null
       var tmp$190: scala.collection.immutable.List[??] = null
       var tmp$191: scala.collection.immutable.List[??] = null
       head$186 = this.take()
@@ -656,43 +656,43 @@ object DecentModule {
       scala.util.boundary[Unit] { lbl$193 ?=>
         while true do {
           scala.util.boundary[Unit] { lbl$193$next ?=>
-            var scrut$194: Any = null
+            var scrut$194: java.lang.Boolean = null
             var step$195: hkmc2.syntax.descent.Step = null
             var p$196: Integer = null
             var scrut$197: java.lang.Boolean = null
             var scrut$198: java.lang.Boolean = null
             var tmp$199: java.lang.Boolean = null
             var tmp$200: hkmc2.syntax.Tree = null
-            var tmp$201: Any = null
-            scrut$194 = (i$189.asInstanceOf[Number].doubleValue() < rule$184.size)
+            var tmp$201: Integer = null
+            scrut$194 = (i$189 < rule$184.size)
             val match$202: Any = scrut$194
             if MlsRuntime.same(match$202, true) then {
-              step$195 = rule$184.step(i$189.asInstanceOf[Integer])
+              step$195 = rule$184.step(i$189)
               p$196 = rule$184.rightPower(head$186._1, step$195)
               scrut$197 = step$195.marker.isDefined
               val match$203: Any = scrut$197
               if MlsRuntime.same(match$203, true) then {
-                MlsRuntime.discard(this.clause(step$195, head$186, p$196, parts$188, i$189.asInstanceOf[Integer]))
+                MlsRuntime.discard(this.clause(step$195, head$186, p$196, parts$188, i$189))
               }
               else {
                 scrut$198 = step$195.optional
                 val match$204: Any = scrut$198
                 if MlsRuntime.same(match$204, false) then {
                   tmp$200 = this.operand(step$195.kind, p$196, head$186)
-                  parts$188.put(i$189.asInstanceOf[Integer], head$186, tmp$200)
+                  parts$188.put(i$189, head$186, tmp$200)
                 }
                 else {
                   tmp$199 = this.canStart(step$195.kind)
                   val match$205: Any = tmp$199
                   if MlsRuntime.same(match$205, true) then {
                     tmp$200 = this.operand(step$195.kind, p$196, head$186)
-                    parts$188.put(i$189.asInstanceOf[Integer], head$186, tmp$200)
+                    parts$188.put(i$189, head$186, tmp$200)
                   }
                   else {
                   }
                 }
               }
-              tmp$201 = MlsRuntime.add(i$189, 1)
+              tmp$201 = MlsRuntime.add(i$189, 1).asInstanceOf[Integer]
               i$189 = tmp$201
               scala.util.boundary.break(())(using lbl$193$next)
             }

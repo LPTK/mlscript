@@ -588,8 +588,8 @@ public final class DescentModule {
       scala.Option found$180 = null;
       Boolean scrut$181 = null;
       Boolean scrut$182 = null;
-      Object scrut$183 = null;
-      Object scrut$184 = null;
+      Boolean scrut$183 = null;
+      Boolean scrut$184 = null;
       Boolean tmp$185 = null;
       scala.collection.immutable.List tmp$186 = null;
       scala.Option tmp$187 = null;
@@ -1045,12 +1045,12 @@ public final class DescentModule {
       hkmc2.syntax.SELECT sel$328 = null;
       hkmc2.syntax.Tree.Ident field$329 = null;
       Boolean scrut$330 = null;
-      Object scrut$331 = null;
+      Boolean scrut$331 = null;
       hkmc2.syntax.BRACKETS group$332 = null;
       hkmc2.syntax.BracketKind scrut$333 = null;
       hkmc2.syntax.BRACKETS group$334 = null;
       hkmc2.AutoLocated args$335 = null;
-      Object scrut$336 = null;
+      Boolean scrut$336 = null;
       hkmc2.syntax.BracketKind scrut$337 = null;
       hkmc2.syntax.IDENT id$338 = null;
       scala.Option found$339 = null;
@@ -1186,9 +1186,9 @@ public final class DescentModule {
     public hkmc2.syntax.Tree infix(hkmc2.syntax.Tree lhs$363, Integer prec$364, Boolean lines$365, Boolean spaces$366, scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> input$367, hkmc2.syntax.Keyword kw$368) {
       String scrut$369 = null;
       hkmc2.syntax.Tree args$370 = null;
-      Object scrut$371 = null;
+      Boolean scrut$371 = null;
       String scrut$372 = null;
-      Object scrut$373 = null;
+      Boolean scrut$373 = null;
       scala.Option alternative$374 = null;
       Boolean scrut$375 = null;
       Integer p$376 = null;
@@ -1262,7 +1262,7 @@ public final class DescentModule {
     }
     public hkmc2.syntax.Tree operator(hkmc2.syntax.Tree lhs$391, Integer prec$392, Boolean lines$393, Boolean spaces$394, scala.collection.immutable.List<scala.Tuple2<hkmc2.syntax.Stroken, hkmc2.Loc>> input$395, String name$396) {
       scala.Tuple2 powers$397 = null;
-      Object scrut$398 = null;
+      Boolean scrut$398 = null;
       scala.collection.immutable.List next$399 = null;
       hkmc2.syntax.Tree binary$400 = null;
       scala.collection.immutable.List tmp$401 = null;

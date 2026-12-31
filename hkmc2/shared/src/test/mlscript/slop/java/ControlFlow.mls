@@ -12,6 +12,8 @@ fun sum(n: Int, acc: Int): Int = if n === 0 then acc else sum(n - 1, acc + 2)
 sum(21, 0)
 //│ = 42
 
+// Both the initializer and the loop update contribute to the counter's type.
+:sjava
 :expect 42
 let i = 0
 let total = 0
@@ -19,6 +21,41 @@ while i < 6 do
   set total += i * 2 + 2
   set i += 1
 total
+//│ package mlscript.generated;
+//│ @SuppressWarnings({"unchecked", "rawtypes"})
+//│ public final class Worksheet3 {
+//│   private Worksheet3() {}
+//│   public static Integer i;
+//│   public static Integer total;
+//│   public static void $init() {}
+//│   public static final Object $result = $entry();
+//│   private static Object $entry() {
+//│     Worksheet3.i = 0;
+//│     Worksheet3.total = 0;
+//│     lbl$1: while (true) {
+//│       Boolean scrut$2 = null;
+//│       Integer tmp$3 = null;
+//│       Integer tmp$4 = null;
+//│       Integer tmp$5 = null;
+//│       Integer tmp$6 = null;
+//│       scrut$2 = (Worksheet3.i < 6);
+//│       Object match$7 = scrut$2;
+//│       if (MlsRuntime.same(match$7, true)) {
+//│         tmp$3 = ((Integer) (MlsRuntime.multiply(Worksheet3.i, 2)));
+//│         tmp$4 = ((Integer) (MlsRuntime.add(tmp$3, 2)));
+//│         tmp$5 = ((Integer) (MlsRuntime.add(Worksheet3.total, tmp$4)));
+//│         Worksheet3.total = tmp$5;
+//│         tmp$6 = ((Integer) (MlsRuntime.add(Worksheet3.i, 1)));
+//│         Worksheet3.i = tmp$6;
+//│         continue lbl$1;
+//│       }
+//│       else {
+//│       }
+//│       break;
+//│     }
+//│     return Worksheet3.total;
+//│   }
+//│ }
 //│ = 42
 
 :expect 42

@@ -182,7 +182,7 @@ object ErasedType:
   /** WORKAROUND (see [[semantics.BuiltinOperatorResults]]): the representation of an application of the builtin
     * operator named `op`, approximated from the representations of its operands with the same rules as resolution.
     * Comparing representations requires a context, so the choice is deferred until the type is canonicalized.
-    * Only the JavaScript backend sees these applications: lowering for Wasm replaces them by intrinsic calls.
+    * JavaScript, Java and Scala keep these applications. Wasm lowering replaces them by intrinsic calls.
     */
   def builtinOperatorResult(op: Str, operands: Ls[Path]): Opt[ErasedValueType] =
     import semantics.BuiltinOperatorResults, BuiltinOperatorResults.{PrimitiveClass, Alternative}

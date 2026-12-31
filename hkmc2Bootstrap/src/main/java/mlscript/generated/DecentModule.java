@@ -250,7 +250,7 @@ public final class DecentModule {
         Boolean scrut$83 = null;
         Boolean scrut$84 = null;
         Boolean scrut$85 = null;
-        Object scrut$86 = null;
+        Boolean scrut$86 = null;
         scala.collection.immutable.List inner$87 = null;
         Boolean scrut$88 = null;
         Boolean scrut$89 = null;
@@ -426,7 +426,7 @@ public final class DecentModule {
         scala.Option choice$133 = null;
         Boolean scrut$134 = null;
         Boolean scrut$135 = null;
-        Object scrut$136 = null;
+        Boolean scrut$136 = null;
         hkmc2.syntax.Tree next$137 = null;
         Boolean scrut$138 = null;
         Boolean scrut$139 = null;
@@ -608,7 +608,7 @@ public final class DecentModule {
       scala.Tuple2 head$186 = null;
       Boolean scrut$187 = null;
       hkmc2.syntax.descent.Parts parts$188 = null;
-      Object i$189 = null;
+      Integer i$189 = null;
       scala.collection.immutable.List tmp$190 = null;
       scala.collection.immutable.List tmp$191 = null;
       head$186 = this.take();
@@ -624,43 +624,43 @@ public final class DecentModule {
       parts$188 = new hkmc2.syntax.descent.Parts(head$186, lhs$185, tmp$191, rule$184.size());
       i$189 = 0;
       lbl$193: while (true) {
-        Object scrut$194 = null;
+        Boolean scrut$194 = null;
         hkmc2.syntax.descent.Step step$195 = null;
         Integer p$196 = null;
         Boolean scrut$197 = null;
         Boolean scrut$198 = null;
         Boolean tmp$199 = null;
         hkmc2.syntax.Tree tmp$200 = null;
-        Object tmp$201 = null;
-        scrut$194 = (((Number) (i$189)).doubleValue() < rule$184.size());
+        Integer tmp$201 = null;
+        scrut$194 = (i$189 < rule$184.size());
         Object match$202 = scrut$194;
         if (MlsRuntime.same(match$202, true)) {
-          step$195 = rule$184.step(((Integer) (i$189)));
+          step$195 = rule$184.step(i$189);
           p$196 = rule$184.rightPower(((hkmc2.syntax.Stroken) (head$186._1())), step$195);
           scrut$197 = step$195.marker().isDefined();
           Object match$203 = scrut$197;
           if (MlsRuntime.same(match$203, true)) {
-            MlsRuntime.discard(this.clause(step$195, head$186, p$196, parts$188, ((Integer) (i$189))));
+            MlsRuntime.discard(this.clause(step$195, head$186, p$196, parts$188, i$189));
           }
           else {
             scrut$198 = step$195.optional();
             Object match$204 = scrut$198;
             if (MlsRuntime.same(match$204, false)) {
               tmp$200 = this.operand(step$195.kind(), p$196, head$186);
-              parts$188.put(((Integer) (i$189)), head$186, tmp$200);
+              parts$188.put(i$189, head$186, tmp$200);
             }
             else {
               tmp$199 = this.canStart(step$195.kind());
               Object match$205 = tmp$199;
               if (MlsRuntime.same(match$205, true)) {
                 tmp$200 = this.operand(step$195.kind(), p$196, head$186);
-                parts$188.put(((Integer) (i$189)), head$186, tmp$200);
+                parts$188.put(i$189, head$186, tmp$200);
               }
               else {
               }
             }
           }
-          tmp$201 = MlsRuntime.add(i$189, 1);
+          tmp$201 = ((Integer) (MlsRuntime.add(i$189, 1)));
           i$189 = tmp$201;
           continue lbl$193;
         }

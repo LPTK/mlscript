@@ -4517,9 +4517,9 @@ final class NewResolver(prelude: Ctx, config: Config):
 
   /** WORKAROUND (see BuiltinOperatorResults): builtin operators have no declared interface, so without this,
     * their applications would have no shapes at all, and a slot they flow into would only be inferred from its
-    * other inputs. When targeting JavaScript, approximate the results from the primitive classes of the operands.
-    * Applications the rules cannot approximate produce unknown values, as do all applications when targeting
-    * Wasm, whose backend implements the operators with dynamically typed runtime intrinsics.
+    * other inputs. JavaScript, Java and Scala approximate the results from the primitive classes of the
+    * operands. Use an unknown value when the rules do not apply. Wasm lowers builtin operators to runtime
+    * intrinsics with dynamic result types, so resolution leaves all their results unknown.
     */
   def builtinApplication(op: BuiltinSymbol, args: Term, res: App)(using ResolutionContext): Unit =
     import BuiltinOperatorResults.{PrimitiveClass, Alternative}
@@ -4558,7 +4558,7 @@ final class NewResolver(prelude: Ctx, config: Config):
       else if is(builtins.BigInt) then S(PrimitiveClass.BigInt)
       else N
     operands match
-      case S(terms) if config.target.isInstanceOf[CompilationTarget.JS] && BuiltinOperatorResults.approximates(op.nme, terms.length) =>
+      case S(terms) if config.target != CompilationTarget.Wasm && BuiltinOperatorResults.approximates(op.nme, terms.length) =>
         BuiltinOperatorResults(op.nme, terms.map(_ => N)) match
           // Approximations that hold for operands of any class do not wait for the operands' shapes.
           case S(alternatives) => produce(terms, S(alternatives))

@@ -11,8 +11,8 @@ import hkmc2.utils.*, shorthands.*
   * erased type of that application in the IR. Without them, an application has no shapes at all, and
   * a slot it flows into would only be inferred from its other inputs.
   *
-  * The rules follow JavaScript semantics: resolution applies them only when targeting JavaScript,
-  * since the Wasm backend implements operators with dynamically typed runtime intrinsics.
+  * JavaScript, Java and Scala share these approximations. Wasm lowers the operators
+  * to dynamically typed runtime intrinsics, so resolution leaves those results unknown.
   * Remove this object, together with its uses in `NewResolver.builtinApplication` and
   * `ErasedType.builtinOperatorResult`, once the builtins are overloaded declarations.
   */

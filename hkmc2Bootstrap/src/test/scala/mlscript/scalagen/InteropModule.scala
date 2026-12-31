@@ -35,7 +35,7 @@ object InteropModule {
     scala.util.boundary[Unit] { loopLabel$17 ?=>
       while true do {
         scala.util.boundary[Unit] { loopLabel$17$next ?=>
-          var scrut$18: Any = null
+          var scrut$18: java.lang.Boolean = null
           var tmp$19: Integer = null
           var tmp$20: Integer = null
           scrut$18 = MlsRuntime.same(n$15, 0)
@@ -106,7 +106,7 @@ object InteropModule {
     scala.util.boundary[Unit] { loopLabel$46 ?=>
       while true do {
         scala.util.boundary[Unit] { loopLabel$46$next ?=>
-          var scrut$47: Any = null
+          var scrut$47: java.lang.Boolean = null
           var tmp$48: Integer = null
           scrut$47 = MlsRuntime.same(n$45, 0)
           val match$49: Any = scrut$47
@@ -134,7 +134,7 @@ object InteropModule {
     scala.util.boundary[Unit] { loopLabel$57 ?=>
       while true do {
         scala.util.boundary[Unit] { loopLabel$57$next ?=>
-          var scrut$58: Any = null
+          var scrut$58: java.lang.Boolean = null
           var tmp$59: Integer = null
           scrut$58 = MlsRuntime.same(n$56, 0)
           val match$60: Any = scrut$58
