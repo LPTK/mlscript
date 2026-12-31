@@ -360,14 +360,14 @@ class Normalization(lowering: Lowering)(using tl: TL)(using Raise, Ctx, State, C
             def k(ctorSym: ClassLikeSymbol, clsParams: Opt[Ls[TermSymbol]])(st: Path): Block =
               mkMatch(Case.Cls(ctorSym, st) -> bindArgs(ctorSym, clsParams.getOrElse(Nil), argsOpt.getOrElse(Nil)))
             symbol match
-              case cls: ClassSymbol if ctx.builtins.virtualClasses contains cls =>
+              case cls: ClassSymbol if ctx.builtins.virtualClassPatterns contains cls =>
                 // [invariant:0] Some classes (e.g., `Int`) from `Prelude` do
                 // not exist at runtime. If we do lowering on `trm`, backends
                 // (e.g., `JSBuilder`) will not be able to handle the corresponding selections.
                 // In this case the second parameter of `Case.Cls` will not be used.
-                // So we do not elaborate `ctor` when the `cls` is virtual
-                // and use it `Predef.unreachable` here,
-                // located at `ctor` for the diagnostics of backends that cannot test `cls`.
+                // Use `Predef.unreachable` at `ctor` for the diagnostics
+                // of backends that cannot test `cls`. Other virtual classes
+                // go through ordinary lowering, which rejects a runtime use.
                 k(cls, cls.destructuredFields)(unreachableFn.withLoc(ctor.toLoc))
               case cls: ClassSymbol =>
                 subTerm_nonTail(ctor)(k(cls, cls.destructuredFields))

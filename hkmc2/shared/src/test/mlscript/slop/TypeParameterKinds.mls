@@ -1,9 +1,7 @@
 :.
 
-// The middle parameter denotes an unapplied constructor. Its kind is
-// independent of the ordinary class named Type in the same scope.
+// The middle parameter denotes an unapplied constructor.
 :expect 42
-class Type
 open class SeqOps[A, CC: [Type] -> Type, C]
 class Cell[A](val value: A)
 class Cells[A] extends SeqOps[A, Cell, Cells[A]]
@@ -33,31 +31,41 @@ class Both[A, B extends A restricts C, C restricts Nothing extends A]
 class Nested[F: [out [Type] -> Type, Type] -> Type]
 fun bounded[A extends B, B](a: A): A = a
 
-// A kind is not an ordinary function signature. Keep the binder in
-// scope during recovery so the body does not report an unknown name.
-:e
-class BadInput[F: [Int] -> Type](val x: F[Int])
-//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
-//│ ║  l.+1: 	class BadInput[F: [Int] -> Type](val x: F[Int])
-//│ ╙──      	                   ^^^
+// A bracketed domain lists input signatures. Its names refer to the
+// surrounding scope, including types declared later in the header.
+class Mixed[F: [Type, Int] -> Int]
+class Indexed[F: [Int] -> Type](val x: F[Int])
+fun measure[F: [Type] -> Int](x: F[Int]) = x
+class Dependent[F: [A, Cell[B]] -> B, A, B]
+class NestedMixed[F: [in [Type, Int] -> Int, out Type] -> Cell[Int]]
+class FunctionInput[F: [Int -> Str] -> Int]
+class FunctionSignature[F: Type -> Type]
+type Proper = Type
+class Alias[F: [Proper] -> Proper]
 
 :e
-fun badResult[F: [Type] -> Int](x: F[Int]) = x
-//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
-//│ ║  l.+1: 	fun badResult[F: [Type] -> Int](x: F[Int]) = x
-//│ ╙──      	                 ^^^^^^^^^^^^^
+class UnknownInput[F: [Missing] -> Type]
+//│ ╔══[COMPILATION ERROR] Name not found: Missing
+//│ ║  l.+1: 	class UnknownInput[F: [Missing] -> Type]
+//│ ╙──      	                       ^^^^^^^
 
 :e
-class FunctionKind[F: Type -> Type]
-//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
-//│ ║  l.+1: 	class FunctionKind[F: Type -> Type]
-//│ ╙──      	                      ^^^^^^^^^^^^
+fun unknownResult[F: [Type] -> Missing](x: F[Int]) = x
+//│ ╔══[COMPILATION ERROR] Name not found: Missing
+//│ ║  l.+1: 	fun unknownResult[F: [Type] -> Missing](x: F[Int]) = x
+//│ ╙──      	                               ^^^^^^^
+
+:e
+class UnknownNested[F: [[Type] -> Missing] -> Int]
+//│ ╔══[COMPILATION ERROR] Name not found: Missing
+//│ ║  l.+1: 	class UnknownNested[F: [[Type] -> Missing] -> Int]
+//│ ╙──      	                                  ^^^^^^^
 
 :e
 class EmptyKind[F: [] -> Type]
-//│ ╔══[COMPILATION ERROR] Expected 'Type' or a constructor kind such as '[Type] -> Type'.
+//│ ╔══[COMPILATION ERROR] A constructor signature requires at least one input.
 //│ ║  l.+1: 	class EmptyKind[F: [] -> Type]
-//│ ╙──      	                   ^^^^^^^^^^
+//│ ╙──      	                   ^^
 
 :e
 class BadBound[F: [Type extends Missing] -> Type]
@@ -82,3 +90,72 @@ class DuplicateLower[A restricts Int restricts Str]
 //│ ╔══[COMPILATION ERROR] Duplicate lower bound.
 //│ ║  l.+1: 	class DuplicateLower[A restricts Int restricts Str]
 //│ ╙──      	                       ^^^^^^^^^
+
+// A reference to the Prelude class cannot escape into executable code.
+:ge
+Type
+//│ ╔══[COMPILATION ERROR] Symbol 'Type' is virtual (i.e., "compiler fiction"); cannot be used as a term
+//│ ║  l.+1: 	Type
+//│ ╙──      	^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:e
+new Type()
+//│ ╔══[COMPILATION ERROR] Cannot instantiate abstract class 'Type'
+//│ ║  l.+1: 	new Type()
+//│ ║        	^^^^^^^^^^
+//│ ╟── Abstract class defined here
+//│ ║  in ../decls/Prelude.mls
+//│ ║  l.XX: 	abstract class Type
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:ge
+fun isType(x: Any): Bool = x is Type
+isType(0)
+//│ ╔══[COMPILATION ERROR] Symbol 'Type' is virtual (i.e., "compiler fiction"); cannot be used as a term
+//│ ║  l.+1: 	fun isType(x: Any): Bool = x is Type
+//│ ╙──      	                                ^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:ge
+Type.class
+//│ ╔══[COMPILATION ERROR] Symbol 'Type' is virtual (i.e., "compiler fiction"); cannot be used as a term
+//│ ║  l.+1: 	Type.class
+//│ ╙──      	^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:ge
+class Derived() extends Type
+Derived()
+//│ ╔══[COMPILATION ERROR] Symbol 'Type' is virtual (i.e., "compiler fiction"); cannot be used as a term
+//│ ║  l.+1: 	class Derived() extends Type
+//│ ╙──      	                        ^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+// A local value shadows the Prelude class in both input and result positions.
+:e
+module Shadow {
+  val Type = 42
+  class BadInput[F: [Type] -> Int]
+  class BadResult[F: [Int] -> Type]
+}
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+3: 	  class BadInput[F: [Type] -> Int]
+//│ ║        	                     ^^^^
+//│ ╟── Value symbol 'Type' cannot be used as a type
+//│ ║  l.+2: 	  val Type = 42
+//│ ╙──      	  ^^^^^^^^^^^^^
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+4: 	  class BadResult[F: [Int] -> Type]
+//│ ║        	                              ^^^^
+//│ ╟── Value symbol 'Type' cannot be used as a type
+//│ ║  l.+2: 	  val Type = 42
+//│ ╙──      	  ^^^^^^^^^^^^^
+
+// The virtual class restriction belongs to the Prelude symbol alone.
+:expect 42
+class Type(val value: Int)
+class Local[F: [Type] -> Type]
+if Type(42) is Type as x then x.value else 0
+//│ = 42

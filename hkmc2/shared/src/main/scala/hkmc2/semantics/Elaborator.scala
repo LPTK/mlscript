@@ -353,6 +353,7 @@ object Elaborator:
           s"builtin module symbol $nme"))
       val Anything = assumeBuiltinTpe("Anything")
       lazy val Any = assumeBuiltinTpe("Any")
+      val Type = assumeBuiltinCls("Type")
       val Int = assumeBuiltinCls("Int")
       val Int31 = assumeBuiltinCls("Int31")
       val Int32 = assumeBuiltinCls("Int32")
@@ -518,10 +519,13 @@ object Elaborator:
       object BuiltInOpIdent:
         def unapply(id: Ident): Opt[Str] =
           getBuiltinOp(id.name)
-      /** Classes that have no runtime class value: they cannot be used as terms,
-        * and pattern matching does not test their instances with `instanceof`. */
-      val virtualClasses: Set[ClassSymbol] =
+      /** Virtual classes whose instances have runtime representations.
+        * The backend handles their patterns without loading a class value. */
+      val virtualClassPatterns: Set[ClassSymbol] =
         Set(Int, Num, Str, Bool, TypedArray) ++ machineNumTypes.keysIterator
+      /** These classes have no runtime class value and cannot be used as terms.
+        * Type exists only in signatures, so it has no runtime test either. */
+      val virtualClasses: Set[ClassSymbol] = virtualClassPatterns + Type
       /** Classes whose values are represented as host primitives, and which are therefore siblings of
         * `Object` rather than its descendants.
         *
@@ -4533,24 +4537,18 @@ extends Importer:
     result
   
   private enum BinderSite:
-    case Class, Method, Forall, Kind
+    case Class, Method, Forall
 
-  /** Elaborate one parameter list. Bind all its names before resolving bounds,
-    * so a bound can refer to the parameter itself or a later sibling. */
+  /** Bind all the names in a parameter list before resolving signatures and
+    * bounds, so an annotation can refer to the parameter itself or a later sibling. */
   private def typeParameters(trees: Ls[Tree], site: BinderSite): Ctxl[Ls[TyParam]] =
-    val allowVariance = site == BinderSite.Class || site == BinderSite.Kind
-    case class Pending(decl: TyParam, kind: Opt[Tree], ub: Opt[Tree], lb: Opt[Tree])
-    def prepare(tree: Tree): Opt[Pending] =
+    case class Parts(variance: Opt[Bool], head: Tree, ub: Opt[Tree], lb: Opt[Tree])
+    def parts(tree: Tree, allowVariance: Bool): Parts =
       val (variance, param) = tree match
         case Modified(Keywrd(Keyword.`in`), inner) if allowVariance => (S(false), inner)
         case Modified(Keywrd(Keyword.`out`), inner) if allowVariance => (S(true), inner)
         case _ => (N, tree)
-      def split(t: Tree, ub: Opt[Tree], lb: Opt[Tree]): Opt[Pending] =
-        def bind(id: Ident, kind: Opt[Tree]) =
-          val sym = VarSymbol(id, erasedType = N, mut = false)
-          val decl = TyParam(FldFlags.empty, variance, sym, TypeKind.proper)(tree.toLoc)
-          sym.decl = S(decl)
-          S(Pending(decl, kind, ub, lb))
+      def split(t: Tree, ub: Opt[Tree], lb: Opt[Tree]): Parts =
         t.deparenthesized match
           case InfixApp(lhs, kw @ Keywrd(Keyword.`extends`), rhs) =>
             if ub.nonEmpty then raise(ErrorReport(msg"Duplicate upper bound." -> kw.toLoc :: Nil))
@@ -4558,36 +4556,49 @@ extends Importer:
           case InfixApp(lhs, kw @ Keywrd(Keyword.`restricts`), rhs) =>
             if lb.nonEmpty then raise(ErrorReport(msg"Duplicate lower bound." -> kw.toLoc :: Nil))
             split(lhs, ub, S(rhs))
-          case k if site == BinderSite.Kind => bind(new Ident("_").withLocOf(k), S(k))
-          case id: Ident => bind(id, N)
-          case InfixApp(id: Ident, Keywrd(Keyword.`:`), kind) => bind(id, S(kind))
-          case _ =>
-            if site != BinderSite.Forall then
-              raise(ErrorReport(msg"Unsupported type parameter shape: ${tree.describe}" -> tree.toLoc :: Nil))
-            N
+          case head => Parts(variance, head, ub, lb)
       split(param, N, N)
-    val prepared = trees.flatMap(prepare)
+
+    case class Pending(decl: TyParam, sign: Opt[Tree], ub: Opt[Tree], lb: Opt[Tree])
+    val prepared = trees.flatMap: tree =>
+      val Parts(variance, head, ub, lb) = parts(tree, site == BinderSite.Class)
+      def bind(id: Ident, sign: Opt[Tree]) =
+        val sym = VarSymbol(id, erasedType = N, mut = false)
+        val decl = TyParam(FldFlags.empty, variance, sym, TypeKind.proper)(tree.toLoc)
+        sym.decl = S(decl)
+        S(Pending(decl, sign, ub, lb))
+      head match
+        case id: Ident => bind(id, N)
+        case InfixApp(id: Ident, Keywrd(Keyword.`:`), sign) => bind(id, S(sign))
+        case _ =>
+          if site != BinderSite.Forall then
+            raise(ErrorReport(msg"Unsupported type parameter shape: ${tree.describe}" -> tree.toLoc :: Nil))
+          N
+
     // Ordinary unbounded parameters need no additional resolution context.
-    lazy val scope = ctx ++ prepared.iterator.map(_.decl.sym).filterNot(_.name == "_").map(s => s.name -> s)
-    def bound(tree: Tree): Term =
+    lazy val scope = ctx ++ prepared.iterator.map(p => p.decl.sym.name -> p.decl.sym)
+    def signature(tree: Tree): Term =
       val result = term(tree, Tpe)(using scope)
       if newResolution then registerSignature(result)
       result
+    def kind(sign: Opt[Tree], ub: Opt[Tree], lb: Opt[Tree]): TypeKind =
+      val (inputs, result) = sign.map(_.deparenthesized) match
+        // A bracketed domain here describes inputs. Interpreting the whole
+        // arrow as a forall would bind their names and hide outer declarations.
+        case S(InfixApp(domain @ TyTup(args), Keywrd(Keyword.`->`), rhs)) =>
+          if args.isEmpty then
+            raise(ErrorReport(msg"A constructor signature requires at least one input." -> domain.toLoc :: Nil))
+          val inputs = args.map: arg =>
+            val Parts(variance, head, upper, lower) = parts(arg, allowVariance = true)
+            TypeKind.Input(variance, kind(S(head), upper, lower))
+          (inputs, S(rhs))
+        case _ => (Nil, sign)
+      TypeKind(inputs, result.map(signature), ub.map(signature), lb.map(signature))
     prepared.map: p =>
-      val Pending(decl, kind, ub, lb) = p
-      val params = kind.fold(Nil: Ls[TyParam]): k =>
-        // Type denotes a kind here, independently of any class named Type.
-        k.deparenthesized match
-          case Ident("Type") => Nil
-          case InfixApp(TyTup(args), Keywrd(Keyword.`->`), rhs)
-              if args.nonEmpty && rhs.deparenthesized == Ident("Type") =>
-            typeParameters(args, BinderSite.Kind)(using scope)
-          case _ =>
-            raise(ErrorReport(msg"Expected 'Type' or a constructor kind such as '[Type] -> Type'." -> k.toLoc :: Nil))
-            Nil
-      if params.isEmpty && ub.isEmpty && lb.isEmpty then decl
+      val Pending(decl, sign, ub, lb) = p
+      if sign.isEmpty && ub.isEmpty && lb.isEmpty then decl
       else
-        val complete = decl.copy(kind = TypeKind(params, ub.map(bound), lb.map(bound)))(decl.toLoc)
+        val complete = decl.copy(kind = kind(sign, ub, lb))(decl.toLoc)
         decl.sym.decl = S(complete)
         complete
   

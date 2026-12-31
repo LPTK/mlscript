@@ -290,12 +290,11 @@ private[semantics] final class Cloner(outer: SymbolSubst)(using State, Erasure) 
     lists.foreach(_.allParams.foreach(p => bindLocal(p.sym)))
 
   private def typeParameter(source: TyParam): TyParam =
-    val kind = source.kind
-    val fresh = if kind eq TypeKind.proper then kind else
-      val scope = nested
-      kind.params.foreach(p => scope.bindLocal(p.sym))
-      TypeKind(kind.params.map(scope.typeParameter), kind.ub.map(term), kind.lb.map(term))
-    val copy = source.copy(sym = source.sym.subst, kind = fresh)(source.toLoc)
+    def cloneKind(k: TypeKind): TypeKind =
+      if k eq TypeKind.proper then k else
+        TypeKind(k.params.map(p => p.copy(kind = cloneKind(p.kind))),
+          k.result.map(term), k.ub.map(term), k.lb.map(term))
+    val copy = source.copy(sym = source.sym.subst, kind = cloneKind(source.kind))(source.toLoc)
     copy.sym.decl = S(copy)
     copy
 

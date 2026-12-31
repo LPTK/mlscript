@@ -236,6 +236,8 @@ declare module Promise {
 
 // MLscript-specific types
 object id"()"
+// The signature of an ordinary type parameter. Type has no runtime class value.
+abstract class Type
 declare class Bool
 declare class Num {
   fun toString(...radix): Str

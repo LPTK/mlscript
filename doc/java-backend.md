@@ -120,10 +120,19 @@ class Family[H: [[Type] -> Type, Type] -> Type]
 class Between[A, B extends A, C restricts B extends A]
 ```
 
-A bound can refer to another parameter in the same list. The elaborator
-resolves the names in bounds and records the declared kinds. MLscript
-does not infer kinds or check that actual arguments satisfy the bounds.
-Scala checks the constraints it can express in the generated interface.
+The inputs in `F: [Type, Int] -> Int` are signatures. Each name,
+including the result `Int`, resolves in the surrounding scope. Signatures
+and bounds can refer to later parameters in the same list. `Type` is a
+virtual abstract class declared in the Prelude. Local declarations can
+shadow it. It has no runtime value.
+
+The elaborator records the declared signatures. The MLscript type checker
+does not yet infer kinds or check type arguments against their declared
+signatures and bounds.
+
+The Scala emitter preserves the arity, variance and bounds it can express.
+For example, it translates `F: [Type, Int] -> Int` to `F[_, _]`. Scala
+checks the constraints in that generated interface.
 
 The [interop example](../hkmc2Bootstrap/src/test/mlscript/Interop.mls)
 and its [Scala caller](../hkmc2Bootstrap/src/test/scala/hkmc2/ScalaInteropTest.scala)

@@ -68,7 +68,7 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
         val variance = p.vce.fold("")(if _ then "+" else "-")
         variance + parameter("_", p.kind))
       def bound(op: Str, t: Opt[Term]): Str =
-        t.flatMap(signature(_, scope, JavaType.any, k.params.length)).fold(""): b =>
+        t.flatMap(signature(_, scope, JavaType.any, k.arity)).fold(""): b =>
           op + (if k.params.isEmpty then typeName(b.signature) else b.signature)
       name + domain + bound(" >: ", k.lb) + bound(" <: ", k.ub)
     language.typeArgs(vs.iterator.map: v =>
@@ -78,7 +78,7 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
   // A constructor must accept its whole domain before producing the
   // erasure witness. The unused arguments need only have the right kinds.
   def erased(raw: Str, params: Ls[TyParam]): JavaType =
-    val args = language.typeArgs(params.iterator.map(p => argumentName(p, JavaType.witness)))
+    val args = language.typeArgs(params.iterator.map(p => argumentName(p.kind, JavaType.witness)))
     JavaType(raw, raw + args, params.iterator.map(_.sym -> JavaType.witness).toMap, N)
 
   def nominal(sym: Symbol): Opt[Str] =
@@ -101,12 +101,12 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
 
   // The constructor argument of SeqOps[A, List, List[A]] must remain List.
   // Applying the wildcard fallback for a value type here would yield List[?].
-  private def argumentName(p: TyParam, arg: JavaType): Str =
-    if p.kind.params.isEmpty then typeName(arg.signature)
+  private def argumentName(kind: TypeKind, arg: JavaType): Str =
+    if kind.params.isEmpty then typeName(arg.signature)
     else if arg eq JavaType.witness then
       def domain(k: TypeKind): Str =
         language.typeArgs(k.params.iterator.map(q => "_" + domain(q.kind)))
-      domain(p.kind) + " =>> ??"
+      domain(kind) + " =>> ??"
     else arg.signature
 
   private def signature(term: Term, bound: Set[VarSymbol], receiver: JavaType, expectedArity: Int): Opt[JavaType] =
@@ -138,7 +138,7 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
           if args.isEmpty && params.sizeIs == arity then S(JavaType.parameter(v, language))
           else if language != CompilationTarget.Java && arity == 0 && args.nonEmpty && args.length == params.length then
             val actuals = params.lazyZip(args).flatMap: (p, arg) =>
-              argument(arg, seen + res, expandAlias, p.arity).map(argumentName(p, _))
+              argument(arg, seen + res, expandAlias, p.kind.arity).map(argumentName(p.kind, _))
             Opt.when(actuals.length == params.length):
               val ctor = JavaType.parameter(v, language).through(receiver)
               if ctor eq JavaType.witness then ctor
@@ -160,10 +160,10 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
             else
               val next = seen + res
               val bindings = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
-                argument(arg, next, expandAlias, p.arity).map(p.sym -> _)
+                argument(arg, next, expandAlias, p.kind.arity).map(p.sym -> _)
               .toMap
               val argsText = language.typeArgs(cls.tparams.iterator.map: p =>
-                bindings.get(p.sym).fold("?")(argumentName(p, _)))
+                bindings.get(p.sym).fold("?")(argumentName(p.kind, _)))
               JavaType(name, name + argsText, bindings, N)
         case TypeShape.Nominal(cls) :: Nil => nominal(cls.sym).map(JavaType.plain)
         case _ => N
@@ -201,7 +201,7 @@ private final class JavaTypes(language: JavaCompiler.Target, nameOf: Symbol => O
     (ext.map(_.cls.withoutCaptures), base.defn) match
       case (S(Term.TyApp(_, args)), S(cls)) if args.nonEmpty && cls.tparams.length == args.length =>
         val params = cls.tparams.lazyZip(args).flatMap: (p, arg) =>
-          signature(arg, bound, JavaType.any, p.arity).map(argumentName(p, _))
+          signature(arg, bound, JavaType.any, p.kind.arity).map(argumentName(p.kind, _))
         if params.length != args.length || params.exists(_.contains('?')) then name
         else name + language.typeArgs(params.iterator)
       case _ => name
